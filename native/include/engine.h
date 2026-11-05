@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 /*
- * Document engine C ABI version 1.
+ * Document engine C ABI version 2.
  *
  * A Engine pointer and all handles created through it belong to the thread
  * that created the core. String views contain borrowed UTF-8 bytes and remain
@@ -24,14 +24,15 @@
  * EngineBytes and returned arrays remain owned by the native library.
  * Release them with the matching free function exactly once. Unused
  * EngineInputEvent fields are ignored and should be zero-initialized by
- * the caller.
+ * the caller. A Win32 window passed to engine_surface_create_win32 must stay
+ * valid until its surface is destroyed.
  */
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define ENGINE_ABI_VERSION 1u
+#define ENGINE_ABI_VERSION 2u
 
 typedef uint32_t EngineStatus;
 
@@ -156,6 +157,12 @@ typedef uint32_t EngineStatus;
 #define ENGINE_DIAGNOSTIC_CAPABILITY_UNAVAILABLE 6u
 #define ENGINE_DIAGNOSTIC_DEVICE_LOST 7u
 
+#define ENGINE_NODE_DOCUMENT 0u
+#define ENGINE_NODE_ELEMENT 1u
+#define ENGINE_NODE_ANONYMOUS_BLOCK 2u
+#define ENGINE_NODE_TEXT 3u
+#define ENGINE_NODE_COMMENT 4u
+
 typedef struct Engine Engine;
 
 typedef struct EngineBytes {
@@ -202,6 +209,20 @@ typedef struct EngineHandleArray {
     uint64_t *data;
     size_t length;
 } EngineHandleArray;
+
+typedef struct EngineNodeAttribute {
+    EngineBytes name;
+    EngineBytes value;
+} EngineNodeAttribute;
+
+typedef struct EngineNodeSnapshot {
+    uint32_t kind;
+    EngineBytes name;
+    EngineBytes text;
+    EngineNodeAttribute *attributes;
+    size_t attributes_length;
+    EngineHandleArray children;
+} EngineNodeSnapshot;
 
 typedef struct EngineResourceSource {
     EngineStringView uri;
@@ -298,6 +319,16 @@ EngineStatus engine_document_find_element_by_id(
     uint64_t document,
     EngineStringView id,
     uint64_t *output);
+EngineStatus engine_document_root(
+    Engine *core,
+    uint64_t document,
+    uint64_t *output);
+EngineStatus engine_node_snapshot(
+    Engine *core,
+    uint64_t document,
+    uint64_t node,
+    EngineNodeSnapshot *output);
+void engine_node_snapshot_free(EngineNodeSnapshot snapshot);
 EngineStatus engine_node_create_element(
     Engine *core,
     uint64_t document,
@@ -379,6 +410,23 @@ EngineStatus engine_render_target_resize(
     uint32_t width,
     uint32_t height);
 EngineStatus engine_render_target_destroy(Engine *core, uint64_t target);
+EngineStatus engine_surface_create_win32(
+    Engine *core,
+    void *window,
+    uint32_t width,
+    uint32_t height,
+    uint64_t *output);
+EngineStatus engine_surface_resize(
+    Engine *core,
+    uint64_t surface,
+    uint32_t width,
+    uint32_t height);
+EngineStatus engine_surface_destroy(Engine *core, uint64_t surface);
+EngineStatus engine_surface_render(
+    Engine *core,
+    uint64_t document,
+    uint64_t surface,
+    EngineRenderResult *output);
 EngineStatus engine_render(
     Engine *core,
     uint64_t document,

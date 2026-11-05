@@ -1,6 +1,6 @@
 //! In-memory document and offscreen rendering core.
 
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 
 mod core;
 mod diagnostics;
@@ -15,10 +15,13 @@ mod upstream;
 
 pub use core::Core;
 pub use diagnostics::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSeverity};
-pub use document::{ColorScheme, CoreOptions, DocumentSource, PowerPreference, Viewport};
+pub use document::{
+    ColorScheme, CoreOptions, DocumentSource, NodeAttribute, NodeKind, NodeSnapshot,
+    PowerPreference, Viewport,
+};
 pub use error::{CoreError, HandleError};
 pub use geometry::{Point, Rect, Size};
-pub use handles::{DocumentHandle, NodeHandle, RenderTargetHandle, ResourceHandle};
+pub use handles::{DocumentHandle, NodeHandle, RenderTargetHandle, ResourceHandle, SurfaceHandle};
 pub use input::{
     InputEvent, Key, KeyLocation, Modifiers, NamedKey, PhysicalKey, PointerButton, PointerButtons,
     PointerId, PointerKind, UiEvent, UiEventData, UiEventKind,

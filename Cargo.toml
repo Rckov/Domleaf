@@ -32,7 +32,7 @@ vello_common = { git = "https://github.com/DioxusLabs/vello", rev = "ccdad696758
 vello_gpu = { git = "https://github.com/DioxusLabs/vello", rev = "ccdad69675882f5b75a2a365027c6febabacb5cc" }
 
 [lints.rust]
-unsafe_code = "forbid"
+unsafe_code = "deny"
 warnings = "deny"
 
 [lints.clippy]

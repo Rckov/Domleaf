@@ -1,13 +1,77 @@
 use std::time::Duration;
 
-use engine_core::{ColorScheme, DocumentSource, Point, Viewport};
+use std::ptr;
+use std::slice::from_raw_parts_mut;
+
+use engine_core::{ColorScheme, DocumentSource, NodeKind, NodeSnapshot, Point, Viewport};
 
 use crate::{
-    ENGINE_COLOR_DARK, ENGINE_COLOR_LIGHT, Engine, EngineDocumentSource, EngineHandleArray,
-    EnginePoint, EngineRect, EngineStringView, EngineViewport, NativeCallError, borrow_core,
-    into_handle_array, read_optional_utf8, read_slice, read_utf8, require_output, run_ffi_call,
-    write_output,
+    ENGINE_COLOR_DARK, ENGINE_COLOR_LIGHT, ENGINE_NODE_ANONYMOUS_BLOCK, ENGINE_NODE_COMMENT,
+    ENGINE_NODE_DOCUMENT, ENGINE_NODE_ELEMENT, ENGINE_NODE_TEXT, Engine, EngineDocumentSource,
+    EngineHandleArray, EngineNodeAttribute, EngineNodeSnapshot, EnginePoint, EngineRect,
+    EngineStringView, EngineViewport, NativeCallError, borrow_core, free_bytes, free_handle_array,
+    into_handle_array, into_owned_bytes, read_optional_utf8, read_slice, read_utf8, require_output,
+    run_ffi_call, write_output,
 };
+
+fn into_node_snapshot(
+    core: &mut crate::CoreState,
+    snapshot: NodeSnapshot,
+) -> Result<EngineNodeSnapshot, NativeCallError> {
+    let kind = match snapshot.kind {
+        NodeKind::Document => ENGINE_NODE_DOCUMENT,
+        NodeKind::Element => ENGINE_NODE_ELEMENT,
+        NodeKind::AnonymousBlock => ENGINE_NODE_ANONYMOUS_BLOCK,
+        NodeKind::Text => ENGINE_NODE_TEXT,
+        NodeKind::Comment => ENGINE_NODE_COMMENT,
+    };
+    let children = snapshot
+        .children
+        .into_iter()
+        .map(|child| core.nodes.intern(child))
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut attributes = snapshot
+        .attributes
+        .into_iter()
+        .map(|attribute| EngineNodeAttribute {
+            name: into_owned_bytes(attribute.name.into_bytes()),
+            value: into_owned_bytes(attribute.value.into_bytes()),
+        })
+        .collect::<Vec<_>>()
+        .into_boxed_slice();
+    let (attributes_pointer, attributes_length) = if attributes.is_empty() {
+        (ptr::null_mut(), 0)
+    } else {
+        let result = (attributes.as_mut_ptr(), attributes.len());
+        let _ = Box::leak(attributes);
+        result
+    };
+    Ok(EngineNodeSnapshot {
+        kind,
+        name: into_owned_bytes(snapshot.name.into_bytes()),
+        text: into_owned_bytes(snapshot.text.into_bytes()),
+        attributes: attributes_pointer,
+        attributes_length,
+        children: into_handle_array(children),
+    })
+}
+
+unsafe fn free_node_snapshot(snapshot: EngineNodeSnapshot) {
+    unsafe { free_bytes(snapshot.name) };
+    unsafe { free_bytes(snapshot.text) };
+    if !snapshot.attributes.is_null() {
+        // The pointer and length originate from into_node_snapshot.
+        let attributes =
+            unsafe { from_raw_parts_mut(snapshot.attributes, snapshot.attributes_length) };
+        for attribute in &mut *attributes {
+            unsafe { free_bytes(attribute.name) };
+            unsafe { free_bytes(attribute.value) };
+        }
+        // into_node_snapshot leaked exactly one boxed slice for this pointer.
+        drop(unsafe { Box::from_raw(attributes) });
+    }
+    unsafe { free_handle_array(snapshot.children) };
+}
 
 fn convert_viewport(viewport: EngineViewport) -> Result<Viewport, NativeCallError> {
     let color_scheme = match viewport.color_scheme {
@@ -117,6 +181,54 @@ pub unsafe extern "C" fn engine_document_find_element_by_id(
         };
         unsafe { write_output(output, handle) }
     })
+}
+
+/// # Safety
+///
+/// `core` must be a live pointer returned by `engine_new`. `output` must be writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_document_root(
+    core: *mut Engine,
+    document: u64,
+    output: *mut u64,
+) -> u32 {
+    run_ffi_call(core, || {
+        let core = unsafe { borrow_core(core)? };
+        require_output(output)?;
+        let document = core.documents.resolve(document, "document")?;
+        let node = core.inner.root_node(document)?;
+        let node = core.nodes.intern(node)?;
+        unsafe { write_output(output, node) }
+    })
+}
+
+/// # Safety
+///
+/// `core` must be a live pointer returned by `engine_new`. `output` must be writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_node_snapshot(
+    core: *mut Engine,
+    document: u64,
+    node: u64,
+    output: *mut EngineNodeSnapshot,
+) -> u32 {
+    run_ffi_call(core, || {
+        let core = unsafe { borrow_core(core)? };
+        require_output(output)?;
+        let document = core.documents.resolve(document, "document")?;
+        let node = core.nodes.resolve(node, "node")?;
+        let snapshot = core.inner.snapshot_node(document, node)?;
+        let snapshot = into_node_snapshot(core, snapshot)?;
+        unsafe { write_output(output, snapshot) }
+    })
+}
+
+/// # Safety
+///
+/// `snapshot` must be empty or have been returned by `engine_node_snapshot` and not freed before.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_node_snapshot_free(snapshot: EngineNodeSnapshot) {
+    unsafe { free_node_snapshot(snapshot) };
 }
 
 /// # Safety

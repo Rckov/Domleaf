@@ -17,6 +17,30 @@ pub struct DocumentSource {
     pub base_resource_uri: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NodeKind {
+    Document,
+    Element,
+    AnonymousBlock,
+    Text,
+    Comment,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NodeAttribute {
+    pub name: String,
+    pub value: String,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NodeSnapshot {
+    pub kind: NodeKind,
+    pub name: String,
+    pub text: String,
+    pub attributes: Vec<NodeAttribute>,
+    pub children: Vec<crate::NodeHandle>,
+}
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub enum ColorScheme {
     #[default]

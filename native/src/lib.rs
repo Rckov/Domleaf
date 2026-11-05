@@ -9,7 +9,7 @@ use std::thread::{self, ThreadId};
 
 use engine_core::{
     Core, CoreError, CoreOptions, DocumentHandle, HandleError, NodeHandle, PowerPreference,
-    RenderTargetHandle, ResourceHandle,
+    RenderTargetHandle, ResourceHandle, SurfaceHandle,
 };
 
 mod diagnostics;
@@ -139,6 +139,12 @@ pub const ENGINE_DIAGNOSTIC_UNSUPPORTED_OPERATION: u32 = 5;
 pub const ENGINE_DIAGNOSTIC_CAPABILITY_UNAVAILABLE: u32 = 6;
 pub const ENGINE_DIAGNOSTIC_DEVICE_LOST: u32 = 7;
 
+pub const ENGINE_NODE_DOCUMENT: u32 = 0;
+pub const ENGINE_NODE_ELEMENT: u32 = 1;
+pub const ENGINE_NODE_ANONYMOUS_BLOCK: u32 = 2;
+pub const ENGINE_NODE_TEXT: u32 = 3;
+pub const ENGINE_NODE_COMMENT: u32 = 4;
+
 thread_local! {
     static LAST_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
 }
@@ -150,6 +156,7 @@ const DOCUMENT_HANDLE_KIND: u8 = 1;
 const NODE_HANDLE_KIND: u8 = 2;
 const RESOURCE_HANDLE_KIND: u8 = 3;
 const RENDER_TARGET_HANDLE_KIND: u8 = 4;
+const SURFACE_HANDLE_KIND: u8 = 5;
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -207,6 +214,22 @@ pub struct EngineRect {
 pub struct EngineHandleArray {
     pub data: *mut u64,
     pub length: usize,
+}
+
+#[repr(C)]
+pub struct EngineNodeAttribute {
+    pub name: EngineBytes,
+    pub value: EngineBytes,
+}
+
+#[repr(C)]
+pub struct EngineNodeSnapshot {
+    pub kind: u32,
+    pub name: EngineBytes,
+    pub text: EngineBytes,
+    pub attributes: *mut EngineNodeAttribute,
+    pub attributes_length: usize,
+    pub children: EngineHandleArray,
 }
 
 #[repr(C)]
@@ -305,6 +328,7 @@ struct CoreState {
     nodes: HandleRegistry<NodeHandle>,
     resources: HandleRegistry<ResourceHandle>,
     render_targets: HandleRegistry<RenderTargetHandle>,
+    surfaces: HandleRegistry<SurfaceHandle>,
 }
 
 struct HandleRegistry<T> {
@@ -536,6 +560,16 @@ fn into_handle_array(handles: Vec<u64>) -> EngineHandleArray {
     result
 }
 
+pub(crate) unsafe fn free_handle_array(handles: EngineHandleArray) {
+    if handles.data.is_null() {
+        return;
+    }
+    // The pointer and length originate from into_handle_array.
+    let slice = slice_from_raw_parts_mut(handles.data, handles.length);
+    // into_handle_array leaked exactly one boxed slice for this pointer.
+    drop(unsafe { Box::from_raw(slice) });
+}
+
 pub(crate) unsafe fn write_output<T>(output: *mut T, value: T) -> Result<(), NativeCallError> {
     require_output(output)?;
     // SAFETY: the caller provides writable, aligned storage for one T.
@@ -606,7 +640,7 @@ pub(crate) unsafe fn read_slice<'input, T>(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn engine_abi_version() -> u32 {
-    1
+    2
 }
 
 #[unsafe(no_mangle)]
@@ -628,13 +662,7 @@ pub unsafe extern "C" fn engine_bytes_free(bytes: EngineBytes) {
 /// `handles` must be empty or have been returned by the native library and not freed before.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_handles_free(handles: EngineHandleArray) {
-    if handles.data.is_null() {
-        return;
-    }
-    // SAFETY: the pointer and length originate from into_handle_array.
-    let slice = slice_from_raw_parts_mut(handles.data, handles.length);
-    // SAFETY: into_handle_array leaked exactly one boxed slice for this pointer.
-    drop(unsafe { Box::from_raw(slice) });
+    unsafe { free_handle_array(handles) };
 }
 
 /// # Safety
@@ -656,6 +684,7 @@ pub unsafe extern "C" fn engine_new(options: EngineOptions, output: *mut *mut En
             nodes: HandleRegistry::new(handle_owner, NODE_HANDLE_KIND),
             resources: HandleRegistry::new(handle_owner, RESOURCE_HANDLE_KIND),
             render_targets: HandleRegistry::new(handle_owner, RENDER_TARGET_HANDLE_KIND),
+            surfaces: HandleRegistry::new(handle_owner, SURFACE_HANDLE_KIND),
         };
         // SAFETY: required by the exported function contract.
         unsafe { write_output(output, Box::into_raw(Box::new(Engine { state }))) }
