@@ -141,7 +141,7 @@ pub const ENGINE_DIAGNOSTIC_DEVICE_LOST: u32 = 7;
 
 pub const ENGINE_NODE_DOCUMENT: u32 = 0;
 pub const ENGINE_NODE_ELEMENT: u32 = 1;
-pub const ENGINE_NODE_ANONYMOUS: u32 = 2;
+pub const ENGINE_NODE_ANONYMOUS_BLOCK: u32 = 2;
 pub const ENGINE_NODE_TEXT: u32 = 3;
 pub const ENGINE_NODE_COMMENT: u32 = 4;
 
@@ -564,7 +564,9 @@ pub(crate) unsafe fn free_handle_array(handles: EngineHandleArray) {
     if handles.data.is_null() {
         return;
     }
+    // The pointer and length originate from into_handle_array.
     let slice = slice_from_raw_parts_mut(handles.data, handles.length);
+    // into_handle_array leaked exactly one boxed slice for this pointer.
     drop(unsafe { Box::from_raw(slice) });
 }
 

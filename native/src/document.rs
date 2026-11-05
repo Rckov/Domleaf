@@ -6,7 +6,7 @@ use std::slice::from_raw_parts_mut;
 use engine_core::{ColorScheme, DocumentSource, NodeKind, NodeSnapshot, Point, Viewport};
 
 use crate::{
-    ENGINE_COLOR_DARK, ENGINE_COLOR_LIGHT, ENGINE_NODE_ANONYMOUS, ENGINE_NODE_COMMENT,
+    ENGINE_COLOR_DARK, ENGINE_COLOR_LIGHT, ENGINE_NODE_ANONYMOUS_BLOCK, ENGINE_NODE_COMMENT,
     ENGINE_NODE_DOCUMENT, ENGINE_NODE_ELEMENT, ENGINE_NODE_TEXT, Engine, EngineDocumentSource,
     EngineHandleArray, EngineNodeAttribute, EngineNodeSnapshot, EnginePoint, EngineRect,
     EngineStringView, EngineViewport, NativeCallError, borrow_core, free_bytes, free_handle_array,
@@ -21,7 +21,7 @@ fn into_node_snapshot(
     let kind = match snapshot.kind {
         NodeKind::Document => ENGINE_NODE_DOCUMENT,
         NodeKind::Element => ENGINE_NODE_ELEMENT,
-        NodeKind::Anonymous => ENGINE_NODE_ANONYMOUS,
+        NodeKind::AnonymousBlock => ENGINE_NODE_ANONYMOUS_BLOCK,
         NodeKind::Text => ENGINE_NODE_TEXT,
         NodeKind::Comment => ENGINE_NODE_COMMENT,
     };
@@ -60,12 +60,14 @@ unsafe fn free_node_snapshot(snapshot: EngineNodeSnapshot) {
     unsafe { free_bytes(snapshot.name) };
     unsafe { free_bytes(snapshot.text) };
     if !snapshot.attributes.is_null() {
+        // The pointer and length originate from into_node_snapshot.
         let attributes =
             unsafe { from_raw_parts_mut(snapshot.attributes, snapshot.attributes_length) };
         for attribute in &mut *attributes {
             unsafe { free_bytes(attribute.name) };
             unsafe { free_bytes(attribute.value) };
         }
+        // into_node_snapshot leaked exactly one boxed slice for this pointer.
         drop(unsafe { Box::from_raw(attributes) });
     }
     unsafe { free_handle_array(snapshot.children) };

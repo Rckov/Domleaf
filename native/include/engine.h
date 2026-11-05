@@ -159,7 +159,7 @@ typedef uint32_t EngineStatus;
 
 #define ENGINE_NODE_DOCUMENT 0u
 #define ENGINE_NODE_ELEMENT 1u
-#define ENGINE_NODE_ANONYMOUS 2u
+#define ENGINE_NODE_ANONYMOUS_BLOCK 2u
 #define ENGINE_NODE_TEXT 3u
 #define ENGINE_NODE_COMMENT 4u
 

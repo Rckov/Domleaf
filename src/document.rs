@@ -21,7 +21,7 @@ pub struct DocumentSource {
 pub enum NodeKind {
     Document,
     Element,
-    Anonymous,
+    AnonymousBlock,
     Text,
     Comment,
 }

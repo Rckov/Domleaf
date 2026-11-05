@@ -195,7 +195,7 @@ impl Core {
                     .collect(),
             ),
             NodeData::AnonymousBlock(element) => (
-                NodeKind::Anonymous,
+                NodeKind::AnonymousBlock,
                 element.name.local.to_string(),
                 String::new(),
                 element
