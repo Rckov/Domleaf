@@ -24,7 +24,8 @@
  * EngineBytes and returned arrays remain owned by the native library.
  * Release them with the matching free function exactly once. Unused
  * EngineInputEvent fields are ignored and should be zero-initialized by
- * the caller.
+ * the caller. A Win32 window passed to engine_surface_create_win32 must stay
+ * valid until its surface is destroyed.
  */
 
 #ifdef __cplusplus
@@ -409,6 +410,23 @@ EngineStatus engine_render_target_resize(
     uint32_t width,
     uint32_t height);
 EngineStatus engine_render_target_destroy(Engine *core, uint64_t target);
+EngineStatus engine_surface_create_win32(
+    Engine *core,
+    void *window,
+    uint32_t width,
+    uint32_t height,
+    uint64_t *output);
+EngineStatus engine_surface_resize(
+    Engine *core,
+    uint64_t surface,
+    uint32_t width,
+    uint32_t height);
+EngineStatus engine_surface_destroy(Engine *core, uint64_t surface);
+EngineStatus engine_surface_render(
+    Engine *core,
+    uint64_t document,
+    uint64_t surface,
+    EngineRenderResult *output);
 EngineStatus engine_render(
     Engine *core,
     uint64_t document,

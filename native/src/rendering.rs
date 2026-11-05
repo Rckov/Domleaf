@@ -1,7 +1,98 @@
+use std::ffi::c_void;
+use std::num::NonZeroIsize;
+
 use crate::{
     Engine, EngineBytes, EngineReadback, EngineRenderResult, borrow_core, into_owned_bytes,
     require_output, run_ffi_call, write_output,
 };
+
+/// # Safety
+///
+/// `window` must be a live Win32 `HWND` that outlives the returned surface handle. `output` must
+/// point to writable storage for one surface handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_surface_create_win32(
+    core: *mut Engine,
+    window: *mut c_void,
+    width: u32,
+    height: u32,
+    output: *mut u64,
+) -> u32 {
+    run_ffi_call(core, || {
+        let core = unsafe { borrow_core(core)? };
+        require_output(output)?;
+        let window = NonZeroIsize::new(window as isize)
+            .ok_or_else(|| crate::NativeCallError::invalid("window handle is null"))?;
+        let surface = unsafe { core.inner.create_win32_surface(window, width, height)? };
+        let native_surface = match core.surfaces.intern(surface) {
+            Ok(native_surface) => native_surface,
+            Err(error) => {
+                core.inner.destroy_surface(surface)?;
+                return Err(error);
+            }
+        };
+        unsafe { write_output(output, native_surface) }
+    })
+}
+
+/// # Safety
+///
+/// `core` must be a live pointer returned by `engine_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_surface_resize(
+    core: *mut Engine,
+    surface: u64,
+    width: u32,
+    height: u32,
+) -> u32 {
+    run_ffi_call(core, || {
+        let core = unsafe { borrow_core(core)? };
+        let surface = core.surfaces.resolve(surface, "surface")?;
+        core.inner.resize_surface(surface, width, height)?;
+        Ok(())
+    })
+}
+
+/// # Safety
+///
+/// `core` must be a live pointer returned by `engine_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_surface_destroy(core: *mut Engine, surface: u64) -> u32 {
+    run_ffi_call(core, || {
+        let core = unsafe { borrow_core(core)? };
+        let surface = core.surfaces.resolve(surface, "surface")?;
+        core.inner.destroy_surface(surface)?;
+        Ok(())
+    })
+}
+
+/// # Safety
+///
+/// `output` must point to writable storage for one render result.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_surface_render(
+    core: *mut Engine,
+    document: u64,
+    surface: u64,
+    output: *mut EngineRenderResult,
+) -> u32 {
+    run_ffi_call(core, || {
+        let core = unsafe { borrow_core(core)? };
+        require_output(output)?;
+        let document = core.documents.resolve(document, "document")?;
+        let surface = core.surfaces.resolve(surface, "surface")?;
+        let result = core.inner.render_surface(document, surface)?;
+        unsafe {
+            write_output(
+                output,
+                EngineRenderResult {
+                    width: result.width,
+                    height: result.height,
+                },
+            )
+        }
+    })
+}
 
 /// # Safety
 ///

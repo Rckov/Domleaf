@@ -28,6 +28,13 @@ pub struct RenderTargetHandle {
     pub(crate) generation: u32,
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub struct SurfaceHandle {
+    pub(crate) owner: usize,
+    pub(crate) slot: u32,
+    pub(crate) generation: u32,
+}
+
 impl DocumentHandle {
     pub(crate) const fn new(owner: usize, slot: u32, generation: u32) -> Self {
         Self {
@@ -66,6 +73,16 @@ impl ResourceHandle {
 }
 
 impl RenderTargetHandle {
+    pub(crate) const fn new(owner: usize, slot: u32, generation: u32) -> Self {
+        Self {
+            owner,
+            slot,
+            generation,
+        }
+    }
+}
+
+impl SurfaceHandle {
     pub(crate) const fn new(owner: usize, slot: u32, generation: u32) -> Self {
         Self {
             owner,

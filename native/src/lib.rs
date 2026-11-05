@@ -9,7 +9,7 @@ use std::thread::{self, ThreadId};
 
 use engine_core::{
     Core, CoreError, CoreOptions, DocumentHandle, HandleError, NodeHandle, PowerPreference,
-    RenderTargetHandle, ResourceHandle,
+    RenderTargetHandle, ResourceHandle, SurfaceHandle,
 };
 
 mod diagnostics;
@@ -156,6 +156,7 @@ const DOCUMENT_HANDLE_KIND: u8 = 1;
 const NODE_HANDLE_KIND: u8 = 2;
 const RESOURCE_HANDLE_KIND: u8 = 3;
 const RENDER_TARGET_HANDLE_KIND: u8 = 4;
+const SURFACE_HANDLE_KIND: u8 = 5;
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -327,6 +328,7 @@ struct CoreState {
     nodes: HandleRegistry<NodeHandle>,
     resources: HandleRegistry<ResourceHandle>,
     render_targets: HandleRegistry<RenderTargetHandle>,
+    surfaces: HandleRegistry<SurfaceHandle>,
 }
 
 struct HandleRegistry<T> {
@@ -680,6 +682,7 @@ pub unsafe extern "C" fn engine_new(options: EngineOptions, output: *mut *mut En
             nodes: HandleRegistry::new(handle_owner, NODE_HANDLE_KIND),
             resources: HandleRegistry::new(handle_owner, RESOURCE_HANDLE_KIND),
             render_targets: HandleRegistry::new(handle_owner, RENDER_TARGET_HANDLE_KIND),
+            surfaces: HandleRegistry::new(handle_owner, SURFACE_HANDLE_KIND),
         };
         // SAFETY: required by the exported function contract.
         unsafe { write_output(output, Box::into_raw(Box::new(Engine { state }))) }
