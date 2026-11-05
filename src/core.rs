@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
 
-use blitz_dom::{EventDriver, LocalName, NodeId};
+use blitz_dom::{EventDriver, LocalName, NodeData, NodeId};
 use blitz_html::HtmlDocument;
 
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticSeverity};
@@ -13,9 +13,9 @@ use crate::renderer::RendererState;
 use crate::resources::ResourceStore;
 use crate::upstream;
 use crate::{
-    CoreError, CoreOptions, DocumentHandle, DocumentSource, HandleError, InputEvent, NodeHandle,
-    Point, Rect, RenderResult, RenderTargetHandle, ResourceHandle, ResourceSource, Rgba8Readback,
-    UiEvent, UiEventData, UiEventKind, Viewport,
+    CoreError, CoreOptions, DocumentHandle, DocumentSource, HandleError, InputEvent, NodeAttribute,
+    NodeHandle, NodeKind, NodeSnapshot, Point, Rect, RenderResult, RenderTargetHandle,
+    ResourceHandle, ResourceSource, Rgba8Readback, UiEvent, UiEventData, UiEventKind, Viewport,
 };
 
 static NEXT_CORE_OWNER: AtomicUsize = AtomicUsize::new(1);
@@ -154,6 +154,82 @@ impl Core {
             return Ok(None);
         };
         state.nodes.handle_for(owner, handle, node_id).map(Some)
+    }
+
+    pub fn root_node(&mut self, document: DocumentHandle) -> Result<NodeHandle, CoreError> {
+        self.check_thread()?;
+        let owner = self.owner;
+        let state = self.document_mut(document)?;
+        let node_id = state.document.root_node().id;
+        state.nodes.handle_for(owner, document, node_id)
+    }
+
+    pub fn snapshot_node(
+        &mut self,
+        document: DocumentHandle,
+        node: NodeHandle,
+    ) -> Result<NodeSnapshot, CoreError> {
+        self.check_thread()?;
+        let owner = self.owner;
+        let state = self.document_mut(document)?;
+        let node_id = state.nodes.resolve(owner, document, node)?;
+        let node = state
+            .document
+            .get_node(node_id)
+            .ok_or(CoreError::Handle(HandleError::Destroyed))?;
+        let (kind, name, text, attributes) = match &node.data {
+            NodeData::Document(_) => (NodeKind::Document, String::new(), String::new(), Vec::new()),
+            NodeData::Element(element) => (
+                NodeKind::Element,
+                element.name.local.to_string(),
+                String::new(),
+                element
+                    .attrs
+                    .iter()
+                    .map(|attribute| NodeAttribute {
+                        name: attribute.name.local.to_string(),
+                        value: attribute.value.clone(),
+                    })
+                    .collect(),
+            ),
+            NodeData::AnonymousBlock(element) => (
+                NodeKind::Anonymous,
+                element.name.local.to_string(),
+                String::new(),
+                element
+                    .attrs
+                    .iter()
+                    .map(|attribute| NodeAttribute {
+                        name: attribute.name.local.to_string(),
+                        value: attribute.value.clone(),
+                    })
+                    .collect(),
+            ),
+            NodeData::Text(text) => (
+                NodeKind::Text,
+                String::new(),
+                text.content.clone(),
+                Vec::new(),
+            ),
+            NodeData::Comment { contents } => (
+                NodeKind::Comment,
+                String::new(),
+                contents.clone(),
+                Vec::new(),
+            ),
+        };
+        let child_ids = node.children.clone();
+        let mut children = Vec::with_capacity(child_ids.len());
+        for child_id in child_ids {
+            children.push(state.nodes.handle_for(owner, document, child_id)?);
+        }
+        Ok(NodeSnapshot {
+            kind,
+            name,
+            text,
+            attributes,
+            children,
+        })
     }
 
     pub fn create_element(

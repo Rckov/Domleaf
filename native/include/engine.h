@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 /*
- * Document engine C ABI version 1.
+ * Document engine C ABI version 2.
  *
  * A Engine pointer and all handles created through it belong to the thread
  * that created the core. String views contain borrowed UTF-8 bytes and remain
@@ -31,7 +31,7 @@
 extern "C" {
 #endif
 
-#define ENGINE_ABI_VERSION 1u
+#define ENGINE_ABI_VERSION 2u
 
 typedef uint32_t EngineStatus;
 
@@ -156,6 +156,12 @@ typedef uint32_t EngineStatus;
 #define ENGINE_DIAGNOSTIC_CAPABILITY_UNAVAILABLE 6u
 #define ENGINE_DIAGNOSTIC_DEVICE_LOST 7u
 
+#define ENGINE_NODE_DOCUMENT 0u
+#define ENGINE_NODE_ELEMENT 1u
+#define ENGINE_NODE_ANONYMOUS 2u
+#define ENGINE_NODE_TEXT 3u
+#define ENGINE_NODE_COMMENT 4u
+
 typedef struct Engine Engine;
 
 typedef struct EngineBytes {
@@ -202,6 +208,20 @@ typedef struct EngineHandleArray {
     uint64_t *data;
     size_t length;
 } EngineHandleArray;
+
+typedef struct EngineNodeAttribute {
+    EngineBytes name;
+    EngineBytes value;
+} EngineNodeAttribute;
+
+typedef struct EngineNodeSnapshot {
+    uint32_t kind;
+    EngineBytes name;
+    EngineBytes text;
+    EngineNodeAttribute *attributes;
+    size_t attributes_length;
+    EngineHandleArray children;
+} EngineNodeSnapshot;
 
 typedef struct EngineResourceSource {
     EngineStringView uri;
@@ -298,6 +318,16 @@ EngineStatus engine_document_find_element_by_id(
     uint64_t document,
     EngineStringView id,
     uint64_t *output);
+EngineStatus engine_document_root(
+    Engine *core,
+    uint64_t document,
+    uint64_t *output);
+EngineStatus engine_node_snapshot(
+    Engine *core,
+    uint64_t document,
+    uint64_t node,
+    EngineNodeSnapshot *output);
+void engine_node_snapshot_free(EngineNodeSnapshot snapshot);
 EngineStatus engine_node_create_element(
     Engine *core,
     uint64_t document,
