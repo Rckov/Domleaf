@@ -1,5 +1,8 @@
 ﻿namespace Lavret.Windowing;
 
+/// <summary>
+/// How a window opens; sizes are CSS pixels and scale with the monitor.
+/// </summary>
 public sealed class WindowOptions
 {
     public string Title { get; init; } = "Lavret";
@@ -18,7 +21,8 @@ public sealed class WindowOptions
 
     public bool StartMaximized { get; init; }
 
+    /// <summary>
+    /// The path of an <c>.ico</c> file, or null for the default icon.
+    /// </summary>
     public string? IconPath { get; init; }
-
-    public int CloseAfterMilliseconds { get; init; }
 }

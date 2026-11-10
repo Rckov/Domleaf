@@ -16,7 +16,10 @@ fn new_engine() -> *mut Engine {
     };
     let mut engine = ptr::null_mut();
     // SAFETY: valid options and output storage.
-    assert_eq!(unsafe { engine_new(&options, &mut engine) }, ENGINE_STATUS_OK);
+    assert_eq!(
+        unsafe { engine_new(&options, &mut engine) },
+        ENGINE_STATUS_OK
+    );
     engine
 }
 
@@ -107,7 +110,10 @@ fn calls_from_another_thread_are_rejected_and_leave_the_engine_usable() {
     })
     .join()
     .unwrap();
-    assert_eq!(status, (ENGINE_STATUS_WRONG_THREAD, ENGINE_STATUS_WRONG_THREAD, 0));
+    assert_eq!(
+        status,
+        (ENGINE_STATUS_WRONG_THREAD, ENGINE_STATUS_WRONG_THREAD, 0)
+    );
     create_document(engine, "<p></p>");
     // SAFETY: the engine was created on this thread.
     assert_eq!(unsafe { engine_free(engine) }, ENGINE_STATUS_OK);

@@ -194,6 +194,7 @@ fn callbacks_bind_refuse_reentry_and_apply_changes_from_other_threads() {
         load_resource: None,
         dispatch_posted: None,
         window_closed: None,
+        diagnostics_available: None,
     };
     // SAFETY: the callbacks and model outlive the engine.
     assert_eq!(

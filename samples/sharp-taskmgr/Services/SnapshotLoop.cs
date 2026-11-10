@@ -1,10 +1,10 @@
-﻿using Lavret.Binding;
+﻿using Lavret.Hosting;
 using Taskmgr.Abstractions;
 using Taskmgr.Models;
 
 namespace Taskmgr.Services;
 
-internal class SnapshotLoop(ISystemSampler sampler, Func<IUiDispatcher?> dispatcher, AppSettings settings) : ISnapshotLoop
+internal class SnapshotLoop(ISystemSampler sampler, Dispatcher dispatcher, AppSettings settings) : ISnapshotLoop
 {
     private readonly Lock _gate = new();
     private Timer? _timer;
@@ -36,8 +36,7 @@ internal class SnapshotLoop(ISystemSampler sampler, Func<IUiDispatcher?> dispatc
 
     private void Read()
     {
-        IUiDispatcher? target = dispatcher();
-        if (target is null || Interlocked.CompareExchange(ref _reading, 1, 0) != 0)
+        if (Interlocked.CompareExchange(ref _reading, 1, 0) != 0)
         {
             return;
         }
@@ -54,7 +53,10 @@ internal class SnapshotLoop(ISystemSampler sampler, Func<IUiDispatcher?> dispatc
             return;
         }
 
-        target.Post(() => Publish(snapshot));
+        if (!dispatcher.Post(() => Publish(snapshot)))
+        {
+            Volatile.Write(ref _reading, 0);
+        }
     }
 
     private void Publish(Snapshot snapshot)

@@ -1,8 +1,4 @@
-﻿using Lavret.Binding;
-using Lavret.Components;
-using Lavret.Diagnostics;
-using Lavret.Hosting;
-using Lavret.Platforms.Windows;
+﻿using Lavret.Hosting;
 using Lavret.Windowing;
 using Microsoft.Extensions.DependencyInjection;
 using Taskmgr.Abstractions;
@@ -11,9 +7,13 @@ using Taskmgr.Services;
 using Taskmgr.ViewModels;
 using Taskmgr.Views.Converters;
 
-View? view = null;
+TaskmgrResources resources = new(typeof(MainViewModel).Assembly);
+using Application application = new(resources);
+application.DiagnosticReported += diagnostic => Console.Error.WriteLine(diagnostic);
 
 ServiceCollection services = new();
+services.AddSingleton(application.Dispatcher);
+services.AddSingleton(resources);
 services.AddSingleton<ISettingsStore, SettingsStore>();
 services.AddSingleton(container => container.GetRequiredService<ISettingsStore>().Load());
 services.AddSingleton<ILocalizer, Localizer>();
@@ -26,9 +26,7 @@ services.AddSingleton<IStartupService, StartupService>();
 services.AddSingleton<ISystemSampler, SystemSampler>();
 services.AddSingleton<IUsageHistory, UsageHistory>();
 services.AddSingleton<IPngWriter, PngWriter>();
-services.AddSingleton(new TaskmgrResources(typeof(MainViewModel).Assembly));
 services.AddSingleton<IProcessIcons, ProcessIcons>();
-services.AddSingleton<Func<IUiDispatcher?>>(() => view?.Dispatcher);
 services.AddSingleton<ISnapshotLoop, SnapshotLoop>();
 services.AddSingleton<ViewConverters>();
 services.AddSingleton<RunTaskViewModel>();
@@ -42,29 +40,16 @@ services.AddSingleton<SettingsViewModel>();
 services.AddSingleton<MainViewModel>();
 
 using ServiceProvider provider = services.BuildServiceProvider();
-ComponentLibrary components = new ComponentLibrary()
-    .SetModel("taskmgr-processes", _ => provider.GetRequiredService<ProcessesViewModel>())
-    .SetModel("taskmgr-performance", _ => provider.GetRequiredService<PerformanceViewModel>())
-    .SetModel("taskmgr-history", _ => provider.GetRequiredService<HistoryViewModel>())
-    .SetModel("taskmgr-startup", _ => provider.GetRequiredService<StartupViewModel>())
-    .SetModel("taskmgr-users", _ => provider.GetRequiredService<UsersViewModel>())
-    .SetModel("taskmgr-services", _ => provider.GetRequiredService<ServicesViewModel>())
-    .SetModel("taskmgr-settings", _ => provider.GetRequiredService<SettingsViewModel>());
+provider.GetRequiredService<ViewConverters>().Register(application);
+application.AddComponent("taskmgr-processes", _ => provider.GetRequiredService<ProcessesViewModel>());
+application.AddComponent("taskmgr-performance", _ => provider.GetRequiredService<PerformanceViewModel>());
+application.AddComponent("taskmgr-history", _ => provider.GetRequiredService<HistoryViewModel>());
+application.AddComponent("taskmgr-startup", _ => provider.GetRequiredService<StartupViewModel>());
+application.AddComponent("taskmgr-users", _ => provider.GetRequiredService<UsersViewModel>());
+application.AddComponent("taskmgr-services", _ => provider.GetRequiredService<ServicesViewModel>());
+application.AddComponent("taskmgr-settings", _ => provider.GetRequiredService<SettingsViewModel>());
 
-view = View.FromEmbedded(typeof(MainViewModel).Assembly, "Views/MainView.html", new ViewOptions
-{
-    DataContext = provider.GetRequiredService<MainViewModel>(),
-    Components = components,
-    Converters = provider.GetRequiredService<ViewConverters>().Create(),
-    Resources = provider.GetRequiredService<TaskmgrResources>(),
-});
-
-foreach (Diagnostic diagnostic in view.Diagnostics)
-{
-    Console.Error.WriteLine(diagnostic);
-}
-
-WindowOptions options = new()
+application.OpenWindow("Views/MainView.html", provider.GetRequiredService<MainViewModel>(), new WindowOptions
 {
     Title = "Taskmgr",
     Width = 1280,
@@ -73,7 +58,7 @@ WindowOptions options = new()
     MinHeight = 640,
     Chrome = WindowChrome.Custom,
     IconPath = Path.Combine(AppContext.BaseDirectory, "Taskmgr.ico"),
-};
+});
 
 provider.GetRequiredService<ISnapshotLoop>().Start();
-return new WindowsHost(view, options).Run();
+application.Run();

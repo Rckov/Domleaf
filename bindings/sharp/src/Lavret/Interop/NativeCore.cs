@@ -1,19 +1,23 @@
 ﻿using System.Text;
 using Lavret.Diagnostics;
-using Lavret.Resources;
+using Lavret.Windowing;
 
 namespace Lavret.Interop;
 
+/// <summary>
+/// Owns one native engine and turns failing statuses into <see cref="CoreException"/>.
+/// </summary>
 internal sealed unsafe class NativeCore : IDisposable
 {
     private const uint AbiVersion = 3;
-    private const uint DocumentFailureStatus = 12;
-    private const uint NoFrameStatus = 20;
+    private const uint OkStatus = 0;
+    private const uint HighPerformance = 1;
+    private const uint LightColorScheme = 0;
+    private const int StackNameLength = 256;
 
-    private readonly int _threadId = Environment.CurrentManagedThreadId;
     private nint _handle;
 
-    public NativeCore()
+    public NativeCore(NativeHostCallbacks callbacks)
     {
         uint actualVersion = NativeMethods.AbiVersion();
         if (actualVersion != AbiVersion)
@@ -23,262 +27,92 @@ internal sealed unsafe class NativeCore : IDisposable
         }
 
         nint handle = 0;
-        NativeOptions options = new() { Size = (uint)sizeof(NativeOptions), PowerPreference = 1 };
+        NativeOptions options = new() { Size = (uint)sizeof(NativeOptions), PowerPreference = HighPerformance };
         Check(NativeMethods.New(&options, &handle));
         _handle = handle;
+        callbacks.Size = (uint)sizeof(NativeHostCallbacks);
+        try
+        {
+            Check(NativeMethods.SetHostCallbacks(_handle, &callbacks));
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
-    public ulong CreateDocument(string html, string? css, string? baseResourceUri)
+    public ulong CreateDocument(string html, string baseResourceUri)
     {
-        CheckThread();
         using Utf8String htmlText = new(html);
-        using Utf8String styleText = new(css);
         using Utf8String baseUri = new(baseResourceUri);
-        NativeStringView style = styleText.View;
         NativeDocumentSource source = new()
         {
             Html = htmlText.View,
-            AuthorCss = css is null ? null : &style,
-            AuthorCssLength = css is null ? 0u : 1u,
             BaseResourceUri = baseUri.View,
         };
+        // The window sets the real viewport before the first resolve.
         NativeViewport viewport = new()
         {
             Width = 1,
             Height = 1,
             ScaleFactor = 1,
-            ColorScheme = 0,
+            ColorScheme = LightColorScheme,
         };
         ulong document = 0;
         Check(NativeMethods.CreateDocument(_handle, source, viewport, &document));
         return document;
     }
 
-    public void DestroyDocument(ulong document)
-    {
-        CheckThread();
-        Check(NativeMethods.DestroyDocument(_handle, document));
-    }
+    public void DestroyDocument(ulong document) => Check(NativeMethods.DestroyDocument(_handle, document));
 
-    public void Register(Resource resource)
+    public void Bind(ulong document, ulong root) => Check(NativeMethods.BindDocument(_handle, document, root));
+
+    /// <summary>
+    /// Reports a changed property; callable from any thread while the engine is alive.
+    /// </summary>
+    public void ModelChanged(ulong target, string? property)
     {
-        CheckThread();
-        using Utf8String uri = new(resource.Uri);
-        ReadOnlySpan<byte> content = resource.Content.Span;
-        fixed (byte* data = content)
+        int capacity = Encoding.UTF8.GetMaxByteCount(property?.Length ?? 0);
+        Span<byte> buffer = capacity <= StackNameLength ? stackalloc byte[capacity] : new byte[capacity];
+        int length = Encoding.UTF8.GetBytes(property, buffer);
+        fixed (byte* data = buffer)
         {
-            NativeResourceSource source = new()
-            {
-                Uri = uri.View,
-                Kind = (uint)resource.Kind,
-                Data = data,
-                Length = (nuint)content.Length,
-            };
-            ulong handle = 0;
-            Check(NativeMethods.RegisterResource(_handle, source, &handle));
+            NativeStringView view = new() { Data = length == 0 ? null : data, Length = (nuint)length };
+            Check(NativeMethods.ModelChanged(_handle, target, view));
         }
     }
 
-    public ulong Root(ulong document)
-    {
-        ulong root = 0;
-        Check(NativeMethods.DocumentRoot(_handle, document, &root));
-        return root;
-    }
+    /// <summary>
+    /// Asks the engine thread to run posted work; callable from any thread while the engine is alive.
+    /// </summary>
+    public void Wake() => Check(NativeMethods.Wake(_handle));
 
-    public NodeSnapshot Snapshot(ulong document, ulong node)
+    public ulong CreateWindow(ulong document, WindowOptions options)
     {
-        NativeNodeSnapshot snapshot = default;
-        Check(NativeMethods.SnapshotNode(_handle, document, node, &snapshot));
-        try
+        using Utf8String title = new(options.Title);
+        using Utf8String iconPath = new(options.IconPath);
+        NativeWindowOptions native = new()
         {
-            List<KeyValuePair<string, string>> attributes = new((int)snapshot.AttributesLength);
-            for (nuint index = 0; index < snapshot.AttributesLength; index++)
-            {
-                NativeNodeAttribute attribute = snapshot.Attributes[index];
-                attributes.Add(new KeyValuePair<string, string>(
-                    Decode(attribute.Name),
-                    Decode(attribute.Value)));
-            }
-
-            List<ulong> children = new((int)snapshot.Children.Length);
-            for (nuint index = 0; index < snapshot.Children.Length; index++)
-            {
-                children.Add(snapshot.Children.Data[index]);
-            }
-
-            return new NodeSnapshot(
-                snapshot.Kind,
-                Decode(snapshot.Name),
-                Decode(snapshot.Text),
-                attributes,
-                children);
-        }
-        finally
-        {
-            NativeMethods.FreeNodeSnapshot(snapshot);
-        }
-    }
-
-    public void ReplaceText(ulong document, ulong node, string text)
-    {
-        using Utf8String value = new(text);
-        Check(NativeMethods.ReplaceText(_handle, document, node, value.View));
-    }
-
-    public ulong CreateElement(ulong document, string name)
-    {
-        using Utf8String value = new(name);
-        ulong node = 0;
-        Check(NativeMethods.CreateElement(_handle, document, value.View, &node));
-        return node;
-    }
-
-    public ulong CreateText(ulong document, string text)
-    {
-        using Utf8String value = new(text);
-        ulong node = 0;
-        Check(NativeMethods.CreateText(_handle, document, value.View, &node));
-        return node;
-    }
-
-    public void Append(ulong document, ulong parent, ulong child) =>
-        Check(NativeMethods.AppendNode(_handle, document, parent, child));
-
-    public void InsertBefore(ulong document, ulong anchor, ulong node) =>
-        Check(NativeMethods.InsertBefore(_handle, document, anchor, node));
-
-    public void Move(ulong document, ulong node, ulong parent, ulong before) =>
-        Check(NativeMethods.MoveNode(_handle, document, node, parent, before));
-
-    public void Remove(ulong document, ulong node) => Check(NativeMethods.RemoveNode(_handle, document, node));
-
-    public void SetAttribute(ulong document, ulong node, string name, string value)
-    {
-        using Utf8String attributeName = new(name);
-        using Utf8String attributeValue = new(value);
-        Check(NativeMethods.SetAttribute(_handle, document, node, attributeName.View, attributeValue.View));
-    }
-
-    public void RemoveAttribute(ulong document, ulong node, string name)
-    {
-        using Utf8String attributeName = new(name);
-        Check(NativeMethods.RemoveAttribute(_handle, document, node, attributeName.View));
-    }
-
-    public void SetViewport(ulong document, double width, double height, double scale)
-    {
-        NativeViewport viewport = new()
-        {
-            Width = width,
-            Height = height,
-            ScaleFactor = scale,
-            ColorScheme = 0,
+            Size = (uint)sizeof(NativeWindowOptions),
+            Title = title.View,
+            Width = options.Width,
+            Height = options.Height,
+            MinWidth = options.MinWidth,
+            MinHeight = options.MinHeight,
+            Chrome = (uint)options.Chrome,
+            Resizable = options.Resizable ? (byte)1 : (byte)0,
+            Maximized = options.StartMaximized ? (byte)1 : (byte)0,
+            IconPath = iconPath.View,
         };
-        Check(NativeMethods.SetViewport(_handle, document, viewport));
+        ulong window = 0;
+        Check(NativeMethods.CreateWindow(_handle, document, &native, &window));
+        return window;
     }
 
-    public void Resolve(ulong document, TimeSpan time)
-    {
-        ulong nanoseconds = checked((ulong)time.Ticks * 100);
-        Check(NativeMethods.ResolveDocument(_handle, document, nanoseconds));
-    }
+    public void DestroyWindow(ulong window) => Check(NativeMethods.DestroyWindow(_handle, window));
 
-    public bool TryBorderBox(ulong document, ulong node, out NativeRect rect)
-    {
-        NativeRect value = default;
-        uint status = NativeMethods.BorderBox(_handle, document, node, &value);
-        if (status == DocumentFailureStatus)
-        {
-            rect = default;
-            return false;
-        }
-
-        Check(status);
-        rect = value;
-        return true;
-    }
-
-    public bool TryScrollport(ulong document, ulong node, out NativeRect rect)
-    {
-        NativeRect value = default;
-        uint status = NativeMethods.Scrollport(_handle, document, node, &value);
-        if (status == DocumentFailureStatus)
-        {
-            rect = default;
-            return false;
-        }
-
-        Check(status);
-        rect = value;
-        return true;
-    }
-
-    public List<ulong> HitTest(ulong document, double x, double y)
-    {
-        NativeHandleArray handles = default;
-        Check(NativeMethods.HitTest(_handle, document, new NativePoint { X = x, Y = y }, &handles));
-        try
-        {
-            List<ulong> result = new((int)handles.Length);
-            for (nuint index = 0; index < handles.Length; index++)
-            {
-                result.Add(handles.Data[index]);
-            }
-
-            return result;
-        }
-        finally
-        {
-            NativeMethods.FreeHandles(handles);
-        }
-    }
-
-    public ulong CreateSurface(nint window, uint width, uint height)
-    {
-        ulong surface = 0;
-        Check(NativeMethods.CreateWin32Surface(_handle, window, width, height, &surface));
-        return surface;
-    }
-
-    public void ResizeSurface(ulong surface, uint width, uint height) =>
-        Check(NativeMethods.ResizeSurface(_handle, surface, width, height));
-
-    public void DestroySurface(ulong surface) => Check(NativeMethods.DestroySurface(_handle, surface));
-
-    public void Render(ulong document, ulong surface)
-    {
-        NativeRenderResult result = default;
-        uint status = NativeMethods.RenderSurface(_handle, document, surface, &result);
-        if (status != NoFrameStatus)
-        {
-            Check(status);
-        }
-    }
-
-    public void Dispatch(ulong document, NativeInputEvent input) =>
-        Check(NativeMethods.DispatchInput(_handle, document, input));
-
-    public List<UiEvent> DrainEvents()
-    {
-        NativeUiEventArray events = default;
-        Check(NativeMethods.DrainUiEvents(_handle, &events));
-        try
-        {
-            List<UiEvent> result = new((int)events.Length);
-            for (nuint index = 0; index < events.Length; index++)
-            {
-                NativeUiEvent item = events.Data[index];
-                result.Add(new UiEvent(item.Target, item.Kind, item.DataKind == 0 ? null : Decode(item.Text)));
-            }
-
-            return result;
-        }
-        finally
-        {
-            NativeMethods.FreeUiEvents(events);
-        }
-    }
+    public void Run() => Check(NativeMethods.Run(_handle));
 
     public List<Diagnostic> DrainDiagnostics()
     {
@@ -298,7 +132,7 @@ internal sealed unsafe class NativeCore : IDisposable
                 }
 
                 result.Add(new Diagnostic(
-                    item.Code,
+                    (DiagnosticCode)item.Code,
                     (DiagnosticSeverity)item.Severity,
                     Decode(item.Message),
                     context));
@@ -319,7 +153,6 @@ internal sealed unsafe class NativeCore : IDisposable
             return;
         }
 
-        CheckThread();
         nint handle = _handle;
         _handle = 0;
         Check(NativeMethods.Free(handle));
@@ -327,7 +160,7 @@ internal sealed unsafe class NativeCore : IDisposable
 
     private void Check(uint status)
     {
-        if (status == 0)
+        if (status == OkStatus)
         {
             return;
         }
@@ -340,14 +173,6 @@ internal sealed unsafe class NativeCore : IDisposable
         finally
         {
             NativeMethods.FreeBytes(message);
-        }
-    }
-
-    private void CheckThread()
-    {
-        if (Environment.CurrentManagedThreadId != _threadId)
-        {
-            throw new InvalidOperationException("The view must be used on its owning thread.");
         }
     }
 

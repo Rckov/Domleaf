@@ -47,7 +47,8 @@ type UserData = *mut c_void;
 /// `error_message` for the reason. Text and bytes a callback returns must stay valid until the next
 /// callback on the same engine. Callbacks run on the engine thread while the engine is busy, so
 /// they may call only `engine_model_changed`, `engine_wake` and `engine_last_error_message`;
-/// `dispatch_posted` and `window_closed` run outside a call and may use the whole ABI.
+/// `dispatch_posted`, `window_closed` and `diagnostics_available` run outside a call and may use
+/// the whole ABI.
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct EngineHostCallbacks {
@@ -88,6 +89,7 @@ pub struct EngineHostCallbacks {
     >,
     pub dispatch_posted: Option<unsafe extern "C" fn(UserData)>,
     pub window_closed: Option<unsafe extern "C" fn(UserData, u64)>,
+    pub diagnostics_available: Option<unsafe extern "C" fn(UserData)>,
 }
 
 /// Requests other threads leave for the engine thread.
@@ -439,6 +441,7 @@ pub unsafe extern "C" fn engine_set_host_callbacks(
             load_resource: None,
             dispatch_posted: None,
             window_closed: None,
+            diagnostics_available: None,
         };
         // SAFETY: required by the function contract.
         let callbacks = unsafe { read_sized(callbacks, defaults, "host callbacks")? };
@@ -459,7 +462,7 @@ pub unsafe extern "C" fn engine_set_host_callbacks(
         ];
         if required.contains(&false) {
             return Err(NativeCallError::invalid(
-                "every model callback except load_resource, dispatch_posted and window_closed is required",
+                "every model callback except load_resource, dispatch_posted, window_closed and diagnostics_available is required",
             ));
         }
         let model = Rc::new_cyclic(|this| NativeModelHost {
