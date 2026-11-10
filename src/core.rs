@@ -947,6 +947,12 @@ impl Core {
         Ok(())
     }
 
+    /// Whether diagnostics are waiting for `drain_diagnostics`.
+    #[must_use]
+    pub fn has_diagnostics(&self) -> bool {
+        !self.diagnostics.is_empty()
+    }
+
     pub fn drain_diagnostics(&mut self) -> Result<Vec<Diagnostic>, CoreError> {
         self.check_thread()?;
         Ok(std::mem::take(&mut self.diagnostics))

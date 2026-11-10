@@ -1,14 +1,28 @@
 ﻿namespace Lavret.Diagnostics;
 
+/// <summary>
+/// What a diagnostic reports, as numbered by <c>ENGINE_DIAGNOSTIC_*</c>.
+/// </summary>
+public enum DiagnosticCode
+{
+    RendererInitialized,
+    MissingResource,
+    CapabilityUnavailable,
+    DeviceLost,
+    BindingError,
+}
+
 public enum DiagnosticSeverity
 {
     Information,
     Warning,
-    Error,
 }
 
+/// <summary>
+/// A problem or event the engine reported while it kept running.
+/// </summary>
 public sealed record Diagnostic(
-    uint Code,
+    DiagnosticCode Code,
     DiagnosticSeverity Severity,
     string Message,
     IReadOnlyDictionary<string, string> Context)
@@ -38,6 +52,9 @@ public sealed record Diagnostic(
     }
 }
 
+/// <summary>
+/// A failed engine call; <see cref="Status"/> is the <c>ENGINE_STATUS_*</c> value.
+/// </summary>
 public sealed class CoreException(uint status, string message) : Exception(message)
 {
     public uint Status { get; } = status;

@@ -38,8 +38,8 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.11" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="Views\*.html;Views\*.css" LogicalName="Views.%(Filename)%(Extension)" />
-    <EmbeddedResource Include="Resources\Taskmgr.png" LogicalName="Views.Taskmgr.png" />
+    <EmbeddedResource Include="Views\*.html;Views\*.css" LogicalName="Views/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Resources\Taskmgr.png" LogicalName="Views/Taskmgr.png" />
     <EmbeddedResource Include="Localization\Languages\*.json" LogicalName="Languages/%(Filename)%(Extension)" />
     <Content Include="Resources\Taskmgr.ico"
              Link="Taskmgr.ico"

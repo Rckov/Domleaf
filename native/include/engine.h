@@ -17,9 +17,9 @@
  * made from inside a callback, or from a window message handled during a modal
  * loop that a callback opened, returns ENGINE_STATUS_REENTRANT; only
  * engine_model_changed, engine_wake and engine_last_error_message are allowed
- * there. dispatch_posted and window_closed run outside any call and may use the
- * whole ABI, except that engine_free must not be called while engine_run or
- * engine_pump is running.
+ * there. dispatch_posted, window_closed and diagnostics_available run outside
+ * any call and may use the whole ABI, except that engine_free must not be
+ * called while engine_run or engine_pump is running.
  *
  * Status. Functions that return EngineStatus leave a UTF-8 message in
  * thread-local storage on failure; engine_last_error_message returns an owned
@@ -383,7 +383,7 @@ typedef struct EngineAttribute {
 /* Functions through which the engine reaches the application. Functions returning uint8_t
  * return 1 on success and 0 on failure, after which the engine calls error_message. Text and
  * bytes a callback returns stay valid until the next callback on the same engine. Every function
- * is required except load_resource, dispatch_posted and window_closed. */
+ * is required except load_resource, dispatch_posted, window_closed and diagnostics_available. */
 typedef struct EngineHostCallbacks {
     uint32_t size;
     void *user_data;
@@ -408,6 +408,8 @@ typedef struct EngineHostCallbacks {
     void (*dispatch_posted)(void *user_data);
     /* Reports a window the user or engine_window_destroy closed. */
     void (*window_closed)(void *user_data, uint64_t window);
+    /* Reports that a window message left diagnostics for engine_diagnostics_drain. */
+    void (*diagnostics_available)(void *user_data);
 } EngineHostCallbacks;
 
 /* Window size and minimum size are CSS pixels and scale with the monitor. icon_path names an

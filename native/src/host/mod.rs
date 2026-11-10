@@ -32,7 +32,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, PCWSTR, w};
 
 use crate::document::document;
-use crate::model::{Signals, callbacks};
+use crate::model::{EngineHostCallbacks, Signals, callbacks};
 use crate::{
     Engine, EngineAccess, EngineStringView, NativeCallError, borrow_engine, read_optional_utf8,
     read_sized, require_output, run_ffi_call, write_output,
@@ -481,6 +481,16 @@ pub(crate) fn notify_closed(engine: &Engine) {
             // SAFETY: the function pointer and user data come from the application.
             unsafe { window_closed(callbacks.user_data, id) };
         }
+    }
+}
+
+/// Tells the application that diagnostics are waiting; runs after the engine call has ended.
+pub(crate) fn report_diagnostics(callbacks: Option<EngineHostCallbacks>) {
+    if let Some(callbacks) = callbacks
+        && let Some(diagnostics_available) = callbacks.diagnostics_available
+    {
+        // SAFETY: the function pointer and user data come from the application.
+        unsafe { diagnostics_available(callbacks.user_data) };
     }
 }
 

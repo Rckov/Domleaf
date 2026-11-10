@@ -41,102 +41,74 @@ internal struct NativeViewport
     public uint ColorScheme;
 }
 
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeResourceSource
+/// <summary>
+/// The <c>ENGINE_VALUE_*</c> kinds of <see cref="NativeValue"/>.
+/// </summary>
+internal enum NativeValueKind : uint
 {
-    public NativeStringView Uri;
-    public uint Kind;
-    public byte* Data;
-    public nuint Length;
+    Null,
+    Bool,
+    Int,
+    Float,
+    Text,
+    Object,
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeNodeAttribute
+internal struct NativeValue
 {
-    public NativeBytes Name;
-    public NativeBytes Value;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeNodeSnapshot
-{
-    public uint Kind;
-    public NativeBytes Name;
-    public NativeBytes Text;
-    public NativeNodeAttribute* Attributes;
-    public nuint AttributesLength;
-    public NativeHandleArray Children;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeHandleArray
-{
-    public ulong* Data;
-    public nuint Length;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal struct NativeRenderResult
-{
-    public uint Width;
-    public uint Height;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeInputEvent
-{
-    public uint Kind;
-    public ulong PointerId;
-    public uint PointerKind;
-    public byte IsPrimary;
-    public NativePoint Position;
-    public uint Button;
-    public uint Buttons;
-    public uint Modifiers;
-    public double DeltaX;
-    public double DeltaY;
-    public uint KeyKind;
-    public uint NamedKey;
-    public NativeStringView KeyText;
-    public NativeStringView PhysicalKey;
-    public uint KeyLocation;
-    public byte Repeat;
+    public NativeValueKind Kind;
+    public byte Boolean;
+    public long Integer;
+    public double Number;
     public NativeStringView Text;
-    public byte HasImeSelection;
-    public nuint ImeSelectionStart;
-    public nuint ImeSelectionEnd;
+    public ulong Object;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct NativePoint
+internal struct NativeAttribute
 {
-    public double X;
-    public double Y;
+    public NativeStringView Name;
+    public NativeStringView Value;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct NativeRect
+internal unsafe struct NativeHostCallbacks
 {
-    public double X;
-    public double Y;
-    public double Width;
-    public double Height;
+    public uint Size;
+    public nint UserData;
+    public delegate* unmanaged<nint, ulong, NativeStringView, NativeValue*, byte> GetProperty;
+    public delegate* unmanaged<nint, ulong, NativeStringView, NativeValue*, byte> SetProperty;
+    public delegate* unmanaged<nint, ulong, NativeValue*, byte*, byte> CanExecute;
+    public delegate* unmanaged<nint, ulong, NativeValue*, byte> Execute;
+    public delegate* unmanaged<nint, NativeStringView, NativeValue*, NativeValue*, byte> Convert;
+    public delegate* unmanaged<nint, ulong, long*, byte> ListLength;
+    public delegate* unmanaged<nint, ulong, ulong, NativeValue*, byte> ListItem;
+    public delegate* unmanaged<nint, ulong, NativeStringView*, byte> Display;
+    public delegate* unmanaged<nint, ulong, ulong, byte*, byte> AreEqual;
+    public delegate* unmanaged<nint, NativeStringView, NativeAttribute*, nuint, NativeValue*, byte> CreateComponent;
+    public delegate* unmanaged<nint, ulong, void> Retain;
+    public delegate* unmanaged<nint, ulong, void> Release;
+    public delegate* unmanaged<nint, NativeStringView*, void> ErrorMessage;
+    public delegate* unmanaged<nint, NativeStringView, NativeStringView*, byte*, byte> LoadResource;
+    public delegate* unmanaged<nint, void> DispatchPosted;
+    public delegate* unmanaged<nint, ulong, void> WindowClosed;
+    public delegate* unmanaged<nint, void> DiagnosticsAvailable;
 }
 
 [StructLayout(LayoutKind.Sequential)]
-internal struct NativeUiEvent
+internal struct NativeWindowOptions
 {
-    public ulong Target;
-    public uint Kind;
-    public uint DataKind;
-    public NativeBytes Text;
-}
-
-[StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeUiEventArray
-{
-    public NativeUiEvent* Data;
-    public nuint Length;
+    public uint Size;
+    public NativeStringView Title;
+    public int Width;
+    public int Height;
+    public int MinWidth;
+    public int MinHeight;
+    public uint Chrome;
+    public byte Resizable;
+    public byte Maximized;
+    public NativeStringView IconPath;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -164,12 +136,3 @@ internal unsafe struct NativeDiagnosticArray
     public NativeDiagnostic* Data;
     public nuint Length;
 }
-
-internal sealed record NodeSnapshot(
-    uint Kind,
-    string Name,
-    string Text,
-    IReadOnlyList<KeyValuePair<string, string>> Attributes,
-    IReadOnlyList<ulong> Children);
-
-internal readonly record struct UiEvent(ulong Target, uint Kind, string? Text);

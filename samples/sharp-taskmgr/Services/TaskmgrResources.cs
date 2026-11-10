@@ -7,18 +7,24 @@ namespace Taskmgr.Services;
 internal sealed class TaskmgrResources(Assembly assembly) : IResourceProvider
 {
     private readonly EmbeddedResourceProvider _embedded = new(assembly);
-    private readonly ConcurrentDictionary<string, Resource> _generated = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, byte[]> _generated = new(StringComparer.Ordinal);
     private int _nextId;
 
-    public string? ReadText(string name) => _embedded.ReadText(name);
+    public bool TryLoad(string path, out ReadOnlyMemory<byte> content)
+    {
+        if (_generated.TryGetValue(path, out byte[]? generated))
+        {
+            content = generated;
+            return true;
+        }
 
-    public bool TryGet(string uri, out Resource? resource) =>
-        _generated.TryGetValue(uri, out resource) || _embedded.TryGet(uri, out resource);
+        return _embedded.TryLoad(path, out content);
+    }
 
     public string AddPng(byte[] content)
     {
-        string uri = $"memory:/icons/{Interlocked.Increment(ref _nextId)}.png";
-        _generated[uri] = new Resource(uri, "image/png", ResourceKind.RasterImage, content);
-        return uri;
+        string path = $"icons/{Interlocked.Increment(ref _nextId)}.png";
+        _generated[path] = content;
+        return "memory:/" + path;
     }
 }

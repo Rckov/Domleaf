@@ -3,7 +3,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use super::{
     DETACHED, MESSAGE_WINDOW, WM_ENGINE_SIGNAL, Window, WindowContext, client_size, close_window,
-    fail, keys, notify_closed, set_title, win32_error,
+    fail, keys, notify_closed, report_diagnostics, set_title, win32_error,
 };
 use crate::model::{apply_signals, callbacks};
 use crate::{EngineAccess, NativeCallError};
@@ -116,8 +116,12 @@ fn message_window(engine: &crate::Engine, message: u32) -> Option<LRESULT> {
         fail(&mut access, error);
     }
     invalidate_dirty(&mut access);
+    let diagnostics = access.core.has_diagnostics();
     let callbacks = callbacks(&access);
     drop(access);
+    if diagnostics {
+        report_diagnostics(callbacks);
+    }
     if posted
         && let Some(callbacks) = callbacks
         && let Some(dispatch_posted) = callbacks.dispatch_posted
@@ -169,9 +173,14 @@ fn window_message(
         }
     };
     let closed = !access.host.closed.is_empty();
+    let diagnostics = access.core.has_diagnostics();
+    let callbacks = callbacks(&access);
     drop(access);
     if closed {
         notify_closed(engine);
+    }
+    if diagnostics {
+        report_diagnostics(callbacks);
     }
     result
 }

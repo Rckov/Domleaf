@@ -27,15 +27,18 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             .ForAttributeWithMetadataName(
                 AttributeName,
                 (node, _) => node is TypeDeclarationSyntax,
-                (syntax, _) => CreateModel((INamedTypeSymbol)syntax.TargetSymbol));
+                (syntax, _) => CreateModel(syntax));
         context.RegisterSourceOutput(models, Emit);
     }
 
-    private ModelInfo CreateModel(INamedTypeSymbol type)
+    private ModelInfo CreateModel(GeneratorAttributeSyntaxContext syntax)
     {
+        INamedTypeSymbol type = (INamedTypeSymbol)syntax.TargetSymbol;
         if (type.TypeKind != TypeKind.Class || type.ContainingType is not null || type.Arity != 0)
         {
-            return ModelInfo.Unsupported(type.ToDisplayString());
+            return ModelInfo.Unsupported(
+                type.ToDisplayString(),
+                ((TypeDeclarationSyntax)syntax.TargetNode).Identifier.GetLocation());
         }
 
         HashSet<string> names = new(StringComparer.Ordinal);
@@ -49,7 +52,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
                 if (member is not IPropertySymbol property
                     || property.IsStatic
                     || property.IsIndexer
-                    || property.GetMethod is null
+                    || property.GetMethod is not { DeclaredAccessibility: Accessibility.Public }
                     || property.DeclaredAccessibility != Accessibility.Public
                     || !names.Add(property.Name))
                 {
@@ -83,7 +86,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
     {
         if (!model.Supported)
         {
-            context.ReportDiagnostic(Diagnostic.Create(_unsupportedType, Location.None, model.DisplayName));
+            context.ReportDiagnostic(Diagnostic.Create(_unsupportedType, model.CreateLocation(), model.DisplayName));
             return;
         }
 
@@ -185,13 +188,16 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             DisplayName = typeDisplayName;
         }
 
-        private ModelInfo(string displayName)
+        private ModelInfo(string displayName, Location location)
         {
             NamespaceName = string.Empty;
             TypeName = string.Empty;
             TypeDisplayName = string.Empty;
             Properties = [];
             DisplayName = displayName;
+            FilePath = location.SourceTree?.FilePath ?? string.Empty;
+            Span = location.SourceSpan;
+            LineSpan = location.GetLineSpan().Span;
         }
 
         public string NamespaceName { get; }
@@ -206,9 +212,20 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
 
         public string DisplayName { get; }
 
+        /// <summary>
+        /// Where an unsupported type is declared, kept as values so the model stays cacheable.
+        /// </summary>
+        public string FilePath { get; } = string.Empty;
+
+        public TextSpan Span { get; }
+
+        public LinePositionSpan LineSpan { get; }
+
         public string HintName => TypeDisplayName.Replace("global::", string.Empty).Replace('.', '_') + ".g.cs";
 
-        public static ModelInfo Unsupported(string displayName) => new(displayName);
+        public static ModelInfo Unsupported(string displayName, Location location) => new(displayName, location);
+
+        public Location CreateLocation() => FilePath.Length == 0 ? Location.None : Location.Create(FilePath, Span, LineSpan);
 
         public bool Equals(ModelInfo? other)
         {
@@ -217,6 +234,10 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
                 || TypeName != other.TypeName
                 || TypeDisplayName != other.TypeDisplayName
                 || Supported != other.Supported
+                || DisplayName != other.DisplayName
+                || FilePath != other.FilePath
+                || Span != other.Span
+                || LineSpan != other.LineSpan
                 || Properties.Length != other.Properties.Length)
             {
                 return false;
