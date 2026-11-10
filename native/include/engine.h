@@ -9,7 +9,17 @@
  *
  * Threads. An Engine and everything created through it belong to the thread
  * that called engine_new. A call from another thread returns
- * ENGINE_STATUS_WRONG_THREAD and changes nothing.
+ * ENGINE_STATUS_WRONG_THREAD and changes nothing. engine_model_changed and
+ * engine_wake are the exceptions: any thread may call them while the engine
+ * is alive.
+ *
+ * Reentrancy. Model callbacks run while an engine call is in progress. A call
+ * made from inside a callback, or from a window message handled during a modal
+ * loop that a callback opened, returns ENGINE_STATUS_REENTRANT; only
+ * engine_model_changed, engine_wake and engine_last_error_message are allowed
+ * there. dispatch_posted and window_closed run outside any call and may use the
+ * whole ABI, except that engine_free must not be called while engine_run or
+ * engine_pump is running.
  *
  * Status. Functions that return EngineStatus leave a UTF-8 message in
  * thread-local storage on failure; engine_last_error_message returns an owned
@@ -67,6 +77,7 @@ typedef uint32_t EngineStatus;
 #define ENGINE_STATUS_UNSUPPORTED_OPERATION 18u
 #define ENGINE_STATUS_PANIC 19u
 #define ENGINE_STATUS_NO_FRAME 20u
+#define ENGINE_STATUS_REENTRANT 21u
 
 #define ENGINE_POWER_LOW 0u
 #define ENGINE_POWER_HIGH 1u
@@ -166,6 +177,55 @@ typedef uint32_t EngineStatus;
 #define ENGINE_NODE_ANONYMOUS_BLOCK 2u
 #define ENGINE_NODE_TEXT 3u
 #define ENGINE_NODE_COMMENT 4u
+
+#define ENGINE_VALUE_NULL 0u
+#define ENGINE_VALUE_BOOL 1u
+#define ENGINE_VALUE_INT 2u
+#define ENGINE_VALUE_FLOAT 3u
+#define ENGINE_VALUE_TEXT 4u
+#define ENGINE_VALUE_OBJECT 5u
+
+#define ENGINE_CHROME_NATIVE 0u
+#define ENGINE_CHROME_CUSTOM 1u
+
+/* Cursor values of EngineShellRequests, in CSS keyword order. */
+#define ENGINE_CURSOR_DEFAULT 0u
+#define ENGINE_CURSOR_NONE 1u
+#define ENGINE_CURSOR_CONTEXT_MENU 2u
+#define ENGINE_CURSOR_HELP 3u
+#define ENGINE_CURSOR_POINTER 4u
+#define ENGINE_CURSOR_PROGRESS 5u
+#define ENGINE_CURSOR_WAIT 6u
+#define ENGINE_CURSOR_CELL 7u
+#define ENGINE_CURSOR_CROSSHAIR 8u
+#define ENGINE_CURSOR_TEXT 9u
+#define ENGINE_CURSOR_VERTICAL_TEXT 10u
+#define ENGINE_CURSOR_ALIAS 11u
+#define ENGINE_CURSOR_COPY 12u
+#define ENGINE_CURSOR_MOVE 13u
+#define ENGINE_CURSOR_NO_DROP 14u
+#define ENGINE_CURSOR_NOT_ALLOWED 15u
+#define ENGINE_CURSOR_GRAB 16u
+#define ENGINE_CURSOR_GRABBING 17u
+#define ENGINE_CURSOR_E_RESIZE 18u
+#define ENGINE_CURSOR_N_RESIZE 19u
+#define ENGINE_CURSOR_NE_RESIZE 20u
+#define ENGINE_CURSOR_NW_RESIZE 21u
+#define ENGINE_CURSOR_S_RESIZE 22u
+#define ENGINE_CURSOR_SE_RESIZE 23u
+#define ENGINE_CURSOR_SW_RESIZE 24u
+#define ENGINE_CURSOR_W_RESIZE 25u
+#define ENGINE_CURSOR_EW_RESIZE 26u
+#define ENGINE_CURSOR_NS_RESIZE 27u
+#define ENGINE_CURSOR_NESW_RESIZE 28u
+#define ENGINE_CURSOR_NWSE_RESIZE 29u
+#define ENGINE_CURSOR_COL_RESIZE 30u
+#define ENGINE_CURSOR_ROW_RESIZE 31u
+#define ENGINE_CURSOR_ALL_SCROLL 32u
+#define ENGINE_CURSOR_ZOOM_IN 33u
+#define ENGINE_CURSOR_ZOOM_OUT 34u
+#define ENGINE_CURSOR_UNCHANGED 0xffffffffu
+#define ENGINE_IME_UNCHANGED 2u
 
 typedef struct Engine Engine;
 
@@ -303,6 +363,80 @@ typedef struct EngineDiagnosticArray {
     EngineDiagnostic *data;
     size_t length;
 } EngineDiagnosticArray;
+
+/* A model value; only the field selected by kind is meaningful. An object value returned by a
+ * callback carries one reference that the engine releases with release. */
+typedef struct EngineValue {
+    uint32_t kind;
+    uint8_t boolean;
+    int64_t integer;
+    double number;
+    EngineStringView text;
+    uint64_t object;
+} EngineValue;
+
+typedef struct EngineAttribute {
+    EngineStringView name;
+    EngineStringView value;
+} EngineAttribute;
+
+/* Functions through which the engine reaches the application. Functions returning uint8_t
+ * return 1 on success and 0 on failure, after which the engine calls error_message. Text and
+ * bytes a callback returns stay valid until the next callback on the same engine. Every function
+ * is required except load_resource, dispatch_posted and window_closed. */
+typedef struct EngineHostCallbacks {
+    uint32_t size;
+    void *user_data;
+    uint8_t (*get_property)(void *user_data, uint64_t object, EngineStringView name, EngineValue *result);
+    uint8_t (*set_property)(void *user_data, uint64_t object, EngineStringView name, const EngineValue *value);
+    uint8_t (*can_execute)(void *user_data, uint64_t command, const EngineValue *parameter, uint8_t *result);
+    uint8_t (*execute)(void *user_data, uint64_t command, const EngineValue *parameter);
+    uint8_t (*convert)(void *user_data, EngineStringView converter, const EngineValue *value, EngineValue *result);
+    /* Writes the item count, or -1 when the object is not a collection. */
+    uint8_t (*list_length)(void *user_data, uint64_t object, int64_t *result);
+    uint8_t (*list_item)(void *user_data, uint64_t object, uint64_t index, EngineValue *result);
+    uint8_t (*display)(void *user_data, uint64_t object, EngineStringView *result);
+    uint8_t (*equals)(void *user_data, uint64_t left, uint64_t right, uint8_t *result);
+    /* Writes the component model, or a null value when no factory exists for the tag. */
+    uint8_t (*create_component)(void *user_data, EngineStringView tag, const EngineAttribute *attributes, size_t attributes_length, EngineValue *result);
+    void (*retain)(void *user_data, uint64_t object);
+    void (*release)(void *user_data, uint64_t object);
+    void (*error_message)(void *user_data, EngineStringView *message);
+    /* Supplies an unregistered memory: resource; found = 0 when the URI is unknown. */
+    uint8_t (*load_resource)(void *user_data, EngineStringView uri, EngineStringView *bytes, uint8_t *found);
+    /* Runs on the engine thread after engine_wake. */
+    void (*dispatch_posted)(void *user_data);
+    /* Reports a window the user or engine_window_destroy closed. */
+    void (*window_closed)(void *user_data, uint64_t window);
+} EngineHostCallbacks;
+
+/* Window size and minimum size are CSS pixels and scale with the monitor. icon_path names an
+ * .ico file or is empty. */
+typedef struct EngineWindowOptions {
+    uint32_t size;
+    EngineStringView title;
+    int32_t width;
+    int32_t height;
+    int32_t min_width;
+    int32_t min_height;
+    uint32_t chrome;
+    uint8_t resizable;
+    uint8_t maximized;
+    EngineStringView icon_path;
+} EngineWindowOptions;
+
+typedef struct EngineShellRequests {
+    uint8_t redraw;
+    uint32_t cursor;
+    uint8_t ime_enabled;
+    uint8_t has_ime_area;
+    EngineRect ime_area;
+    uint8_t has_clipboard_text;
+    EngineBytes clipboard_text;
+    uint8_t clipboard_requested;
+    uint8_t has_title;
+    EngineBytes title;
+} EngineShellRequests;
 
 /* Returns ENGINE_ABI_VERSION of the loaded library. */
 uint32_t engine_abi_version(void);
@@ -491,6 +625,39 @@ EngineStatus engine_ui_events_drain(Engine *engine, EngineUiEventArray *output);
 void engine_ui_events_free(EngineUiEventArray events);
 EngineStatus engine_diagnostics_drain(Engine *engine, EngineDiagnosticArray *output);
 void engine_diagnostics_free(EngineDiagnosticArray diagnostics);
+
+/* Sets the application functions used by data binding and resource loading. */
+EngineStatus engine_set_host_callbacks(Engine *engine, const EngineHostCallbacks *callbacks);
+/* Binds a document to a root model object; the call takes over one reference to root. Binding
+ * problems are reported as ENGINE_DIAGNOSTIC_BINDING_ERROR. */
+EngineStatus engine_document_bind(Engine *engine, uint64_t document, uint64_t root);
+/* Reports a changed property; an empty property means any property or the items of a
+ * collection. Any thread may call it. */
+EngineStatus engine_model_changed(Engine *engine, uint64_t object, EngineStringView property);
+/* Asks the engine thread to call dispatch_posted. Any thread may call it. */
+EngineStatus engine_wake(Engine *engine);
+/* Takes the requests a document made to its host since the last call; free the result with
+ * engine_shell_requests_free. Windows created by engine_window_create handle them themselves. */
+EngineStatus engine_document_take_shell_requests(
+    Engine *engine,
+    uint64_t document,
+    EngineShellRequests *output);
+void engine_shell_requests_free(EngineShellRequests requests);
+
+/* Creates a per-monitor DPI aware window that shows and drives a document: input, input
+ * methods, cursor, clipboard, data-window-action and data-window-drag regions, frame pacing
+ * and device recovery. */
+EngineStatus engine_window_create(
+    Engine *engine,
+    uint64_t document,
+    const EngineWindowOptions *options,
+    uint64_t *output);
+EngineStatus engine_window_destroy(Engine *engine, uint64_t window);
+/* Runs the message loop until every window is closed; returns the first failure. */
+EngineStatus engine_run(Engine *engine);
+/* Processes pending messages, waiting up to timeout_ms for the first, and writes the number of
+ * open windows. */
+EngineStatus engine_pump(Engine *engine, uint32_t timeout_ms, uint32_t *open_windows);
 
 #ifdef __cplusplus
 }

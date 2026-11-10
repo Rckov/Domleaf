@@ -1,20 +1,28 @@
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell, UnsafeCell};
+use std::ops::{Deref, DerefMut};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::{self, slice_from_raw_parts_mut};
+use std::rc::Rc;
 use std::slice::from_raw_parts;
+use std::sync::Arc;
 use std::thread::{self, ThreadId};
+use std::time::Instant;
 
 use engine_core::{Core, CoreError, CoreOptions, HandleError, PowerPreference};
 
 mod diagnostics;
 mod document;
+mod host;
 mod input;
+mod model;
 mod rendering;
 mod resources;
 
 pub use diagnostics::*;
 pub use document::*;
+pub use host::*;
 pub use input::*;
+pub use model::*;
 pub use rendering::*;
 pub use resources::*;
 
@@ -41,6 +49,7 @@ pub const ENGINE_STATUS_DEVICE_LOST: u32 = 17;
 pub const ENGINE_STATUS_UNSUPPORTED_OPERATION: u32 = 18;
 pub const ENGINE_STATUS_PANIC: u32 = 19;
 pub const ENGINE_STATUS_NO_FRAME: u32 = 20;
+pub const ENGINE_STATUS_REENTRANT: u32 = 21;
 
 pub const ENGINE_POWER_LOW: u32 = 0;
 pub const ENGINE_POWER_HIGH: u32 = 1;
@@ -307,17 +316,106 @@ pub struct EngineDiagnosticArray {
 
 /// The object behind `Engine *`.
 ///
-/// `thread` is written once at creation and read through a raw pointer before any reference to
-/// the engine exists, so a call from another thread is rejected without aliasing the owner.
+/// Calls share `&Engine`; the mutable state sits in an `UnsafeCell` and is reached only through
+/// [`EngineAccess`], which the `busy` flag makes exclusive. A call made while another call is
+/// running, for example from a model callback or from a window message during a modal loop, is
+/// rejected with `ENGINE_STATUS_REENTRANT`. Other threads touch only `thread` and `signals`.
 pub struct Engine {
     thread: ThreadId,
-    poisoned: bool,
+    poisoned: Cell<bool>,
+    busy: Cell<bool>,
+    /// A window wanted to paint while a call was running.
+    deferred_paint: Cell<bool>,
+    pub(crate) signals: Arc<model::Signals>,
+    state: UnsafeCell<EngineState>,
+}
+
+/// Everything an exported call may change.
+pub(crate) struct EngineState {
     pub(crate) core: Core,
+    pub(crate) model: Option<Rc<model::NativeModelHost>>,
+    pub(crate) host: host::Host,
+    /// The origin of animation time.
+    pub(crate) started: Instant,
+}
+
+/// Exclusive access to the engine state for the duration of one call.
+pub(crate) struct EngineAccess<'engine> {
+    engine: &'engine Engine,
+    state: &'engine mut EngineState,
+}
+
+impl EngineAccess<'_> {
+    pub(crate) fn engine(&self) -> &Engine {
+        self.engine
+    }
+}
+
+impl Deref for EngineAccess<'_> {
+    type Target = EngineState;
+
+    fn deref(&self) -> &EngineState {
+        self.state
+    }
+}
+
+impl DerefMut for EngineAccess<'_> {
+    fn deref_mut(&mut self) -> &mut EngineState {
+        self.state
+    }
+}
+
+impl Drop for EngineAccess<'_> {
+    fn drop(&mut self) {
+        if self.engine.deferred_paint.take() {
+            self.state.host.invalidate_all();
+        }
+        self.engine.busy.set(false);
+        // Signals that arrived while the engine was busy were not applied; wake again.
+        if self.engine.signals.has_pending() {
+            host::wake(&self.engine.signals);
+        }
+    }
+}
+
+impl Engine {
+    /// Enters the engine on its owning thread.
+    pub(crate) fn enter(&self) -> Result<EngineAccess<'_>, NativeCallError> {
+        if self.thread != thread::current().id() {
+            return Err(NativeCallError::wrong_thread());
+        }
+        if self.poisoned.get() {
+            return Err(NativeCallError::poisoned());
+        }
+        if self.busy.replace(true) {
+            return Err(NativeCallError {
+                status: ENGINE_STATUS_REENTRANT,
+                message: "engine called again while a call or callback is running".to_owned(),
+            });
+        }
+        // SAFETY: `busy` was false and is now true, so no other access to the state exists until
+        // the returned guard resets it.
+        let state = unsafe { &mut *self.state.get() };
+        Ok(EngineAccess {
+            engine: self,
+            state,
+        })
+    }
+
+    /// Repaints every window once the running call ends.
+    pub(crate) fn defer_paint(&self) {
+        self.deferred_paint.set(true);
+    }
+
+    /// Makes the engine unusable after a panic.
+    pub(crate) fn poison(&self) {
+        self.poisoned.set(true);
+    }
 }
 
 pub(crate) struct NativeCallError {
-    status: u32,
-    message: String,
+    pub(crate) status: u32,
+    pub(crate) message: String,
 }
 
 impl NativeCallError {
@@ -403,11 +501,10 @@ pub(crate) fn run_ffi_call(
             error.status
         }
         Err(payload) => {
-            // Only the owning thread can reach the operation, so it is the only writer here.
             if !engine.is_null() && is_owner_thread(engine) {
-                // SAFETY: the pointer is live by the exported function contract and the
-                // operation that borrowed it has unwound.
-                unsafe { (*engine).poisoned = true };
+                // SAFETY: the pointer is live by the exported function contract; `poisoned` is a
+                // cell that only the owning thread uses.
+                unsafe { (*engine).poisoned.set(true) };
             }
             // Dropping the payload could panic again inside its destructor.
             std::mem::forget(payload);
@@ -426,27 +523,23 @@ fn is_owner_thread(engine: *mut Engine) -> bool {
     owner == thread::current().id()
 }
 
-/// Borrows the engine for one call on its owning thread.
+/// Enters the engine for one call on its owning thread.
 ///
 /// # Safety
 ///
 /// `engine` must be null or a live pointer returned by `engine_new`.
 pub(crate) unsafe fn borrow_engine<'engine>(
     engine: *mut Engine,
-) -> Result<&'engine mut Engine, NativeCallError> {
+) -> Result<EngineAccess<'engine>, NativeCallError> {
     if engine.is_null() {
         return Err(NativeCallError::invalid("engine pointer is null"));
     }
     if !is_owner_thread(engine) {
         return Err(NativeCallError::wrong_thread());
     }
-    // SAFETY: the pointer is live and only its owning thread gets here, so no other reference
-    // to the engine exists during this call.
-    let engine = unsafe { &mut *engine };
-    if engine.poisoned {
-        return Err(NativeCallError::poisoned());
-    }
-    Ok(engine)
+    // SAFETY: the pointer is live; every call shares the engine and `enter` makes state access
+    // exclusive.
+    unsafe { &*engine }.enter()
 }
 
 /// Converts a required handle argument; zero is rejected.
@@ -658,8 +751,16 @@ pub unsafe extern "C" fn engine_new(
         })?;
         let engine = Box::new(Engine {
             thread: thread::current().id(),
-            poisoned: false,
-            core,
+            poisoned: Cell::new(false),
+            busy: Cell::new(false),
+            deferred_paint: Cell::new(false),
+            signals: Arc::default(),
+            state: UnsafeCell::new(EngineState {
+                core,
+                model: None,
+                host: host::Host::default(),
+                started: Instant::now(),
+            }),
         });
         // SAFETY: `output` was checked and is writable by this function's contract.
         unsafe { write_output(output, Box::into_raw(engine)) };
@@ -680,7 +781,14 @@ pub unsafe extern "C" fn engine_free(engine: *mut Engine) -> u32 {
         if !is_owner_thread(engine) {
             return Err(NativeCallError::wrong_thread());
         }
-        // SAFETY: engine_new allocated this pointer and the owner frees it once.
+        {
+            // SAFETY: the pointer is live by the function contract.
+            let mut access = unsafe { &*engine }.enter()?;
+            // Windows refer to the engine, so they go first.
+            host::destroy_all(&mut access);
+        }
+        // SAFETY: engine_new allocated this pointer, no call is running, and the owner frees it
+        // once.
         drop(unsafe { Box::from_raw(engine) });
         Ok(())
     })

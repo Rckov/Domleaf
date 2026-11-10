@@ -713,6 +713,40 @@ impl Core {
                 .is_some_and(BindingSet::has_pending_changes))
     }
 
+    /// Returns how far the viewport is scrolled, in CSS pixels; add it to viewport coordinates to
+    /// get document coordinates.
+    pub fn viewport_scroll(&self, document: DocumentHandle) -> Result<Point, CoreError> {
+        self.check_thread()?;
+        let scroll = self.document(document)?.document.viewport_scroll();
+        Ok(Point::new(scroll.x, scroll.y))
+    }
+
+    /// Returns the value of an attribute on the node or its nearest ancestor that has it.
+    pub fn closest_attribute(
+        &self,
+        document: DocumentHandle,
+        node: NodeHandle,
+        name: &str,
+    ) -> Result<Option<String>, CoreError> {
+        self.check_thread()?;
+        let (slot, _) = document.decode(self.owner)?;
+        let node_id = self.node_id(slot, node)?;
+        let state = self.document(document)?;
+        let name = LocalName::from(name);
+        let mut current = Some(node_id);
+        while let Some(id) = current {
+            let entry = live_node(&state.document, id)?;
+            if let Some(value) = entry
+                .element_data()
+                .and_then(|element| element.attr(name.clone()))
+            {
+                return Ok(Some(value.to_owned()));
+            }
+            current = entry.parent;
+        }
+        Ok(None)
+    }
+
     /// Reports whether the document has running animations, transitions or smooth scrolls.
     pub fn is_animating(&self, document: DocumentHandle) -> Result<bool, CoreError> {
         self.check_thread()?;

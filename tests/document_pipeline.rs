@@ -329,3 +329,27 @@ fn scrollport_is_the_nearest_scroll_container_or_the_viewport() {
         engine_core::Rect::new(0.0, 0.0, 400.0, 300.0)
     );
 }
+
+#[test]
+fn closest_attribute_walks_up_to_the_nearest_ancestor_that_has_it() {
+    let mut core = Core::new(CoreOptions::default()).unwrap();
+    let document = core
+        .create_document(
+            DocumentSource::new(
+                "<div data-mode='outer'><p data-mode='inner'><span id='s'>x</span></p></div>",
+            ),
+            viewport(),
+        )
+        .unwrap();
+    let span = core.find_element_by_id(document, "s").unwrap().unwrap();
+    assert_eq!(
+        core.closest_attribute(document, span, "data-mode")
+            .unwrap()
+            .as_deref(),
+        Some("inner")
+    );
+    assert_eq!(
+        core.closest_attribute(document, span, "data-none").unwrap(),
+        None
+    );
+}

@@ -258,7 +258,7 @@ pub unsafe extern "C" fn engine_input_dispatch(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         // SAFETY: required by this function's contract.
         let event = unsafe { convert_input_event(event)? };
         engine
@@ -278,7 +278,7 @@ pub unsafe extern "C" fn engine_ui_events_drain(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let events = engine
             .core

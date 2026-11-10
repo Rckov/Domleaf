@@ -7,9 +7,9 @@ use engine_core::{
 
 use crate::{
     ENGINE_COLOR_DARK, ENGINE_COLOR_LIGHT, ENGINE_NODE_ANONYMOUS_BLOCK, ENGINE_NODE_COMMENT,
-    ENGINE_NODE_DOCUMENT, ENGINE_NODE_ELEMENT, ENGINE_NODE_TEXT, Engine, EngineDocumentSource,
-    EngineHandleArray, EngineNodeAttribute, EngineNodeSnapshot, EnginePoint, EngineRect,
-    EngineStringView, EngineViewport, NativeCallError, borrow_engine, free_bytes,
+    ENGINE_NODE_DOCUMENT, ENGINE_NODE_ELEMENT, ENGINE_NODE_TEXT, Engine, EngineBytes,
+    EngineDocumentSource, EngineHandleArray, EngineNodeAttribute, EngineNodeSnapshot, EnginePoint,
+    EngineRect, EngineStringView, EngineViewport, NativeCallError, borrow_engine, free_bytes,
     into_handle_array, into_owned_bytes, leak_slice, read_optional_utf8, read_slice, read_utf8,
     reclaim_slice, require_output, required, run_ffi_call, write_output,
 };
@@ -118,7 +118,7 @@ pub unsafe extern "C" fn engine_document_create(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         // SAFETY: required by this function's contract.
         let source = unsafe { convert_document_source(&source)? };
@@ -137,7 +137,7 @@ pub unsafe extern "C" fn engine_document_create(
 pub unsafe extern "C" fn engine_document_destroy(engine: *mut Engine, document_handle: u64) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         engine.core.destroy_document(document(document_handle)?)?;
         Ok(())
     })
@@ -154,7 +154,7 @@ pub unsafe extern "C" fn engine_document_replace_source(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         // SAFETY: required by this function's contract.
         let source = unsafe { convert_document_source(&source)? };
         engine
@@ -176,7 +176,7 @@ pub unsafe extern "C" fn engine_document_find_element_by_id(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         // SAFETY: required by this function's contract.
         let id = unsafe { read_utf8(id)? };
@@ -201,7 +201,7 @@ pub unsafe extern "C" fn engine_document_root(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let root = engine.core.root_node(document(document_handle)?)?;
         // SAFETY: checked above; writable by this function's contract.
@@ -222,7 +222,7 @@ pub unsafe extern "C" fn engine_node_snapshot(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let snapshot = engine
             .core
@@ -267,7 +267,7 @@ pub unsafe extern "C" fn engine_node_create_element(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         // SAFETY: required by this function's contract.
         let name = unsafe { read_utf8(name)? };
@@ -292,7 +292,7 @@ pub unsafe extern "C" fn engine_node_create_text(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         // SAFETY: required by this function's contract.
         let text = unsafe { read_utf8(text)? };
@@ -315,7 +315,7 @@ pub unsafe extern "C" fn engine_node_append(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         engine
             .core
             .append_node(document(document_handle)?, node(parent)?, node(child)?)?;
@@ -335,7 +335,7 @@ pub unsafe extern "C" fn engine_node_insert_before(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         engine.core.insert_node_before(
             document(document_handle)?,
             node(anchor)?,
@@ -358,7 +358,7 @@ pub unsafe extern "C" fn engine_node_move(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         engine.core.move_node(
             document(document_handle)?,
             node(moved)?,
@@ -380,7 +380,7 @@ pub unsafe extern "C" fn engine_node_remove(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         engine
             .core
             .remove_node(document(document_handle)?, node(removed)?)?;
@@ -401,7 +401,7 @@ pub unsafe extern "C" fn engine_node_set_attribute(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         // SAFETY: required by this function's contract.
         let (name, value) = unsafe { (read_utf8(name)?, read_utf8(value)?) };
         engine
@@ -423,7 +423,7 @@ pub unsafe extern "C" fn engine_node_remove_attribute(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         // SAFETY: required by this function's contract.
         let name = unsafe { read_utf8(name)? };
         engine
@@ -445,7 +445,7 @@ pub unsafe extern "C" fn engine_node_replace_text(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         // SAFETY: required by this function's contract.
         let text = unsafe { read_utf8(text)? };
         engine
@@ -466,7 +466,7 @@ pub unsafe extern "C" fn engine_document_set_viewport(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         let viewport = convert_viewport(viewport)?;
         engine
             .core
@@ -486,7 +486,8 @@ pub unsafe extern "C" fn engine_document_resolve(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
+        crate::model::apply_signals(&mut engine)?;
         engine.core.resolve(
             document(document_handle)?,
             Duration::from_nanos(animation_time_nanoseconds),
@@ -573,7 +574,7 @@ pub unsafe extern "C" fn engine_document_hit_test(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by this function's contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let nodes = engine
             .core
@@ -583,4 +584,93 @@ pub unsafe extern "C" fn engine_document_hit_test(
         unsafe { write_output(output, handles) };
         Ok(())
     })
+}
+
+/// `cursor` value of [`EngineShellRequests`] when the document did not change the cursor.
+pub const ENGINE_CURSOR_UNCHANGED: u32 = u32::MAX;
+/// `ime_enabled` value of [`EngineShellRequests`] when the document did not change it.
+pub const ENGINE_IME_UNCHANGED: u8 = 2;
+
+/// Requests of a document to its host; owned strings are freed with
+/// `engine_shell_requests_free`.
+#[repr(C)]
+pub struct EngineShellRequests {
+    pub redraw: u8,
+    /// A CSS cursor keyword index in the order of the `Cursor` enumeration, or
+    /// `ENGINE_CURSOR_UNCHANGED`.
+    pub cursor: u32,
+    /// 0 or 1, or `ENGINE_IME_UNCHANGED`.
+    pub ime_enabled: u8,
+    pub has_ime_area: u8,
+    pub ime_area: EngineRect,
+    pub has_clipboard_text: u8,
+    pub clipboard_text: EngineBytes,
+    pub clipboard_requested: u8,
+    pub has_title: u8,
+    pub title: EngineBytes,
+}
+
+/// Takes the cursor, clipboard, input method, title and redraw requests of a document, for
+/// applications that present documents in their own windows.
+///
+/// # Safety
+///
+/// `output` must point to writable storage for one `EngineShellRequests`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_document_take_shell_requests(
+    engine: *mut Engine,
+    document_handle: u64,
+    output: *mut EngineShellRequests,
+) -> u32 {
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        require_output(output)?;
+        let requests = engine
+            .core
+            .take_shell_requests(document(document_handle)?)?;
+        let empty = || into_owned_bytes(Vec::new());
+        let result = EngineShellRequests {
+            redraw: u8::from(requests.redraw),
+            cursor: requests
+                .cursor
+                .map_or(ENGINE_CURSOR_UNCHANGED, |cursor| cursor as u32),
+            ime_enabled: requests.ime_enabled.map_or(ENGINE_IME_UNCHANGED, u8::from),
+            has_ime_area: u8::from(requests.ime_area.is_some()),
+            ime_area: requests.ime_area.map_or(
+                EngineRect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 0.0,
+                    height: 0.0,
+                },
+                into_rect,
+            ),
+            has_clipboard_text: u8::from(requests.clipboard_text.is_some()),
+            clipboard_text: requests
+                .clipboard_text
+                .map_or_else(empty, |text| into_owned_bytes(text.into_bytes())),
+            clipboard_requested: u8::from(requests.clipboard_requested),
+            has_title: u8::from(requests.title.is_some()),
+            title: requests
+                .title
+                .map_or_else(empty, |title| into_owned_bytes(title.into_bytes())),
+        };
+        // SAFETY: checked above; writable by the function contract.
+        unsafe { write_output(output, result) };
+        Ok(())
+    })
+}
+
+/// # Safety
+///
+/// `requests` must be zeroed or come from `engine_document_take_shell_requests` and must not be
+/// freed twice.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_shell_requests_free(requests: EngineShellRequests) {
+    // SAFETY: the strings come from `engine_document_take_shell_requests` by the contract.
+    unsafe {
+        free_bytes(requests.clipboard_text);
+        free_bytes(requests.title);
+    }
 }
