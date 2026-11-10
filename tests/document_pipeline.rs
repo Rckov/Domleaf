@@ -320,7 +320,10 @@ fn scrollport_is_the_nearest_scroll_container_or_the_viewport() {
 
     // Padding box of #outer: border-box origin plus the 2px border, 100px wide.
     let port = core.scrollport(document, inner).unwrap();
-    assert_eq!((port.origin.x, port.origin.y, port.size.width), (12.0, 22.0, 100.0));
+    assert_eq!(
+        (port.origin.x, port.origin.y, port.size.width),
+        (12.0, 22.0, 100.0)
+    );
     assert_eq!(
         core.scrollport(document, free).unwrap(),
         engine_core::Rect::new(0.0, 0.0, 400.0, 300.0)

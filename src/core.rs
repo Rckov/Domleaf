@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::num::NonZeroIsize;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::thread::{self, ThreadId};
 use std::time::Duration;
@@ -7,11 +8,12 @@ use std::time::Duration;
 use blitz_dom::{EventDriver, LocalName, NodeData, NodeId};
 use blitz_html::HtmlDocument;
 
+use crate::binding::{BindingSet, EventKind, ModelHost, Problem, Value};
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticSeverity};
 use crate::handles::{Owner, SlotTable};
 use crate::input::{self, Dispatch, SemanticCapture, SemanticEvent};
 use crate::renderer::RendererState;
-use crate::resources::ResourceStore;
+use crate::resources::{ResourceLoader, ResourceStore};
 use crate::shell::DocumentShell;
 use crate::upstream;
 use crate::{
@@ -29,6 +31,7 @@ pub struct Core {
     documents: SlotTable<DocumentState>,
     nodes: SlotTable<NodeEntry>,
     resources: Arc<ResourceStore>,
+    model_host: Option<Rc<dyn ModelHost>>,
     ui_events: Vec<UiEvent>,
     diagnostics: Vec<Diagnostic>,
 }
@@ -39,6 +42,7 @@ pub(crate) struct DocumentState {
     viewport: Viewport,
     /// Node slots handed out for this document, keyed by the Blitz node.
     node_slots: HashMap<NodeId, u32>,
+    bindings: Option<BindingSet>,
     pub(crate) dirty: bool,
     input_ready: bool,
 }
@@ -74,6 +78,7 @@ impl Core {
             documents: SlotTable::default(),
             nodes: SlotTable::default(),
             resources: Arc::new(ResourceStore::new(owner)),
+            model_host: None,
             ui_events: Vec::new(),
             diagnostics: Vec::new(),
         })
@@ -99,6 +104,7 @@ impl Core {
             shell,
             viewport,
             node_slots: HashMap::new(),
+            bindings: None,
             dirty: true,
             input_ready: false,
         };
@@ -132,6 +138,7 @@ impl Core {
         let state = self.documents.get_mut(slot, generation)?;
         release_all_nodes(&mut self.nodes, state);
         self.resources.forget_document(state.document.id())?;
+        state.bindings = None;
         state.document = replacement;
         state.mark_dirty();
         Ok(())
@@ -590,10 +597,120 @@ impl Core {
         animation_time: Duration,
     ) -> Result<(), CoreError> {
         self.check_thread()?;
-        let state = self.document_mut(document)?;
-        state.document.resolve(animation_time.as_secs_f64());
+        let (slot, generation) = document.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
+        let time = animation_time.as_secs_f64();
+        if let Some(bindings) = state.bindings.as_mut() {
+            bindings.refresh(&mut state.document);
+        }
+        state.document.resolve(time);
+        // Virtualized lists choose their items from the layout, then need one more layout.
+        if let Some(bindings) = state.bindings.as_mut()
+            && bindings.measure(&state.document, state.viewport)
+        {
+            bindings.apply_measurements(&mut state.document);
+            state.document.resolve(time);
+        }
         state.mark_resolved();
+        take_binding_output(&mut self.nodes, &mut self.diagnostics, state, document);
         self.collect_missing_resource_diagnostics(document)
+    }
+
+    /// Sets the application objects that data bindings read and call.
+    pub fn set_model_host(&mut self, host: Rc<dyn ModelHost>) -> Result<(), CoreError> {
+        self.check_thread()?;
+        self.model_host = Some(host);
+        Ok(())
+    }
+
+    /// Sets the source of resources that were not registered.
+    pub fn set_resource_loader(
+        &mut self,
+        loader: Arc<dyn ResourceLoader>,
+    ) -> Result<(), CoreError> {
+        self.check_thread()?;
+        self.resources.set_loader(loader)
+    }
+
+    /// Binds the placeholders, loops, events and components of a document to a root model.
+    ///
+    /// Component files linked with `<link rel="component">` are read through the registry and
+    /// the resource loader. Binding problems are reported as `DiagnosticCode::BindingError`.
+    pub fn bind_document(
+        &mut self,
+        document: DocumentHandle,
+        root: Value,
+    ) -> Result<(), CoreError> {
+        self.check_thread()?;
+        let host = self
+            .model_host
+            .clone()
+            .ok_or(CoreError::UnsupportedOperation {
+                operation: "bind document",
+                reason: "no model host is set".to_owned(),
+            })?;
+        if root.object_id().is_none() {
+            return Err(CoreError::InvalidArgument {
+                name: "root model",
+                reason: "the root model must be an object".to_owned(),
+            });
+        }
+        let (slot, generation) = document.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
+        if state.bindings.is_some() {
+            return Err(CoreError::InvalidMutation {
+                reason: "the document is already bound".to_owned(),
+            });
+        }
+        let mut components = Vec::new();
+        let mut problems = Vec::new();
+        for uri in BindingSet::component_links(&state.document) {
+            let source = match self.resources.read(&uri) {
+                Ok(Some(bytes)) => String::from_utf8(bytes.to_vec())
+                    .map_err(|_| "the component file is not UTF-8".to_owned()),
+                Ok(None) => Err("the component file is not registered".to_owned()),
+                Err(reason) => Err(reason),
+            };
+            match source {
+                Ok(html) => components.push((uri, html)),
+                Err(message) => problems.push(Problem {
+                    source: "component file".to_owned(),
+                    markup: uri,
+                    message,
+                }),
+            }
+        }
+        let mut bindings = BindingSet::bind(&mut state.document, host, root, &components);
+        bindings.problems.splice(0..0, problems);
+        state.bindings = Some(bindings);
+        state.mark_dirty();
+        take_binding_output(&mut self.nodes, &mut self.diagnostics, state, document);
+        Ok(())
+    }
+
+    /// Marks the bindings that read a property of an object, or any of its properties when
+    /// `property` is `None`. Call it with `None` when the items of a collection change.
+    pub fn model_changed(&mut self, object: u64, property: Option<&str>) -> Result<(), CoreError> {
+        self.check_thread()?;
+        for (_, state) in self.documents.iter_mut() {
+            if let Some(bindings) = state.bindings.as_mut()
+                && bindings.invalidate(object, property)
+            {
+                state.mark_dirty();
+            }
+        }
+        Ok(())
+    }
+
+    /// Reports whether the document has changes that `resolve` has not applied yet.
+    pub fn needs_resolve(&self, document: DocumentHandle) -> Result<bool, CoreError> {
+        self.check_thread()?;
+        let state = self.document(document)?;
+        Ok(state.dirty
+            || state
+                .bindings
+                .as_ref()
+                .is_some_and(BindingSet::has_pending_changes))
     }
 
     /// Reports whether the document has running animations, transitions or smooth scrolls.
@@ -623,20 +740,10 @@ impl Core {
         if state.dirty {
             return Err(CoreError::UnresolvedDocument);
         }
-        let rect = state
-            .document
-            .get_client_bounding_rect(node_id)
-            .ok_or_else(|| CoreError::DocumentFailure {
-                stage: "geometry query",
-                reason: "node has no border-box geometry".to_owned(),
-            })?;
-        let scroll = state.document.viewport_scroll();
-        Ok(Rect::new(
-            rect.x + scroll.x,
-            rect.y + scroll.y,
-            rect.width,
-            rect.height,
-        ))
+        upstream::border_box(&state.document, node_id).ok_or_else(|| CoreError::DocumentFailure {
+            stage: "geometry query",
+            reason: "node has no border-box geometry".to_owned(),
+        })
     }
 
     /// Returns the padding box of the nearest scroll container that contains the node, or the
@@ -730,6 +837,22 @@ impl Core {
                 state.mark_input_dirty();
             }
         }
+
+        if let Some(bindings) = state.bindings.as_mut() {
+            for event in &translated_events {
+                let (kind, text) = match (&event.kind, &event.data) {
+                    (UiEventKind::Click, _) => (EventKind::Click, None),
+                    (UiEventKind::Input, UiEventData::Text(text)) => {
+                        (EventKind::Input, Some(text.as_str()))
+                    }
+                    (UiEventKind::Input, UiEventData::None) => (EventKind::Input, None),
+                    (UiEventKind::Focus, _) => (EventKind::Focus, None),
+                    (UiEventKind::Blur, _) => (EventKind::Blur, None),
+                };
+                bindings.handle_event(&state.document, event.target, kind, text);
+            }
+        }
+        take_binding_output(&mut self.nodes, &mut self.diagnostics, state, document);
 
         for event in translated_events {
             let target = node_handle(self.owner, &mut self.nodes, state, slot, event.target)?;
@@ -878,21 +1001,59 @@ impl Core {
         &mut self,
         document: DocumentHandle,
     ) -> Result<(), CoreError> {
-        for uri in self.resources.take_missing()? {
+        for (uri, reason) in self.resources.take_missing()? {
+            let mut context = vec![DiagnosticContext {
+                key: "uri".to_owned(),
+                value: uri,
+            }];
+            context.extend(reason.map(|value| DiagnosticContext {
+                key: "reason".to_owned(),
+                value,
+            }));
             self.diagnostics.push(Diagnostic {
                 code: DiagnosticCode::MissingResource,
                 severity: DiagnosticSeverity::Warning,
                 document: Some(document),
                 node: None,
                 message: "A document resource could not be resolved".to_owned(),
-                context: vec![DiagnosticContext {
-                    key: "uri".to_owned(),
-                    value: uri,
-                }],
+                context,
             });
         }
         Ok(())
     }
+}
+
+/// Moves binding problems into diagnostics and invalidates handles of nodes the bindings removed.
+fn take_binding_output(
+    nodes: &mut SlotTable<NodeEntry>,
+    diagnostics: &mut Vec<Diagnostic>,
+    state: &mut DocumentState,
+    document: DocumentHandle,
+) {
+    let Some(bindings) = state.bindings.as_mut() else {
+        return;
+    };
+    let dropped = std::mem::take(&mut bindings.dropped);
+    for problem in std::mem::take(&mut bindings.problems) {
+        diagnostics.push(Diagnostic {
+            code: DiagnosticCode::BindingError,
+            severity: DiagnosticSeverity::Warning,
+            document: Some(document),
+            node: None,
+            message: problem.message,
+            context: vec![
+                DiagnosticContext {
+                    key: "source".to_owned(),
+                    value: problem.source,
+                },
+                DiagnosticContext {
+                    key: "markup".to_owned(),
+                    value: problem.markup,
+                },
+            ],
+        });
+    }
+    release_nodes(nodes, state, &dropped);
 }
 
 fn eviction_diagnostic(uri: String) -> Diagnostic {

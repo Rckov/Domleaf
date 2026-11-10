@@ -12,6 +12,7 @@ pub enum DiagnosticCode {
     MissingResource,
     CapabilityUnavailable,
     DeviceLost,
+    BindingError,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

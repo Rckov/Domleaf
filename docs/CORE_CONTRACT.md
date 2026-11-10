@@ -22,9 +22,25 @@ Light and dark color schemes are supported. Reduced motion is not exposed by the
 
 ## Resources and input
 
-The resource registry accepts in-memory stylesheets, raster images, SVG documents, and fonts under `memory:` URIs. It rejects file paths, network URLs, and other URI schemes. A document request for a URI that is not registered stays open and reports `DiagnosticCode::MissingResource`; registering the URI later completes the request and marks the document dirty. Replacing a resource keeps its handle and reloads it in documents that reference it from `src` or `href`. Removing it invalidates the handle.
+The resource registry accepts in-memory stylesheets, raster images, SVG documents, and fonts under `memory:` URIs. It rejects file paths, network URLs, and other URI schemes. A request for a URI that is not registered is passed to the resource loader when one is set; a URI that neither supplies stays open and reports `DiagnosticCode::MissingResource`; registering the URI later completes the request and marks the document dirty. Replacing a resource keeps its handle and reloads it in documents that reference it from `src` or `href`. Removing it invalidates the handle.
 
 Pointer, wheel, keyboard, text, IME, and focus input is sent through Blitz. The core returns `Click`, `Input`, `Focus`, and `Blur`. The pinned revision does not expose enough data for `change` or `submit`, so the core does not synthesize them.
+
+## Data binding
+
+`bind_document` connects a document to a root model object supplied through a `ModelHost`. The host owns the objects; the core refers to them by nonzero ids. Every object value the host returns carries one reference that the core releases with `release`; the core takes more references with `retain`. Destroying or replacing a bound document releases every reference it holds.
+
+Text nodes and attribute values may contain placeholders `{expression}`. An expression is a property path (`Order.Customer.Name`), a quoted string, a number, `true`, `false`, `null`, `!`, `==`, `!=`, `&&`, `||`, `condition ? a : b`, parentheses, and an optional final `| converter`. A null object yields null for the rest of a path. The text of `<style>` and `<script>` is never a template. The boolean attributes `hidden`, `checked`, `disabled`, `selected`, `readonly`, and `multiple` with a single placeholder are present when the value is true and absent otherwise. Values show as nothing for null, `true` or `false`, the shortest round-trip form of numbers, the text itself, or the host display text of an object. Numbers compare by value; objects compare by id and then by the host equality.
+
+The core records the properties each binding reads. `model_changed(object, property)` evaluates again only the bindings that read that property; `None` marks every property of the object and is also the notification for a changed collection. Changed values are written to the document at the next `resolve`.
+
+`<template each="item in Items">` repeats its content for every item before the template element and reuses entries by position. With `virtualize` and a positive `item-height` in CSS pixels, the template must contain one element; the core keeps the rows that intersect the nearest scrollport plus two on each side, and spacer elements stand in for the other rows.
+
+`onclick`, `oninput`, `onfocus`, and `onblur` attributes with one placeholder run a command: `{Command}` or `{Command(argument)}` evaluates to a command object that the host checks with `can_execute` and runs with `execute`. Clicks bubble to the nearest ancestor with a click binding. An attribute placeholder with `mode=twoway` and a property path writes the text of `input` events back with `set_property`.
+
+`<link rel="component" href="file.html">` loads a file whose `<component name="tag"><template>` elements define components. Each element with such a tag gets a model from `create_component` and a copy of the template content bound to that model.
+
+Invalid markup, failing host calls, and failing converters produce `DiagnosticCode::BindingError` with the source and markup; the affected node keeps its previous content.
 
 ## Rendering
 
