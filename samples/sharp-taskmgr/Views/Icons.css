@@ -1,0 +1,110 @@
+﻿.icon {
+    font-family: "Segoe MDL2 Assets";
+    font-size: 16px;
+    line-height: 1;
+}
+
+.icon-Minimize::before {
+    content: "\E921";
+}
+
+.icon-Maximize::before {
+    content: "\E922";
+}
+
+.icon-Processes::before {
+    content: "\E8FD";
+}
+
+.icon-Performance::before {
+    content: "\E9D2";
+}
+
+.icon-History::before {
+    content: "\E81C";
+}
+
+.icon-Startup::before,
+.icon-ActionSignOut::before {
+    content: "\E7E8";
+}
+
+.icon-Users::before {
+    content: "\E716";
+}
+
+.icon-About::before {
+    content: "\E946";
+}
+
+.icon-Services::before {
+    content: "\EA86";
+}
+
+.icon-Settings::before,
+.icon-ActionOpenSettings::before {
+    content: "\E713";
+}
+
+.icon-Search::before {
+    content: "\E721";
+}
+
+.icon-Warning::before {
+    content: "\EA39";
+}
+
+.icon-Close::before,
+.icon-ActionEndTask::before,
+.icon-ActionCancel::before {
+    content: "\E711";
+}
+
+.icon-ActionRunTask::before {
+    content: "\E710";
+}
+
+.icon-RunTask::before {
+    content: "\E7C4";
+}
+
+.icon-ActionClear::before {
+    content: "\E74D";
+}
+
+.icon-ActionRefresh::before,
+.icon-ActionRestart::before {
+    content: "\E72C";
+}
+
+.icon-ActionStart::before {
+    content: "\E768";
+}
+
+.icon-ActionStop::before {
+    content: "\E71A";
+}
+
+.icon-ActionDisconnect::before {
+    content: "\E8CD";
+}
+
+.icon-ActionConfirmSignOut::before {
+    content: "\E8FB";
+}
+
+.icon-SettingsLanguage::before {
+    content: "\E774";
+}
+
+.icon-SettingsTheme::before {
+    content: "\E790";
+}
+
+.icon-SettingsInterval::before {
+    content: "\E916";
+}
+
+.icon-SettingsUnits::before {
+    content: "\E968";
+}

@@ -483,6 +483,37 @@ pub unsafe extern "C" fn engine_node_border_box(
 
 /// # Safety
 ///
+/// `core` must be a live pointer returned by `engine_new`. `output` must point
+/// to writable storage for one rectangle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_node_scrollport(
+    core: *mut Engine,
+    document: u64,
+    node: u64,
+    output: *mut EngineRect,
+) -> u32 {
+    run_ffi_call(core, || {
+        let core = unsafe { borrow_core(core)? };
+        require_output(output)?;
+        let document = core.documents.resolve(document, "document")?;
+        let node = core.nodes.resolve(node, "node")?;
+        let rect = core.inner.scrollport(document, node)?;
+        unsafe {
+            write_output(
+                output,
+                EngineRect {
+                    x: rect.origin.x,
+                    y: rect.origin.y,
+                    width: rect.size.width,
+                    height: rect.size.height,
+                },
+            )
+        }
+    })
+}
+
+/// # Safety
+///
 /// `output` must point to writable storage for one handle array.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_document_hit_test(

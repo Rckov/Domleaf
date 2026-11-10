@@ -1,0 +1,184 @@
+﻿<component name="taskmgr-performance">
+    <template>
+        <header class="header">
+            <div class="heading">
+                <h1>{Strings.NavPerformance}</h1>
+                <p>{Host} · {Strings.StatUptime} {Latest.Time | uptime}</p>
+            </div>
+        </header>
+        <div class="performance-layout">
+            <nav class="resource-list" aria-label="{Strings.NavPerformance}">
+                <button class="resource tone-cpu {Resource == 'Cpu' ? 'active' : ''}" onclick="{Show('Cpu')}">
+                    <span class="resource-top">
+                        <span class="resource-name">{Strings.ResourceCpu}</span>
+                        <span class="resource-value">{Latest.Cpu | percent} · {Latest.Frequency | frequency}</span>
+                    </span>
+                    <span class="spark">
+                        <template each="value in Cpu">
+                            <span class="bar"><i style="flex-grow: {value | fill}"></i><span style="flex-grow: {value | rest}"></span></span>
+                        </template>
+                    </span>
+                </button>
+                <button class="resource tone-mem {Resource == 'Memory' ? 'active' : ''}" onclick="{Show('Memory')}">
+                    <span class="resource-top">
+                        <span class="resource-name">{Strings.ResourceMemory}</span>
+                        <span class="resource-value">{Latest.Memory.Used | size} / {Latest.Memory.Total | size}</span>
+                    </span>
+                    <span class="spark">
+                        <template each="value in Memory">
+                            <span class="bar"><i style="flex-grow: {value | fill}"></i><span style="flex-grow: {value | rest}"></span></span>
+                        </template>
+                    </span>
+                </button>
+                <button class="resource tone-disk {Resource == 'Disk' ? 'active' : ''}" onclick="{Show('Disk')}">
+                    <span class="resource-top">
+                        <span class="resource-name">{Strings.ResourceDisk}</span>
+                        <span class="resource-value">{Latest.DiskActive | percent} · {Latest.DiskRate | rate}</span>
+                    </span>
+                    <span class="spark">
+                        <template each="value in Disk">
+                            <span class="bar"><i style="flex-grow: {value | fill}"></i><span style="flex-grow: {value | rest}"></span></span>
+                        </template>
+                    </span>
+                </button>
+                <button class="resource tone-net {Resource == 'Network' ? 'active' : ''}" onclick="{Show('Network')}">
+                    <span class="resource-top">
+                        <span class="resource-name">{Strings.ResourceNetwork}</span>
+                        <span class="resource-value">↓ {Latest.Download | networkRate} ↑ {Latest.Upload | networkRate}</span>
+                    </span>
+                    <span class="spark">
+                        <template each="value in Network">
+                            <span class="bar"><i style="flex-grow: {value | fill}"></i><span style="flex-grow: {value | rest}"></span></span>
+                        </template>
+                    </span>
+                </button>
+            </nav>
+            <article class="performance-detail tone-cpu" hidden="{Resource != 'Cpu'}">
+                <header class="detail-head">
+                    <h2>{Strings.ResourceCpu}</h2>
+                    <span>{Latest.Processor}</span>
+                </header>
+                <div class="chart-labels">
+                    <span>{Strings.ChartCpu} · {Strings.ChartSpan}</span>
+                    <span>100%</span>
+                </div>
+                <div class="chart">
+                    <div class="grid"><i></i><i></i><i></i><i></i><i></i></div>
+                    <div class="bars">
+                        <template each="value in Cpu">
+                            <span class="bar"><i style="flex-grow: {value | fill}"></i><span style="flex-grow: {value | rest}"></span></span>
+                        </template>
+                    </div>
+                </div>
+                <dl class="stats">
+                    <div><dt>{Strings.StatUtilization}</dt><dd>{Latest.Cpu | percent}</dd></div>
+                    <div><dt>{Strings.StatSpeed}</dt><dd>{Latest.Frequency | frequency}</dd></div>
+                    <div><dt>{Strings.StatProcesses}</dt><dd>{Latest.Processes.Count | count}</dd></div>
+                    <div><dt>{Strings.StatThreads}</dt><dd>{Latest.Memory.Threads | count}</dd></div>
+                    <div><dt>{Strings.StatHandles}</dt><dd>{Latest.Memory.Handles | count}</dd></div>
+                    <div><dt>{Strings.StatCores}</dt><dd>{Latest.Cores.Count | count}</dd></div>
+                </dl>
+                <h3 class="gauges-title">{Strings.GaugesCpu}</h3>
+                <ul class="gauges gauges-Cpu">
+                    <template each="core in Latest.Cores">
+                        <li class="gauge">
+                            <span class="gauge-bar"><i style="flex-grow: {core}"></i><span style="flex-grow: {core | rest}"></span></span>
+                            <span class="gauge-text">{core | percent}</span>
+                        </li>
+                    </template>
+                </ul>
+            </article>
+            <article class="performance-detail tone-mem" hidden="{Resource != 'Memory'}">
+                <header class="detail-head">
+                    <h2>{Strings.ResourceMemory}</h2>
+                    <span>{Latest.Memory.Total | size}</span>
+                </header>
+                <div class="chart-labels">
+                    <span>{Strings.ChartMemory} · {Strings.ChartSpan}</span>
+                    <span>100%</span>
+                </div>
+                <div class="chart">
+                    <div class="grid"><i></i><i></i><i></i><i></i><i></i></div>
+                    <div class="bars">
+                        <template each="value in Memory">
+                            <span class="bar"><i style="flex-grow: {value | fill}"></i><span style="flex-grow: {value | rest}"></span></span>
+                        </template>
+                    </div>
+                </div>
+                <dl class="stats">
+                    <div><dt>{Strings.StatInUse}</dt><dd>{Latest.Memory.Used | size}</dd></div>
+                    <div><dt>{Strings.StatAvailable}</dt><dd>{Latest.Memory.Available | size}</dd></div>
+                    <div><dt>{Strings.StatCommitted}</dt><dd>{Latest.Memory.Committed | size} / {Latest.Memory.CommitLimit | size}</dd></div>
+                    <div><dt>{Strings.StatCached}</dt><dd>{Latest.Memory.Cache | size}</dd></div>
+                    <div><dt>{Strings.StatPagedPool}</dt><dd>{Latest.Memory.PagedPool | size}</dd></div>
+                    <div><dt>{Strings.StatNonPagedPool}</dt><dd>{Latest.Memory.NonPagedPool | size}</dd></div>
+                </dl>
+            </article>
+            <article class="performance-detail tone-disk" hidden="{Resource != 'Disk'}">
+                <header class="detail-head">
+                    <h2>{Strings.ResourceDisk}</h2>
+                    <span>{Latest.Volumes.Count | count} {Strings.CountVolumes}</span>
+                </header>
+                <div class="chart-labels">
+                    <span>{Strings.ChartDisk} · {Strings.ChartSpan}</span>
+                    <span>100%</span>
+                </div>
+                <div class="chart">
+                    <div class="grid"><i></i><i></i><i></i><i></i><i></i></div>
+                    <div class="bars">
+                        <template each="value in Disk">
+                            <span class="bar"><i style="flex-grow: {value | fill}"></i><span style="flex-grow: {value | rest}"></span></span>
+                        </template>
+                    </div>
+                </div>
+                <dl class="stats">
+                    <div><dt>{Strings.StatActive}</dt><dd>{Latest.DiskActive | percent}</dd></div>
+                    <div><dt>{Strings.StatRead}</dt><dd>{Latest.DiskRead | rate}</dd></div>
+                    <div><dt>{Strings.StatWrite}</dt><dd>{Latest.DiskWrite | rate}</dd></div>
+                </dl>
+                <h3 class="gauges-title">{Strings.GaugesDisk}</h3>
+                <ul class="gauges gauges-Disk">
+                    <template each="volume in Latest.Volumes">
+                        <li class="gauge">
+                            <span class="gauge-name">{volume.Name} {volume.Label}</span>
+                            <span class="gauge-bar"><i style="flex-grow: {volume.Load}"></i><span style="flex-grow: {volume.Load | rest}"></span></span>
+                            <span class="gauge-text">{volume.Available | size} {Strings.FreeOf} {volume.Total | size}</span>
+                        </li>
+                    </template>
+                </ul>
+            </article>
+            <article class="performance-detail tone-net" hidden="{Resource != 'Network'}">
+                <header class="detail-head">
+                    <h2>{Strings.ResourceNetwork}</h2>
+                    <span>{Latest.Networks.Count | count} {Strings.CountAdapters}</span>
+                </header>
+                <div class="chart-labels">
+                    <span>{Strings.ChartNetwork} · {Strings.ChartSpan}</span>
+                    <span>{TrafficScale | networkRate}</span>
+                </div>
+                <div class="chart">
+                    <div class="grid"><i></i><i></i><i></i><i></i><i></i></div>
+                    <div class="bars">
+                        <template each="value in Network">
+                            <span class="bar"><i style="flex-grow: {value | fill}"></i><span style="flex-grow: {value | rest}"></span></span>
+                        </template>
+                    </div>
+                </div>
+                <dl class="stats">
+                    <div><dt>{Strings.StatDownload}</dt><dd>{Latest.Download | networkRate}</dd></div>
+                    <div><dt>{Strings.StatUpload}</dt><dd>{Latest.Upload | networkRate}</dd></div>
+                </dl>
+                <h3 class="gauges-title">{Strings.GaugesNetwork}</h3>
+                <ul class="gauges gauges-Network">
+                    <template each="adapter in Latest.Networks">
+                        <li class="gauge">
+                            <span class="gauge-name">{adapter.Name}</span>
+                            <span class="gauge-bar"><i style="flex-grow: {adapter.Load | fill}"></i><span style="flex-grow: {adapter.Load | rest}"></span></span>
+                            <span class="gauge-text">↓ {adapter.Download | networkRate} ↑ {adapter.Upload | networkRate}</span>
+                        </li>
+                    </template>
+                </ul>
+            </article>
+        </div>
+    </template>
+</component>
