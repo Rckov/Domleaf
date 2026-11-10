@@ -9,7 +9,7 @@ use vello_gpu::{
     ClearSettings, RenderSettings, RenderSize, RenderTargetConfig, Renderer, Scene, TargetInit,
     TextureBindings,
 };
-use wgpu::rwh::{RawWindowHandle, Win32WindowHandle};
+use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WindowsDisplayHandle, Win32WindowHandle};
 use wgpu::{
     BufferDescriptor, BufferUsages, CommandEncoderDescriptor, CompositeAlphaMode, DeviceDescriptor,
     Extent3d, Instance, MapMode, Origin3d, PollType, PresentMode, RequestAdapterOptions, Surface,
@@ -182,9 +182,10 @@ impl RendererState {
             .map(|gpu| gpu.device_handle.instance.clone())
             .unwrap_or_default();
         let window_handle = Win32WindowHandle::new(window);
+        let display_handle = RawDisplayHandle::Windows(WindowsDisplayHandle::new());
         let surface = unsafe {
             instance.create_surface_unsafe(SurfaceTargetUnsafe::RawHandle {
-                raw_display_handle: None,
+                raw_display_handle: Some(display_handle),
                 raw_window_handle: RawWindowHandle::Win32(window_handle),
             })
         }
@@ -614,7 +615,9 @@ impl RendererState {
             width: dimension_u16(width)?,
             height: dimension_u16(height)?,
         };
-        let render_settings = RenderSettings::default();
+        let mut render_settings = RenderSettings::default();
+        render_settings.memory_settings.image_atlas_config.atlas_size = (2048, 2048);
+        render_settings.memory_settings.image_atlas_config.max_atlases = 4;
         let atlas_config = render_settings.memory_settings.image_atlas_config;
         let atlas_dimension_limit = dimension_limit.min(u32::from(u16::MAX)) as u16;
         let atlas_size = (

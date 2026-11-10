@@ -220,7 +220,13 @@ impl Core {
                 Vec::new(),
             ),
         };
-        let child_ids = node.children.clone();
+        let child_ids = match &node.data {
+            NodeData::Element(element) => element
+                .template_contents
+                .and_then(|contents_id| state.document.get_node(contents_id))
+                .map_or_else(|| node.children.clone(), |contents| contents.children.clone()),
+            _ => node.children.clone(),
+        };
         let mut children = Vec::with_capacity(child_ids.len());
         for child_id in child_ids {
             children.push(state.nodes.handle_for(owner, document, child_id)?);
@@ -666,6 +672,57 @@ impl Core {
         ))
     }
 
+    pub fn scrollport(
+        &self,
+        document: DocumentHandle,
+        node: NodeHandle,
+    ) -> Result<Rect, CoreError> {
+        self.check_thread()?;
+        let state = self.document(document)?;
+        if state.dirty {
+            return Err(CoreError::UnresolvedDocument);
+        }
+
+        let node_id = state.nodes.resolve(self.owner, document, node)?;
+        let viewport_scroll = state.document.viewport_scroll();
+        let mut current = Some(node_id);
+        while let Some(current_id) = current {
+            let current_node = state.document.get_node(current_id).ok_or_else(|| {
+                CoreError::DocumentFailure {
+                    stage: "scrollport query",
+                    reason: "ancestor node is missing".to_owned(),
+                }
+            })?;
+            let client_height = f64::from(current_node.client_height());
+            let has_vertical_overflow = f64::from(current_node.scroll_height()) > client_height + 0.5;
+            if has_vertical_overflow || current_node.scroll_offset().y.abs() > 0.5 {
+                let rect = state
+                    .document
+                    .get_client_bounding_rect(current_id)
+                    .ok_or_else(|| CoreError::DocumentFailure {
+                        stage: "scrollport query",
+                        reason: "scroll container has no border-box geometry".to_owned(),
+                    })?;
+                let border = current_node.final_layout().border;
+                return Ok(Rect::new(
+                    rect.x + viewport_scroll.x + f64::from(border.left),
+                    rect.y + viewport_scroll.y + f64::from(border.top),
+                    f64::from(current_node.client_width()),
+                    client_height,
+                ));
+            }
+
+            current = current_node.parent;
+        }
+
+        Ok(Rect::new(
+            viewport_scroll.x,
+            viewport_scroll.y,
+            state.viewport.width,
+            state.viewport.height,
+        ))
+    }
+
     pub fn hit_test(
         &mut self,
         document: DocumentHandle,
@@ -905,7 +962,7 @@ impl Core {
             let Some(state) = slot.value.as_mut() else {
                 continue;
             };
-            state.document.reload_resource_by_href(uri);
+            let base_url = state.document.url().clone();
             let mut attributes = Vec::new();
             for (node_id, node) in state.document.tree().iter() {
                 let Some(element) = node.element_data() else {
@@ -913,7 +970,12 @@ impl Core {
                 };
                 for name in ["src", "href"] {
                     let local = LocalName::from(name);
-                    if element.attr(local) == Some(uri) {
+                    if let Some(value) = element.attr(local)
+                        && (value == uri
+                            || base_url
+                                .join(value)
+                                .is_ok_and(|resolved| resolved.as_str() == uri))
+                    {
                         attributes.push((node_id, name));
                     }
                 }
@@ -924,6 +986,7 @@ impl Core {
                     mutator.set_attribute(node_id, upstream::attribute_name(name), uri);
                 }
             }
+            state.document.reload_resource_by_href(uri);
             state.mark_dirty();
         }
     }

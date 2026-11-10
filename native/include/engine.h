@@ -385,6 +385,11 @@ EngineStatus engine_node_border_box(
     uint64_t document,
     uint64_t node,
     EngineRect *output);
+EngineStatus engine_node_scrollport(
+    Engine *core,
+    uint64_t document,
+    uint64_t node,
+    EngineRect *output);
 EngineStatus engine_document_hit_test(
     Engine *core,
     uint64_t document,
