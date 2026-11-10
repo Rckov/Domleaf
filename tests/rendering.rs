@@ -21,15 +21,11 @@ fn offscreen_render_and_explicit_readback_cover_paint_features() {
     let mut core = Core::new(CoreOptions::default()).unwrap();
     core.register_resource(ResourceSource::new(
         "memory:/pixel.png",
-        "image/png",
         ResourceKind::RasterImage,
         PNG_2X2,
     ))
     .unwrap();
-    core.register_resource(ResourceSource::new(
-        "memory:/shape.svg",
-        "image/svg+xml",
-        ResourceKind::SvgDocument,
+    core.register_resource(ResourceSource::new("memory:/shape.svg", ResourceKind::SvgDocument,
         br##"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="#00ffff"/></svg>"##,
     ))
     .unwrap();

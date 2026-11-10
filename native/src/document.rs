@@ -1,23 +1,28 @@
 use std::time::Duration;
 
-use std::ptr;
-use std::slice::from_raw_parts_mut;
-
-use engine_core::{ColorScheme, DocumentSource, NodeKind, NodeSnapshot, Point, Viewport};
+use engine_core::{
+    ColorScheme, DocumentHandle, DocumentSource, NodeHandle, NodeKind, NodeSnapshot, Point, Rect,
+    Viewport,
+};
 
 use crate::{
     ENGINE_COLOR_DARK, ENGINE_COLOR_LIGHT, ENGINE_NODE_ANONYMOUS_BLOCK, ENGINE_NODE_COMMENT,
     ENGINE_NODE_DOCUMENT, ENGINE_NODE_ELEMENT, ENGINE_NODE_TEXT, Engine, EngineDocumentSource,
     EngineHandleArray, EngineNodeAttribute, EngineNodeSnapshot, EnginePoint, EngineRect,
-    EngineStringView, EngineViewport, NativeCallError, borrow_core, free_bytes, free_handle_array,
-    into_handle_array, into_owned_bytes, read_optional_utf8, read_slice, read_utf8, require_output,
-    run_ffi_call, write_output,
+    EngineStringView, EngineViewport, NativeCallError, borrow_engine, free_bytes,
+    into_handle_array, into_owned_bytes, leak_slice, read_optional_utf8, read_slice, read_utf8,
+    reclaim_slice, require_output, required, run_ffi_call, write_output,
 };
 
-fn into_node_snapshot(
-    core: &mut crate::CoreState,
-    snapshot: NodeSnapshot,
-) -> Result<EngineNodeSnapshot, NativeCallError> {
+pub(crate) fn document(raw: u64) -> Result<DocumentHandle, NativeCallError> {
+    required(DocumentHandle::from_raw(raw), "document")
+}
+
+pub(crate) fn node(raw: u64) -> Result<NodeHandle, NativeCallError> {
+    required(NodeHandle::from_raw(raw), "node")
+}
+
+fn into_node_snapshot(snapshot: NodeSnapshot) -> EngineNodeSnapshot {
     let kind = match snapshot.kind {
         NodeKind::Document => ENGINE_NODE_DOCUMENT,
         NodeKind::Element => ENGINE_NODE_ELEMENT,
@@ -25,55 +30,41 @@ fn into_node_snapshot(
         NodeKind::Text => ENGINE_NODE_TEXT,
         NodeKind::Comment => ENGINE_NODE_COMMENT,
     };
-    let children = snapshot
-        .children
-        .into_iter()
-        .map(|child| core.nodes.intern(child))
-        .collect::<Result<Vec<_>, _>>()?;
-    let mut attributes = snapshot
+    let attributes = snapshot
         .attributes
         .into_iter()
         .map(|attribute| EngineNodeAttribute {
             name: into_owned_bytes(attribute.name.into_bytes()),
             value: into_owned_bytes(attribute.value.into_bytes()),
         })
-        .collect::<Vec<_>>()
-        .into_boxed_slice();
-    let (attributes_pointer, attributes_length) = if attributes.is_empty() {
-        (ptr::null_mut(), 0)
-    } else {
-        let result = (attributes.as_mut_ptr(), attributes.len());
-        let _ = Box::leak(attributes);
-        result
-    };
-    Ok(EngineNodeSnapshot {
+        .collect();
+    let (attributes, attributes_length) = leak_slice(attributes);
+    EngineNodeSnapshot {
         kind,
         name: into_owned_bytes(snapshot.name.into_bytes()),
         text: into_owned_bytes(snapshot.text.into_bytes()),
-        attributes: attributes_pointer,
+        attributes,
         attributes_length,
-        children: into_handle_array(children),
-    })
-}
-
-unsafe fn free_node_snapshot(snapshot: EngineNodeSnapshot) {
-    unsafe { free_bytes(snapshot.name) };
-    unsafe { free_bytes(snapshot.text) };
-    if !snapshot.attributes.is_null() {
-        // The pointer and length originate from into_node_snapshot.
-        let attributes =
-            unsafe { from_raw_parts_mut(snapshot.attributes, snapshot.attributes_length) };
-        for attribute in &mut *attributes {
-            unsafe { free_bytes(attribute.name) };
-            unsafe { free_bytes(attribute.value) };
-        }
-        // into_node_snapshot leaked exactly one boxed slice for this pointer.
-        drop(unsafe { Box::from_raw(attributes) });
+        children: into_handle_array(
+            snapshot
+                .children
+                .into_iter()
+                .map(NodeHandle::to_raw)
+                .collect(),
+        ),
     }
-    unsafe { free_handle_array(snapshot.children) };
 }
 
-fn convert_viewport(viewport: EngineViewport) -> Result<Viewport, NativeCallError> {
+fn into_rect(rect: Rect) -> EngineRect {
+    EngineRect {
+        x: rect.origin.x,
+        y: rect.origin.y,
+        width: rect.size.width,
+        height: rect.size.height,
+    }
+}
+
+pub(crate) fn convert_viewport(viewport: EngineViewport) -> Result<Viewport, NativeCallError> {
     let color_scheme = match viewport.color_scheme {
         ENGINE_COLOR_LIGHT => ColorScheme::Light,
         ENGINE_COLOR_DARK => ColorScheme::Dark,
@@ -87,9 +78,13 @@ fn convert_viewport(viewport: EngineViewport) -> Result<Viewport, NativeCallErro
     })
 }
 
+/// # Safety
+///
+/// Every pointer in `source` must be valid for this call.
 unsafe fn convert_document_source(
-    source: EngineDocumentSource,
+    source: &EngineDocumentSource,
 ) -> Result<DocumentSource, NativeCallError> {
+    // SAFETY: forwarded from this function's contract.
     let css_views = unsafe {
         read_slice(
             source.author_css,
@@ -99,11 +94,14 @@ unsafe fn convert_document_source(
     };
     let mut author_css = Vec::with_capacity(css_views.len());
     for css in css_views {
+        // SAFETY: forwarded from this function's contract.
         author_css.push(unsafe { read_utf8(*css)? });
     }
     Ok(DocumentSource {
+        // SAFETY: forwarded from this function's contract.
         html: unsafe { read_utf8(source.html)? },
         author_css,
+        // SAFETY: forwarded from this function's contract.
         base_resource_uri: unsafe { read_optional_utf8(source.base_resource_uri)? },
     })
 }
@@ -113,31 +111,34 @@ unsafe fn convert_document_source(
 /// All pointers must remain valid for this call. `output` must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_document_create(
-    core: *mut Engine,
+    engine: *mut Engine,
     source: EngineDocumentSource,
-    viewport_value: EngineViewport,
+    viewport: EngineViewport,
     output: *mut u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let source = unsafe { convert_document_source(source)? };
-        let viewport = convert_viewport(viewport_value)?;
-        let handle = core.inner.create_document(source, viewport)?;
-        let handle = core.documents.intern(handle)?;
-        unsafe { write_output(output, handle) }
+        // SAFETY: required by this function's contract.
+        let source = unsafe { convert_document_source(&source)? };
+        let viewport = convert_viewport(viewport)?;
+        let handle = engine.core.create_document(source, viewport)?;
+        // SAFETY: checked above; writable by this function's contract.
+        unsafe { write_output(output, handle.to_raw()) };
+        Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_document_destroy(core: *mut Engine, document: u64) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let document = core.documents.resolve(document, "document")?;
-        core.inner.destroy_document(document)?;
+pub unsafe extern "C" fn engine_document_destroy(engine: *mut Engine, document_handle: u64) -> u32 {
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine.core.destroy_document(document(document_handle)?)?;
         Ok(())
     })
 }
@@ -147,15 +148,18 @@ pub unsafe extern "C" fn engine_document_destroy(core: *mut Engine, document: u6
 /// All pointers must remain valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_document_replace_source(
-    core: *mut Engine,
-    document: u64,
+    engine: *mut Engine,
+    document_handle: u64,
     source: EngineDocumentSource,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let source = unsafe { convert_document_source(source)? };
-        let document = core.documents.resolve(document, "document")?;
-        core.inner.replace_document_source(document, source)?;
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        // SAFETY: required by this function's contract.
+        let source = unsafe { convert_document_source(&source)? };
+        engine
+            .core
+            .replace_document_source(document(document_handle)?, source)?;
         Ok(())
     })
 }
@@ -165,61 +169,67 @@ pub unsafe extern "C" fn engine_document_replace_source(
 /// `id` must remain valid for this call. `output` must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_document_find_element_by_id(
-    core: *mut Engine,
-    document: u64,
+    engine: *mut Engine,
+    document_handle: u64,
     id: EngineStringView,
     output: *mut u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
+        // SAFETY: required by this function's contract.
         let id = unsafe { read_utf8(id)? };
-        let document = core.documents.resolve(document, "document")?;
-        let handle = match core.inner.find_element_by_id(document, &id)? {
-            Some(handle) => core.nodes.intern(handle)?,
-            None => 0,
-        };
-        unsafe { write_output(output, handle) }
+        let found = engine
+            .core
+            .find_element_by_id(document(document_handle)?, &id)?
+            .map_or(0, NodeHandle::to_raw);
+        // SAFETY: checked above; writable by this function's contract.
+        unsafe { write_output(output, found) };
+        Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`. `output` must be writable.
+/// `engine` must be a live pointer returned by `engine_new`. `output` must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_document_root(
-    core: *mut Engine,
-    document: u64,
+    engine: *mut Engine,
+    document_handle: u64,
     output: *mut u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let document = core.documents.resolve(document, "document")?;
-        let node = core.inner.root_node(document)?;
-        let node = core.nodes.intern(node)?;
-        unsafe { write_output(output, node) }
+        let root = engine.core.root_node(document(document_handle)?)?;
+        // SAFETY: checked above; writable by this function's contract.
+        unsafe { write_output(output, root.to_raw()) };
+        Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`. `output` must be writable.
+/// `engine` must be a live pointer returned by `engine_new`. `output` must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_snapshot(
-    core: *mut Engine,
-    document: u64,
-    node: u64,
+    engine: *mut Engine,
+    document_handle: u64,
+    node_handle: u64,
     output: *mut EngineNodeSnapshot,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let document = core.documents.resolve(document, "document")?;
-        let node = core.nodes.resolve(node, "node")?;
-        let snapshot = core.inner.snapshot_node(document, node)?;
-        let snapshot = into_node_snapshot(core, snapshot)?;
-        unsafe { write_output(output, snapshot) }
+        let snapshot = engine
+            .core
+            .snapshot_node(document(document_handle)?, node(node_handle)?)?;
+        // SAFETY: checked above; writable by this function's contract.
+        unsafe { write_output(output, into_node_snapshot(snapshot)) };
+        Ok(())
     })
 }
 
@@ -228,7 +238,21 @@ pub unsafe extern "C" fn engine_node_snapshot(
 /// `snapshot` must be empty or have been returned by `engine_node_snapshot` and not freed before.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_snapshot_free(snapshot: EngineNodeSnapshot) {
-    unsafe { free_node_snapshot(snapshot) };
+    // SAFETY: every pointer in the snapshot comes from `into_node_snapshot` by this contract.
+    unsafe {
+        free_bytes(snapshot.name);
+        free_bytes(snapshot.text);
+        if let Some(attributes) = reclaim_slice(snapshot.attributes, snapshot.attributes_length) {
+            for attribute in attributes.iter() {
+                free_bytes(attribute.name);
+                free_bytes(attribute.value);
+            }
+        }
+        drop(reclaim_slice(
+            snapshot.children.data,
+            snapshot.children.length,
+        ));
+    }
 }
 
 /// # Safety
@@ -236,19 +260,23 @@ pub unsafe extern "C" fn engine_node_snapshot_free(snapshot: EngineNodeSnapshot)
 /// `name` must remain valid for this call. `output` must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_create_element(
-    core: *mut Engine,
-    document: u64,
+    engine: *mut Engine,
+    document_handle: u64,
     name: EngineStringView,
     output: *mut u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
+        // SAFETY: required by this function's contract.
         let name = unsafe { read_utf8(name)? };
-        let document = core.documents.resolve(document, "document")?;
-        let handle = core.inner.create_element(document, &name)?;
-        let handle = core.nodes.intern(handle)?;
-        unsafe { write_output(output, handle) }
+        let created = engine
+            .core
+            .create_element(document(document_handle)?, &name)?;
+        // SAFETY: checked above; writable by this function's contract.
+        unsafe { write_output(output, created.to_raw()) };
+        Ok(())
     })
 }
 
@@ -257,98 +285,105 @@ pub unsafe extern "C" fn engine_node_create_element(
 /// `text` must remain valid for this call. `output` must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_create_text(
-    core: *mut Engine,
-    document: u64,
+    engine: *mut Engine,
+    document_handle: u64,
     text: EngineStringView,
     output: *mut u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
+        // SAFETY: required by this function's contract.
         let text = unsafe { read_utf8(text)? };
-        let document = core.documents.resolve(document, "document")?;
-        let handle = core.inner.create_text(document, &text)?;
-        let handle = core.nodes.intern(handle)?;
-        unsafe { write_output(output, handle) }
+        let created = engine.core.create_text(document(document_handle)?, &text)?;
+        // SAFETY: checked above; writable by this function's contract.
+        unsafe { write_output(output, created.to_raw()) };
+        Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_append(
-    core: *mut Engine,
-    document: u64,
+    engine: *mut Engine,
+    document_handle: u64,
     parent: u64,
     child: u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let document = core.documents.resolve(document, "document")?;
-        let parent = core.nodes.resolve(parent, "node")?;
-        let child = core.nodes.resolve(child, "node")?;
-        core.inner.append_node(document, parent, child)?;
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine
+            .core
+            .append_node(document(document_handle)?, node(parent)?, node(child)?)?;
         Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_insert_before(
-    core: *mut Engine,
-    document: u64,
+    engine: *mut Engine,
+    document_handle: u64,
     anchor: u64,
-    node: u64,
+    inserted: u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let document = core.documents.resolve(document, "document")?;
-        let anchor = core.nodes.resolve(anchor, "node")?;
-        let node = core.nodes.resolve(node, "node")?;
-        core.inner.insert_node_before(document, anchor, node)?;
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine.core.insert_node_before(
+            document(document_handle)?,
+            node(anchor)?,
+            node(inserted)?,
+        )?;
         Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_move(
-    core: *mut Engine,
-    document: u64,
-    node: u64,
+    engine: *mut Engine,
+    document_handle: u64,
+    moved: u64,
     new_parent: u64,
     before: u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let document = core.documents.resolve(document, "document")?;
-        let node = core.nodes.resolve(node, "node")?;
-        let new_parent = core.nodes.resolve(new_parent, "node")?;
-        let before = if before == 0 {
-            None
-        } else {
-            Some(core.nodes.resolve(before, "node")?)
-        };
-        core.inner.move_node(document, node, new_parent, before)?;
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine.core.move_node(
+            document(document_handle)?,
+            node(moved)?,
+            node(new_parent)?,
+            NodeHandle::from_raw(before),
+        )?;
         Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_node_remove(core: *mut Engine, document: u64, node: u64) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let document = core.documents.resolve(document, "document")?;
-        let node = core.nodes.resolve(node, "node")?;
-        core.inner.remove_node(document, node)?;
+pub unsafe extern "C" fn engine_node_remove(
+    engine: *mut Engine,
+    document_handle: u64,
+    removed: u64,
+) -> u32 {
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine
+            .core
+            .remove_node(document(document_handle)?, node(removed)?)?;
         Ok(())
     })
 }
@@ -358,19 +393,20 @@ pub unsafe extern "C" fn engine_node_remove(core: *mut Engine, document: u64, no
 /// String pointers must remain valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_set_attribute(
-    core: *mut Engine,
-    document: u64,
-    node: u64,
+    engine: *mut Engine,
+    document_handle: u64,
+    target: u64,
     name: EngineStringView,
     value: EngineStringView,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let name = unsafe { read_utf8(name)? };
-        let value = unsafe { read_utf8(value)? };
-        let document = core.documents.resolve(document, "document")?;
-        let node = core.nodes.resolve(node, "node")?;
-        core.inner.set_attribute(document, node, &name, &value)?;
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        // SAFETY: required by this function's contract.
+        let (name, value) = unsafe { (read_utf8(name)?, read_utf8(value)?) };
+        engine
+            .core
+            .set_attribute(document(document_handle)?, node(target)?, &name, &value)?;
         Ok(())
     })
 }
@@ -380,17 +416,19 @@ pub unsafe extern "C" fn engine_node_set_attribute(
 /// `name` must remain valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_remove_attribute(
-    core: *mut Engine,
-    document: u64,
-    node: u64,
+    engine: *mut Engine,
+    document_handle: u64,
+    target: u64,
     name: EngineStringView,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        // SAFETY: required by this function's contract.
         let name = unsafe { read_utf8(name)? };
-        let document = core.documents.resolve(document, "document")?;
-        let node = core.nodes.resolve(node, "node")?;
-        core.inner.remove_attribute(document, node, &name)?;
+        engine
+            .core
+            .remove_attribute(document(document_handle)?, node(target)?, &name)?;
         Ok(())
     })
 }
@@ -400,53 +438,79 @@ pub unsafe extern "C" fn engine_node_remove_attribute(
 /// `text` must remain valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_replace_text(
-    core: *mut Engine,
-    document: u64,
-    node: u64,
+    engine: *mut Engine,
+    document_handle: u64,
+    target: u64,
     text: EngineStringView,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        // SAFETY: required by this function's contract.
         let text = unsafe { read_utf8(text)? };
-        let document = core.documents.resolve(document, "document")?;
-        let node = core.nodes.resolve(node, "node")?;
-        core.inner.replace_text_content(document, node, &text)?;
+        engine
+            .core
+            .replace_text_content(document(document_handle)?, node(target)?, &text)?;
         Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_document_set_viewport(
-    core: *mut Engine,
-    document: u64,
-    viewport_value: EngineViewport,
+    engine: *mut Engine,
+    document_handle: u64,
+    viewport: EngineViewport,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let viewport = convert_viewport(viewport_value)?;
-        let document = core.documents.resolve(document, "document")?;
-        core.inner.set_viewport(document, viewport)?;
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        let viewport = convert_viewport(viewport)?;
+        engine
+            .core
+            .set_viewport(document(document_handle)?, viewport)?;
         Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_document_resolve(
-    core: *mut Engine,
-    document: u64,
+    engine: *mut Engine,
+    document_handle: u64,
     animation_time_nanoseconds: u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let document = core.documents.resolve(document, "document")?;
-        core.inner
-            .resolve(document, Duration::from_nanos(animation_time_nanoseconds))?;
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine.core.resolve(
+            document(document_handle)?,
+            Duration::from_nanos(animation_time_nanoseconds),
+        )?;
+        Ok(())
+    })
+}
+
+/// # Safety
+///
+/// `engine` must be a live pointer returned by `engine_new`. `output` must be writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_document_is_animating(
+    engine: *mut Engine,
+    document_handle: u64,
+    output: *mut u8,
+) -> u32 {
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        require_output(output)?;
+        let animating = engine.core.is_animating(document(document_handle)?)?;
+        // SAFETY: checked above; writable by this function's contract.
+        unsafe { write_output(output, u8::from(animating)) };
         Ok(())
     })
 }
@@ -456,59 +520,44 @@ pub unsafe extern "C" fn engine_document_resolve(
 /// `output` must point to writable storage for one rectangle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_border_box(
-    core: *mut Engine,
-    document: u64,
-    node: u64,
+    engine: *mut Engine,
+    document_handle: u64,
+    target: u64,
     output: *mut EngineRect,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let document = core.documents.resolve(document, "document")?;
-        let node = core.nodes.resolve(node, "node")?;
-        let rect = core.inner.border_box(document, node)?;
-        unsafe {
-            write_output(
-                output,
-                EngineRect {
-                    x: rect.origin.x,
-                    y: rect.origin.y,
-                    width: rect.size.width,
-                    height: rect.size.height,
-                },
-            )
-        }
+        let rect = engine
+            .core
+            .border_box(document(document_handle)?, node(target)?)?;
+        // SAFETY: checked above; writable by this function's contract.
+        unsafe { write_output(output, into_rect(rect)) };
+        Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`. `output` must point
-/// to writable storage for one rectangle.
+/// `output` must point to writable storage for one rectangle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_node_scrollport(
-    core: *mut Engine,
-    document: u64,
-    node: u64,
+    engine: *mut Engine,
+    document_handle: u64,
+    target: u64,
     output: *mut EngineRect,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let document = core.documents.resolve(document, "document")?;
-        let node = core.nodes.resolve(node, "node")?;
-        let rect = core.inner.scrollport(document, node)?;
-        unsafe {
-            write_output(
-                output,
-                EngineRect {
-                    x: rect.origin.x,
-                    y: rect.origin.y,
-                    width: rect.size.width,
-                    height: rect.size.height,
-                },
-            )
-        }
+        let rect = engine
+            .core
+            .scrollport(document(document_handle)?, node(target)?)?;
+        // SAFETY: checked above; writable by this function's contract.
+        unsafe { write_output(output, into_rect(rect)) };
+        Ok(())
     })
 }
 
@@ -517,22 +566,21 @@ pub unsafe extern "C" fn engine_node_scrollport(
 /// `output` must point to writable storage for one handle array.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_document_hit_test(
-    core: *mut Engine,
-    document: u64,
+    engine: *mut Engine,
+    document_handle: u64,
     point: EnginePoint,
     output: *mut EngineHandleArray,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by this function's contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let document = core.documents.resolve(document, "document")?;
-        let nodes = core
-            .inner
-            .hit_test(document, Point::new(point.x, point.y))?;
-        let mut handles = Vec::with_capacity(nodes.len());
-        for node in nodes {
-            handles.push(core.nodes.intern(node)?);
-        }
-        unsafe { write_output(output, into_handle_array(handles)) }
+        let nodes = engine
+            .core
+            .hit_test(document(document_handle)?, Point::new(point.x, point.y))?;
+        let handles = into_handle_array(nodes.into_iter().map(NodeHandle::to_raw).collect());
+        // SAFETY: checked above; writable by this function's contract.
+        unsafe { write_output(output, handles) };
+        Ok(())
     })
 }

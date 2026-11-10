@@ -265,3 +265,64 @@ fn hit_testing_returns_node_handles_in_topmost_order() {
     let hits = core.hit_test(document, Point::new(30.0, 30.0)).unwrap();
     assert_eq!(&hits[..2], &[front, back]);
 }
+
+#[test]
+fn detached_nodes_can_be_removed_and_their_handles_die() {
+    let mut core = Core::new(CoreOptions::default()).unwrap();
+    let document = core
+        .create_document(DocumentSource::new("<div id='host'></div>"), viewport())
+        .unwrap();
+    let detached = core.create_element(document, "span").unwrap();
+    let text = core.create_text(document, "child").unwrap();
+    core.append_node(document, detached, text).unwrap();
+
+    core.remove_node(document, detached).unwrap();
+    for handle in [detached, text] {
+        assert_eq!(
+            core.snapshot_node(document, handle),
+            Err(CoreError::Handle(HandleError::Destroyed))
+        );
+    }
+    let root = core.root_node(document).unwrap();
+    assert!(matches!(
+        core.remove_node(document, root),
+        Err(CoreError::InvalidMutation { .. })
+    ));
+}
+
+#[test]
+fn template_snapshots_expose_their_content() {
+    let mut core = Core::new(CoreOptions::default()).unwrap();
+    let document = core
+        .create_document(
+            DocumentSource::new("<template id='row'><p>a</p><p>b</p></template>"),
+            viewport(),
+        )
+        .unwrap();
+    let template = core.find_element_by_id(document, "row").unwrap().unwrap();
+    let snapshot = core.snapshot_node(document, template).unwrap();
+    assert_eq!(snapshot.children.len(), 2);
+    let first = core.snapshot_node(document, snapshot.children[0]).unwrap();
+    assert_eq!(first.name, "p");
+}
+
+#[test]
+fn scrollport_is_the_nearest_scroll_container_or_the_viewport() {
+    let css = "html,body{margin:0}\
+        #outer{position:absolute;left:10px;top:20px;width:100px;height:50px;overflow-x:auto;border:2px solid}\
+        #outer>div{width:300px;height:10px}";
+    let html = "<div id='outer'><div><span id='inner'>x</span></div></div><p id='free'>y</p>";
+    let mut core = Core::new(CoreOptions::default()).unwrap();
+    let document = core.create_document(source(html, css), viewport()).unwrap();
+    core.resolve(document, Duration::ZERO).unwrap();
+    let inner = core.find_element_by_id(document, "inner").unwrap().unwrap();
+    let free = core.find_element_by_id(document, "free").unwrap().unwrap();
+
+    // Padding box of #outer: border-box origin plus the 2px border, 100px wide.
+    let port = core.scrollport(document, inner).unwrap();
+    assert_eq!((port.origin.x, port.origin.y, port.size.width), (12.0, 22.0, 100.0));
+    assert_eq!(
+        core.scrollport(document, free).unwrap(),
+        engine_core::Rect::new(0.0, 0.0, 400.0, 300.0)
+    );
+}

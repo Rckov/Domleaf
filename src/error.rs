@@ -28,10 +28,6 @@ pub enum CoreError {
         resource: String,
         limit: String,
     },
-    ResourceDecode {
-        resource: String,
-        reason: String,
-    },
     UnresolvedDocument,
     DocumentFailure {
         stage: &'static str,
@@ -68,9 +64,6 @@ impl Display for CoreError {
             Self::ResourceLimit { resource, limit } => {
                 write!(formatter, "resource {resource} exceeds {limit}")
             }
-            Self::ResourceDecode { resource, reason } => {
-                write!(formatter, "cannot decode resource {resource}: {reason}")
-            }
             Self::UnresolvedDocument => formatter.write_str("document has unresolved changes"),
             Self::DocumentFailure { stage, reason } => {
                 write!(formatter, "document {stage} failed: {reason}")
@@ -94,3 +87,9 @@ impl Display for CoreError {
 }
 
 impl Error for CoreError {}
+
+impl From<HandleError> for CoreError {
+    fn from(error: HandleError) -> Self {
+        Self::Handle(error)
+    }
+}

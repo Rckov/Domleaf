@@ -700,6 +700,7 @@ dependencies = [
  "blitz-traits",
  "keyboard-types",
  "pollster",
+ "stylo",
  "url",
  "vello_gpu",
  "wgpu",

@@ -1,96 +1,111 @@
 use std::ffi::c_void;
 use std::num::NonZeroIsize;
 
+use engine_core::{RenderResult, RenderTargetHandle, SurfaceHandle};
+
+use crate::document::document;
 use crate::{
-    Engine, EngineBytes, EngineReadback, EngineRenderResult, borrow_core, into_owned_bytes,
-    require_output, run_ffi_call, write_output,
+    Engine, EngineReadback, EngineRenderResult, NativeCallError, borrow_engine, free_bytes,
+    into_owned_bytes, require_output, required, run_ffi_call, write_output,
 };
+
+fn surface(raw: u64) -> Result<SurfaceHandle, NativeCallError> {
+    required(SurfaceHandle::from_raw(raw), "surface")
+}
+
+fn target(raw: u64) -> Result<RenderTargetHandle, NativeCallError> {
+    required(RenderTargetHandle::from_raw(raw), "render target")
+}
+
+fn into_result(result: RenderResult) -> EngineRenderResult {
+    EngineRenderResult {
+        width: result.width,
+        height: result.height,
+    }
+}
 
 /// # Safety
 ///
-/// `window` must be a live Win32 `HWND` that outlives the returned surface handle. `output` must
+/// `window` must be a live Win32 `HWND` that outlives the returned surface. `output` must
 /// point to writable storage for one surface handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_surface_create_win32(
-    core: *mut Engine,
+    engine: *mut Engine,
     window: *mut c_void,
     width: u32,
     height: u32,
     output: *mut u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let window = NonZeroIsize::new(window as isize)
-            .ok_or_else(|| crate::NativeCallError::invalid("window handle is null"))?;
-        let surface = unsafe { core.inner.create_win32_surface(window, width, height)? };
-        let native_surface = match core.surfaces.intern(surface) {
-            Ok(native_surface) => native_surface,
-            Err(error) => {
-                core.inner.destroy_surface(surface)?;
-                return Err(error);
-            }
-        };
-        unsafe { write_output(output, native_surface) }
+            .ok_or_else(|| NativeCallError::invalid("window handle is null"))?;
+        // SAFETY: the window outlives the surface by the function contract.
+        let created = unsafe { engine.core.create_win32_surface(window, width, height)? };
+        // SAFETY: checked above; writable by the function contract.
+        unsafe { write_output(output, created.to_raw()) };
+        Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_surface_resize(
-    core: *mut Engine,
-    surface: u64,
+    engine: *mut Engine,
+    surface_handle: u64,
     width: u32,
     height: u32,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let surface = core.surfaces.resolve(surface, "surface")?;
-        core.inner.resize_surface(surface, width, height)?;
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine
+            .core
+            .resize_surface(surface(surface_handle)?, width, height)?;
         Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_surface_destroy(core: *mut Engine, surface: u64) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let surface = core.surfaces.resolve(surface, "surface")?;
-        core.inner.destroy_surface(surface)?;
+pub unsafe extern "C" fn engine_surface_destroy(engine: *mut Engine, surface_handle: u64) -> u32 {
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine.core.destroy_surface(surface(surface_handle)?)?;
         Ok(())
     })
 }
 
+/// Renders and presents a frame; returns `ENGINE_STATUS_NO_FRAME` when the window has none.
+///
 /// # Safety
 ///
 /// `output` must point to writable storage for one render result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_surface_render(
-    core: *mut Engine,
-    document: u64,
-    surface: u64,
+    engine: *mut Engine,
+    document_handle: u64,
+    surface_handle: u64,
     output: *mut EngineRenderResult,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let document = core.documents.resolve(document, "document")?;
-        let surface = core.surfaces.resolve(surface, "surface")?;
-        let result = core.inner.render_surface(document, surface)?;
-        unsafe {
-            write_output(
-                output,
-                EngineRenderResult {
-                    width: result.width,
-                    height: result.height,
-                },
-            )
-        }
+        let result = engine
+            .core
+            .render_surface(document(document_handle)?, surface(surface_handle)?)?
+            .ok_or_else(NativeCallError::no_frame)?;
+        // SAFETY: checked above; writable by the function contract.
+        unsafe { write_output(output, into_result(result)) };
+        Ok(())
     })
 }
 
@@ -99,47 +114,54 @@ pub unsafe extern "C" fn engine_surface_render(
 /// `output` must point to writable storage for one render target handle.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_render_target_create(
-    core: *mut Engine,
+    engine: *mut Engine,
     width: u32,
     height: u32,
     output: *mut u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let handle = core.inner.create_render_target(width, height)?;
-        let handle = core.render_targets.intern(handle)?;
-        unsafe { write_output(output, handle) }
-    })
-}
-
-/// # Safety
-///
-/// `core` must be a live pointer returned by `engine_new`.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_render_target_resize(
-    core: *mut Engine,
-    target: u64,
-    width: u32,
-    height: u32,
-) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let target = core.render_targets.resolve(target, "render target")?;
-        core.inner.resize_render_target(target, width, height)?;
+        let created = engine.core.create_render_target(width, height)?;
+        // SAFETY: checked above; writable by the function contract.
+        unsafe { write_output(output, created.to_raw()) };
         Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_render_target_destroy(core: *mut Engine, target: u64) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let target = core.render_targets.resolve(target, "render target")?;
-        core.inner.destroy_render_target(target)?;
+pub unsafe extern "C" fn engine_render_target_resize(
+    engine: *mut Engine,
+    target_handle: u64,
+    width: u32,
+    height: u32,
+) -> u32 {
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine
+            .core
+            .resize_render_target(target(target_handle)?, width, height)?;
+        Ok(())
+    })
+}
+
+/// # Safety
+///
+/// `engine` must be a live pointer returned by `engine_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_render_target_destroy(
+    engine: *mut Engine,
+    target_handle: u64,
+) -> u32 {
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine.core.destroy_render_target(target(target_handle)?)?;
         Ok(())
     })
 }
@@ -149,26 +171,21 @@ pub unsafe extern "C" fn engine_render_target_destroy(core: *mut Engine, target:
 /// `output` must point to writable storage for one render result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_render(
-    core: *mut Engine,
-    document: u64,
-    target: u64,
+    engine: *mut Engine,
+    document_handle: u64,
+    target_handle: u64,
     output: *mut EngineRenderResult,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let document = core.documents.resolve(document, "document")?;
-        let target = core.render_targets.resolve(target, "render target")?;
-        let result = core.inner.render(document, target)?;
-        unsafe {
-            write_output(
-                output,
-                EngineRenderResult {
-                    width: result.width,
-                    height: result.height,
-                },
-            )
-        }
+        let result = engine
+            .core
+            .render(document(document_handle)?, target(target_handle)?)?;
+        // SAFETY: checked above; writable by the function contract.
+        unsafe { write_output(output, into_result(result)) };
+        Ok(())
     })
 }
 
@@ -177,25 +194,23 @@ pub unsafe extern "C" fn engine_render(
 /// `output` must point to writable storage for one readback result.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_render_target_readback_rgba8(
-    core: *mut Engine,
-    target: u64,
+    engine: *mut Engine,
+    target_handle: u64,
     output: *mut EngineReadback,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let target = core.render_targets.resolve(target, "render target")?;
-        let readback = core.inner.readback_rgba8(target)?;
-        unsafe {
-            write_output(
-                output,
-                EngineReadback {
-                    width: readback.width,
-                    height: readback.height,
-                    pixels: into_owned_bytes(readback.pixels),
-                },
-            )
-        }
+        let readback = engine.core.readback_rgba8(target(target_handle)?)?;
+        let result = EngineReadback {
+            width: readback.width,
+            height: readback.height,
+            pixels: into_owned_bytes(readback.pixels),
+        };
+        // SAFETY: checked above; writable by the function contract.
+        unsafe { write_output(output, result) };
+        Ok(())
     })
 }
 
@@ -204,10 +219,6 @@ pub unsafe extern "C" fn engine_render_target_readback_rgba8(
 /// `readback` must be empty or have been returned by the native library and not freed before.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_readback_free(readback: EngineReadback) {
-    unsafe {
-        crate::engine_bytes_free(EngineBytes {
-            data: readback.pixels.data,
-            length: readback.pixels.length,
-        });
-    }
+    // SAFETY: forwarded from the function contract.
+    unsafe { free_bytes(readback.pixels) };
 }

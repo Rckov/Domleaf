@@ -1,22 +1,24 @@
 use std::cell::RefCell;
-use std::collections::HashMap;
-use std::hash::Hash;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr::{self, slice_from_raw_parts_mut};
 use std::slice::from_raw_parts;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread::{self, ThreadId};
 
-use engine_core::{
-    Core, CoreError, CoreOptions, DocumentHandle, HandleError, NodeHandle, PowerPreference,
-    RenderTargetHandle, ResourceHandle, SurfaceHandle,
-};
+use engine_core::{Core, CoreError, CoreOptions, HandleError, PowerPreference};
 
 mod diagnostics;
 mod document;
 mod input;
 mod rendering;
 mod resources;
+
+pub use diagnostics::*;
+pub use document::*;
+pub use input::*;
+pub use rendering::*;
+pub use resources::*;
+
+pub const ENGINE_ABI_VERSION: u32 = 3;
 
 pub const ENGINE_STATUS_OK: u32 = 0;
 pub const ENGINE_STATUS_INVALID_ARGUMENT: u32 = 1;
@@ -29,16 +31,16 @@ pub const ENGINE_STATUS_DESTROYED_HANDLE: u32 = 7;
 pub const ENGINE_STATUS_INVALID_MUTATION: u32 = 8;
 pub const ENGINE_STATUS_UNSUPPORTED_RESOURCE_SCHEME: u32 = 9;
 pub const ENGINE_STATUS_RESOURCE_LIMIT: u32 = 10;
-pub const ENGINE_STATUS_RESOURCE_DECODE: u32 = 11;
-pub const ENGINE_STATUS_UNRESOLVED_DOCUMENT: u32 = 12;
-pub const ENGINE_STATUS_DOCUMENT_FAILURE: u32 = 13;
-pub const ENGINE_STATUS_ADAPTER_UNAVAILABLE: u32 = 14;
-pub const ENGINE_STATUS_DEVICE_CREATION: u32 = 15;
-pub const ENGINE_STATUS_GPU_EXECUTION: u32 = 16;
-pub const ENGINE_STATUS_GPU_READBACK: u32 = 17;
-pub const ENGINE_STATUS_DEVICE_LOST: u32 = 18;
-pub const ENGINE_STATUS_UNSUPPORTED_OPERATION: u32 = 19;
-pub const ENGINE_STATUS_PANIC: u32 = 20;
+pub const ENGINE_STATUS_UNRESOLVED_DOCUMENT: u32 = 11;
+pub const ENGINE_STATUS_DOCUMENT_FAILURE: u32 = 12;
+pub const ENGINE_STATUS_ADAPTER_UNAVAILABLE: u32 = 13;
+pub const ENGINE_STATUS_DEVICE_CREATION: u32 = 14;
+pub const ENGINE_STATUS_GPU_EXECUTION: u32 = 15;
+pub const ENGINE_STATUS_GPU_READBACK: u32 = 16;
+pub const ENGINE_STATUS_DEVICE_LOST: u32 = 17;
+pub const ENGINE_STATUS_UNSUPPORTED_OPERATION: u32 = 18;
+pub const ENGINE_STATUS_PANIC: u32 = 19;
+pub const ENGINE_STATUS_NO_FRAME: u32 = 20;
 
 pub const ENGINE_POWER_LOW: u32 = 0;
 pub const ENGINE_POWER_HIGH: u32 = 1;
@@ -118,26 +120,19 @@ pub const ENGINE_KEY_LOCATION_NUMPAD: u32 = 3;
 
 pub const ENGINE_UI_EVENT_CLICK: u32 = 0;
 pub const ENGINE_UI_EVENT_INPUT: u32 = 1;
-pub const ENGINE_UI_EVENT_CHANGE: u32 = 2;
-pub const ENGINE_UI_EVENT_SUBMIT: u32 = 3;
-pub const ENGINE_UI_EVENT_FOCUS: u32 = 4;
-pub const ENGINE_UI_EVENT_BLUR: u32 = 5;
+pub const ENGINE_UI_EVENT_FOCUS: u32 = 2;
+pub const ENGINE_UI_EVENT_BLUR: u32 = 3;
 
 pub const ENGINE_UI_DATA_NONE: u32 = 0;
 pub const ENGINE_UI_DATA_TEXT: u32 = 1;
 
 pub const ENGINE_DIAGNOSTIC_INFORMATION: u32 = 0;
 pub const ENGINE_DIAGNOSTIC_WARNING: u32 = 1;
-pub const ENGINE_DIAGNOSTIC_ERROR: u32 = 2;
 
 pub const ENGINE_DIAGNOSTIC_RENDERER_INITIALIZED: u32 = 0;
 pub const ENGINE_DIAGNOSTIC_MISSING_RESOURCE: u32 = 1;
-pub const ENGINE_DIAGNOSTIC_RESOURCE_DECODE_FAILED: u32 = 2;
-pub const ENGINE_DIAGNOSTIC_RESOURCE_LIMIT_EXCEEDED: u32 = 3;
-pub const ENGINE_DIAGNOSTIC_UNSUPPORTED_PAINT: u32 = 4;
-pub const ENGINE_DIAGNOSTIC_UNSUPPORTED_OPERATION: u32 = 5;
-pub const ENGINE_DIAGNOSTIC_CAPABILITY_UNAVAILABLE: u32 = 6;
-pub const ENGINE_DIAGNOSTIC_DEVICE_LOST: u32 = 7;
+pub const ENGINE_DIAGNOSTIC_CAPABILITY_UNAVAILABLE: u32 = 2;
+pub const ENGINE_DIAGNOSTIC_DEVICE_LOST: u32 = 3;
 
 pub const ENGINE_NODE_DOCUMENT: u32 = 0;
 pub const ENGINE_NODE_ELEMENT: u32 = 1;
@@ -149,15 +144,6 @@ thread_local! {
     static LAST_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
-static NEXT_HANDLE_OWNER: AtomicU32 = AtomicU32::new(1);
-
-const MAX_HANDLE_OWNER: u32 = 0x00ff_ffff;
-const DOCUMENT_HANDLE_KIND: u8 = 1;
-const NODE_HANDLE_KIND: u8 = 2;
-const RESOURCE_HANDLE_KIND: u8 = 3;
-const RENDER_TARGET_HANDLE_KIND: u8 = 4;
-const SURFACE_HANDLE_KIND: u8 = 5;
-
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct EngineBytes {
@@ -165,8 +151,11 @@ pub struct EngineBytes {
     pub length: usize,
 }
 
+/// Engine options; `size` is the byte size of the structure the caller compiled against.
+#[derive(Clone, Copy)]
 #[repr(C)]
 pub struct EngineOptions {
+    pub size: u32,
     pub power_preference: u32,
 }
 
@@ -235,7 +224,6 @@ pub struct EngineNodeSnapshot {
 #[repr(C)]
 pub struct EngineResourceSource {
     pub uri: EngineStringView,
-    pub media_type: EngineStringView,
     pub kind: u32,
     pub data: *const u8,
     pub length: usize,
@@ -316,81 +304,14 @@ pub struct EngineDiagnosticArray {
     pub length: usize,
 }
 
+/// The object behind `Engine *`.
+///
+/// `thread` is written once at creation and read through a raw pointer before any reference to
+/// the engine exists, so a call from another thread is rejected without aliasing the owner.
 pub struct Engine {
-    state: CoreState,
-}
-
-struct CoreState {
-    inner: Core,
     thread: ThreadId,
     poisoned: bool,
-    documents: HandleRegistry<DocumentHandle>,
-    nodes: HandleRegistry<NodeHandle>,
-    resources: HandleRegistry<ResourceHandle>,
-    render_targets: HandleRegistry<RenderTargetHandle>,
-    surfaces: HandleRegistry<SurfaceHandle>,
-}
-
-struct HandleRegistry<T> {
-    values: Vec<T>,
-    ids: HashMap<T, u32>,
-    owner: u32,
-    kind: u8,
-}
-
-impl<T> HandleRegistry<T> {
-    fn new(owner: u32, kind: u8) -> Self {
-        Self {
-            values: Vec::new(),
-            ids: HashMap::new(),
-            owner,
-            kind,
-        }
-    }
-}
-
-impl<T> HandleRegistry<T>
-where
-    T: Copy + Eq + Hash,
-{
-    fn intern(&mut self, value: T) -> Result<u64, NativeCallError> {
-        if let Some(id) = self.ids.get(&value) {
-            return Ok(self.encode(*id));
-        }
-        let id = u32::try_from(self.values.len())
-            .ok()
-            .and_then(|value| value.checked_add(1))
-            .ok_or_else(|| {
-                NativeCallError::resource_limit("native handle capacity is exhausted")
-            })?;
-        self.values.push(value);
-        self.ids.insert(value, id);
-        Ok(self.encode(id))
-    }
-
-    fn resolve(&self, id: u64, kind: &'static str) -> Result<T, NativeCallError> {
-        let owner = u32::try_from(id >> 40).map_err(|_| NativeCallError::invalid_handle(kind))?;
-        if owner != self.owner {
-            return Err(NativeCallError::foreign_handle(kind));
-        }
-        let encoded_kind = ((id >> 32) & u64::from(u8::MAX)) as u8;
-        if encoded_kind != self.kind {
-            return Err(NativeCallError::invalid_handle(kind));
-        }
-        let local_id = id as u32;
-        let index = local_id
-            .checked_sub(1)
-            .and_then(|value| usize::try_from(value).ok())
-            .ok_or_else(|| NativeCallError::invalid_handle(kind))?;
-        self.values
-            .get(index)
-            .copied()
-            .ok_or_else(|| NativeCallError::invalid_handle(kind))
-    }
-
-    fn encode(&self, id: u32) -> u64 {
-        (u64::from(self.owner) << 40) | (u64::from(self.kind) << 32) | u64::from(id)
-    }
+    pub(crate) core: Core,
 }
 
 pub(crate) struct NativeCallError {
@@ -406,38 +327,31 @@ impl NativeCallError {
         }
     }
 
-    fn invalid_handle(kind: &'static str) -> Self {
+    pub(crate) fn invalid_handle(kind: &str) -> Self {
         Self {
             status: ENGINE_STATUS_INVALID_HANDLE,
-            message: format!("unknown native {kind} handle"),
-        }
-    }
-
-    fn foreign_handle(kind: &'static str) -> Self {
-        Self {
-            status: ENGINE_STATUS_FOREIGN_HANDLE,
-            message: format!("foreign native {kind} handle"),
-        }
-    }
-
-    fn resource_limit(message: impl Into<String>) -> Self {
-        Self {
-            status: ENGINE_STATUS_RESOURCE_LIMIT,
-            message: message.into(),
+            message: format!("{kind} handle is zero"),
         }
     }
 
     fn wrong_thread() -> Self {
         Self {
             status: ENGINE_STATUS_WRONG_THREAD,
-            message: "core called from a non-owning thread".to_owned(),
+            message: "engine called from a thread that did not create it".to_owned(),
         }
     }
 
     fn poisoned() -> Self {
         Self {
             status: ENGINE_STATUS_PANIC,
-            message: "core is unavailable after a panic".to_owned(),
+            message: "engine is unavailable after a panic".to_owned(),
+        }
+    }
+
+    pub(crate) fn no_frame() -> Self {
+        Self {
+            status: ENGINE_STATUS_NO_FRAME,
+            message: "the window has no frame to present".to_owned(),
         }
     }
 }
@@ -457,7 +371,6 @@ impl From<CoreError> for NativeCallError {
                 ENGINE_STATUS_UNSUPPORTED_RESOURCE_SCHEME
             }
             CoreError::ResourceLimit { .. } => ENGINE_STATUS_RESOURCE_LIMIT,
-            CoreError::ResourceDecode { .. } => ENGINE_STATUS_RESOURCE_DECODE,
             CoreError::UnresolvedDocument => ENGINE_STATUS_UNRESOLVED_DOCUMENT,
             CoreError::DocumentFailure { .. } => ENGINE_STATUS_DOCUMENT_FAILURE,
             CoreError::AdapterUnavailable => ENGINE_STATUS_ADAPTER_UNAVAILABLE,
@@ -474,8 +387,9 @@ impl From<CoreError> for NativeCallError {
     }
 }
 
+/// Runs one exported call, records its error message and turns a panic into a status.
 pub(crate) fn run_ffi_call(
-    core: *mut Engine,
+    engine: *mut Engine,
     operation: impl FnOnce() -> Result<(), NativeCallError>,
 ) -> u32 {
     match catch_unwind(AssertUnwindSafe(operation)) {
@@ -484,15 +398,17 @@ pub(crate) fn run_ffi_call(
             ENGINE_STATUS_OK
         }
         Ok(Err(error)) => {
-            let status = error.status;
             LAST_ERROR.with(|slot| *slot.borrow_mut() = Some(error.message));
-            status
+            error.status
         }
         Err(payload) => {
-            if !core.is_null() {
-                // SAFETY: status-returning core functions require a live core pointer.
-                unsafe { (*core).state.poisoned = true };
+            // Only the owning thread can reach the operation, so it is the only writer here.
+            if !engine.is_null() && is_owner_thread(engine) {
+                // SAFETY: the pointer is live by the exported function contract and the
+                // operation that borrowed it has unwound.
+                unsafe { (*engine).poisoned = true };
             }
+            // Dropping the payload could panic again inside its destructor.
             std::mem::forget(payload);
             LAST_ERROR.with(|slot| {
                 *slot.borrow_mut() = Some("panic at the native ABI boundary".to_owned());
@@ -500,6 +416,41 @@ pub(crate) fn run_ffi_call(
             ENGINE_STATUS_PANIC
         }
     }
+}
+
+/// Reads the owning thread without creating a reference to the engine.
+fn is_owner_thread(engine: *mut Engine) -> bool {
+    // SAFETY: `thread` is never written after creation, so reading it races with nothing.
+    let owner = unsafe { ptr::addr_of!((*engine).thread).read() };
+    owner == thread::current().id()
+}
+
+/// Borrows the engine for one call on its owning thread.
+///
+/// # Safety
+///
+/// `engine` must be null or a live pointer returned by `engine_new`.
+pub(crate) unsafe fn borrow_engine<'engine>(
+    engine: *mut Engine,
+) -> Result<&'engine mut Engine, NativeCallError> {
+    if engine.is_null() {
+        return Err(NativeCallError::invalid("engine pointer is null"));
+    }
+    if !is_owner_thread(engine) {
+        return Err(NativeCallError::wrong_thread());
+    }
+    // SAFETY: the pointer is live and only its owning thread gets here, so no other reference
+    // to the engine exists during this call.
+    let engine = unsafe { &mut *engine };
+    if engine.poisoned {
+        return Err(NativeCallError::poisoned());
+    }
+    Ok(engine)
+}
+
+/// Converts a required handle argument; zero is rejected.
+pub(crate) fn required<T>(handle: Option<T>, kind: &str) -> Result<T, NativeCallError> {
+    handle.ok_or_else(|| NativeCallError::invalid_handle(kind))
 }
 
 fn convert_power_preference(value: u32) -> Result<PowerPreference, NativeCallError> {
@@ -510,71 +461,54 @@ fn convert_power_preference(value: u32) -> Result<PowerPreference, NativeCallErr
     }
 }
 
-fn next_handle_owner() -> Result<u32, NativeCallError> {
-    NEXT_HANDLE_OWNER
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |owner| {
-            (owner <= MAX_HANDLE_OWNER).then_some(owner + 1)
-        })
-        .map_err(|_| NativeCallError::resource_limit("native core handle ownership is exhausted"))
+/// Moves a vector into a boxed slice owned by the caller until the matching free function.
+pub(crate) fn leak_slice<T>(values: Vec<T>) -> (*mut T, usize) {
+    if values.is_empty() {
+        return (ptr::null_mut(), 0);
+    }
+    let values = Box::leak(values.into_boxed_slice());
+    (values.as_mut_ptr(), values.len())
+}
+
+/// Takes back a slice returned by [`leak_slice`].
+///
+/// # Safety
+///
+/// `data` and `length` must come from one `leak_slice` call and must not be freed twice.
+pub(crate) unsafe fn reclaim_slice<T>(data: *mut T, length: usize) -> Option<Box<[T]>> {
+    if data.is_null() {
+        return None;
+    }
+    // SAFETY: by this function's contract the pair is one leaked boxed slice.
+    Some(unsafe { Box::from_raw(slice_from_raw_parts_mut(data, length)) })
 }
 
 pub(crate) fn into_owned_bytes(bytes: Vec<u8>) -> EngineBytes {
-    if bytes.is_empty() {
-        return EngineBytes {
-            data: ptr::null_mut(),
-            length: 0,
-        };
-    }
-    let mut bytes = bytes.into_boxed_slice();
-    let result = EngineBytes {
-        data: bytes.as_mut_ptr(),
-        length: bytes.len(),
-    };
-    let _ = Box::leak(bytes);
-    result
+    let (data, length) = leak_slice(bytes);
+    EngineBytes { data, length }
 }
 
+/// # Safety
+///
+/// `bytes` must be empty or come from [`into_owned_bytes`] and must not be freed twice.
 pub(crate) unsafe fn free_bytes(bytes: EngineBytes) {
-    if bytes.data.is_null() {
-        return;
-    }
-    // SAFETY: the pointer and length originate from into_owned_bytes.
-    let slice = slice_from_raw_parts_mut(bytes.data, bytes.length);
-    // SAFETY: into_owned_bytes leaked exactly one boxed slice for this pointer.
-    drop(unsafe { Box::from_raw(slice) });
+    // SAFETY: forwarded from this function's contract.
+    drop(unsafe { reclaim_slice(bytes.data, bytes.length) });
 }
 
-fn into_handle_array(handles: Vec<u64>) -> EngineHandleArray {
-    if handles.is_empty() {
-        return EngineHandleArray {
-            data: ptr::null_mut(),
-            length: 0,
-        };
-    }
-    let mut handles = handles.into_boxed_slice();
-    let result = EngineHandleArray {
-        data: handles.as_mut_ptr(),
-        length: handles.len(),
-    };
-    let _ = Box::leak(handles);
-    result
+pub(crate) fn into_handle_array(handles: Vec<u64>) -> EngineHandleArray {
+    let (data, length) = leak_slice(handles);
+    EngineHandleArray { data, length }
 }
 
-pub(crate) unsafe fn free_handle_array(handles: EngineHandleArray) {
-    if handles.data.is_null() {
-        return;
-    }
-    // The pointer and length originate from into_handle_array.
-    let slice = slice_from_raw_parts_mut(handles.data, handles.length);
-    // into_handle_array leaked exactly one boxed slice for this pointer.
-    drop(unsafe { Box::from_raw(slice) });
-}
-
-pub(crate) unsafe fn write_output<T>(output: *mut T, value: T) -> Result<(), NativeCallError> {
-    require_output(output)?;
-    // SAFETY: the caller provides writable, aligned storage for one T.
+/// Writes a result into caller storage that `require_output` already accepted.
+///
+/// # Safety
+///
+/// `output` must point to writable, aligned storage for one `T`.
+pub(crate) unsafe fn write_output<T>(output: *mut T, value: T) {
+    // SAFETY: forwarded from this function's contract.
     unsafe { output.write(value) };
-    Ok(())
 }
 
 pub(crate) fn require_output<T>(output: *mut T) -> Result<(), NativeCallError> {
@@ -585,30 +519,24 @@ pub(crate) fn require_output<T>(output: *mut T) -> Result<(), NativeCallError> {
     }
 }
 
-pub(crate) unsafe fn borrow_core<'core>(
-    core: *mut Engine,
-) -> Result<&'core mut CoreState, NativeCallError> {
-    if core.is_null() {
-        return Err(NativeCallError::invalid("core pointer is null"));
-    }
-    // SAFETY: each exported function requires a live, uniquely borrowed core pointer.
-    let state = &mut unsafe { &mut *core }.state;
-    if thread::current().id() != state.thread {
-        return Err(NativeCallError::wrong_thread());
-    }
-    if state.poisoned {
-        return Err(NativeCallError::poisoned());
-    }
-    Ok(state)
-}
-
+/// Copies a borrowed UTF-8 string.
+///
+/// # Safety
+///
+/// A non-null `view.data` must point to `view.length` readable bytes for this call.
 pub(crate) unsafe fn read_utf8(view: EngineStringView) -> Result<String, NativeCallError> {
+    // SAFETY: forwarded from this function's contract.
     let bytes = unsafe { read_slice(view.data, view.length, "string")? };
     std::str::from_utf8(bytes)
         .map(str::to_owned)
         .map_err(|_| NativeCallError::invalid("string is not valid UTF-8"))
 }
 
+/// Copies a borrowed UTF-8 string where a null pointer with zero length means no string.
+///
+/// # Safety
+///
+/// As for [`read_utf8`].
 pub(crate) unsafe fn read_optional_utf8(
     view: EngineStringView,
 ) -> Result<Option<String>, NativeCallError> {
@@ -618,9 +546,13 @@ pub(crate) unsafe fn read_optional_utf8(
         }
         return Err(NativeCallError::invalid("null string has nonzero length"));
     }
+    // SAFETY: forwarded from this function's contract.
     unsafe { read_utf8(view) }.map(Some)
 }
 
+/// # Safety
+///
+/// A non-null `data` must point to `length` readable, aligned values for this call.
 pub(crate) unsafe fn read_slice<'input, T>(
     data: *const T,
     length: usize,
@@ -634,13 +566,49 @@ pub(crate) unsafe fn read_slice<'input, T>(
             "{name} pointer is null with a nonzero length"
         )));
     }
-    // SAFETY: exported function contracts require a valid aligned array for the call.
+    // SAFETY: forwarded from this function's contract.
     Ok(unsafe { from_raw_parts(data, length) })
+}
+
+/// Reads a caller structure that begins with a `uint32_t size` field.
+///
+/// Fields beyond `size` keep the values of `default`, so callers compiled against an older,
+/// shorter structure keep working.
+///
+/// # Safety
+///
+/// `input` must be null or point to at least `size` readable bytes that start with the size.
+pub(crate) unsafe fn read_sized<T: Copy>(
+    input: *const T,
+    default: T,
+    name: &'static str,
+) -> Result<T, NativeCallError> {
+    if input.is_null() {
+        return Err(NativeCallError::invalid(format!("{name} pointer is null")));
+    }
+    // SAFETY: the structure starts with its size by this function's contract.
+    let size = unsafe { input.cast::<u32>().read_unaligned() } as usize;
+    if size < size_of::<u32>() {
+        return Err(NativeCallError::invalid(format!(
+            "{name} size is too small"
+        )));
+    }
+    let mut value = default;
+    let copied = size.min(size_of::<T>());
+    // SAFETY: the caller provides `size` readable bytes and `value` has `size_of::<T>()`.
+    unsafe {
+        ptr::copy_nonoverlapping(
+            input.cast::<u8>(),
+            ptr::addr_of_mut!(value).cast::<u8>(),
+            copied,
+        );
+    }
+    Ok(value)
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn engine_abi_version() -> u32 {
-    2
+    ENGINE_ABI_VERSION
 }
 
 #[unsafe(no_mangle)]
@@ -654,6 +622,7 @@ pub extern "C" fn engine_last_error_message() -> EngineBytes {
 /// `bytes` must be empty or have been returned by the native library and not freed before.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_bytes_free(bytes: EngineBytes) {
+    // SAFETY: forwarded from this function's contract.
     unsafe { free_bytes(bytes) };
 }
 
@@ -662,52 +631,56 @@ pub unsafe extern "C" fn engine_bytes_free(bytes: EngineBytes) {
 /// `handles` must be empty or have been returned by the native library and not freed before.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_handles_free(handles: EngineHandleArray) {
-    unsafe { free_handle_array(handles) };
+    // SAFETY: forwarded from this function's contract.
+    drop(unsafe { reclaim_slice(handles.data, handles.length) });
 }
 
 /// # Safety
 ///
-/// `output` must point to writable storage for one `Engine` pointer.
+/// `options` must point to an `EngineOptions` of at least `options->size` bytes. `output` must
+/// point to writable storage for one `Engine` pointer.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_new(options: EngineOptions, output: *mut *mut Engine) -> u32 {
+pub unsafe extern "C" fn engine_new(
+    options: *const EngineOptions,
+    output: *mut *mut Engine,
+) -> u32 {
     run_ffi_call(ptr::null_mut(), || {
         require_output(output)?;
-        let handle_owner = next_handle_owner()?;
-        let options = CoreOptions {
-            power_preference: convert_power_preference(options.power_preference)?,
+        let defaults = EngineOptions {
+            size: size_of::<EngineOptions>() as u32,
+            power_preference: ENGINE_POWER_HIGH,
         };
-        let state = CoreState {
-            inner: Core::new(options)?,
+        // SAFETY: required by this function's contract.
+        let options = unsafe { read_sized(options, defaults, "options")? };
+        let core = Core::new(CoreOptions {
+            power_preference: convert_power_preference(options.power_preference)?,
+        })?;
+        let engine = Box::new(Engine {
             thread: thread::current().id(),
             poisoned: false,
-            documents: HandleRegistry::new(handle_owner, DOCUMENT_HANDLE_KIND),
-            nodes: HandleRegistry::new(handle_owner, NODE_HANDLE_KIND),
-            resources: HandleRegistry::new(handle_owner, RESOURCE_HANDLE_KIND),
-            render_targets: HandleRegistry::new(handle_owner, RENDER_TARGET_HANDLE_KIND),
-            surfaces: HandleRegistry::new(handle_owner, SURFACE_HANDLE_KIND),
-        };
-        // SAFETY: required by the exported function contract.
-        unsafe { write_output(output, Box::into_raw(Box::new(Engine { state }))) }
+            core,
+        });
+        // SAFETY: `output` was checked and is writable by this function's contract.
+        unsafe { write_output(output, Box::into_raw(engine)) };
+        Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be null or a live pointer returned by `engine_new`. A live
-/// pointer must be freed once, on the thread that created it.
+/// `engine` must be null or a live pointer returned by `engine_new`. A live pointer must be
+/// freed once, on the thread that created it.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_free(core: *mut Engine) -> u32 {
+pub unsafe extern "C" fn engine_free(engine: *mut Engine) -> u32 {
     run_ffi_call(ptr::null_mut(), || {
-        if core.is_null() {
+        if engine.is_null() {
             return Ok(());
         }
-        // SAFETY: required by the exported function contract.
-        let state = &mut unsafe { &mut *core }.state;
-        if thread::current().id() != state.thread {
+        if !is_owner_thread(engine) {
             return Err(NativeCallError::wrong_thread());
         }
-        // SAFETY: engine_new allocated this pointer and it has not been freed.
-        drop(unsafe { Box::from_raw(core) });
+        // SAFETY: engine_new allocated this pointer and the owner frees it once.
+        drop(unsafe { Box::from_raw(engine) });
         Ok(())
     })
 }

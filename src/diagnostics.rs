@@ -4,17 +4,12 @@ use crate::{DocumentHandle, NodeHandle};
 pub enum DiagnosticSeverity {
     Information,
     Warning,
-    Error,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DiagnosticCode {
     RendererInitialized,
     MissingResource,
-    ResourceDecodeFailed,
-    ResourceLimitExceeded,
-    UnsupportedPaint,
-    UnsupportedOperation,
     CapabilityUnavailable,
     DeviceLost,
 }

@@ -4,15 +4,17 @@
 
 `Core` is bound to the thread that created it. Calls from another thread return `CoreError::WrongThread`.
 
-Handles are opaque values tied to their owning core. The core rejects foreign, stale, destroyed, and cross-document handles. Replacing a document source keeps the document handle but invalidates its node handles. Removing a subtree invalidates its handles. Moving a live subtree does not.
+Handles are 64-bit values that carry their owning core, kind, slot, and generation; the C ABI passes them unchanged. The core rejects foreign handles, handles of another kind, and node handles of another document. A handle of a destroyed object reports `Destroyed` until its slot is reused and `Stale` afterwards. Replacing a document source keeps the document handle and makes its node handles stale. Removing a subtree destroys its node handles, whether the subtree was attached or detached. Moving a live subtree keeps them.
 
 ## Documents
 
-Documents contain UTF-8 HTML, author stylesheets, an optional `memory:` base URI, and a viewport. Blitz owns document, layout, text, focus, selection, scroll, and paint state. The core does not duplicate it.
+Documents contain UTF-8 HTML, author stylesheets, an optional `memory:` base URI, and a viewport. Author stylesheets are inserted as `<style>` elements at the end of `<head>`, so they appear in node snapshots. Blitz owns document, layout, text, focus, selection, scroll, and paint state. The core does not duplicate it.
 
-The native ABI exposes owned node snapshots for language bindings. A snapshot contains the node kind, name, text, attributes, and child handles. Callers release the complete snapshot with `engine_node_snapshot_free`; its nested strings and arrays must not be freed separately.
+The native ABI exposes owned node snapshots for language bindings. A snapshot contains the node kind, name, text, attributes, and child handles; for a `<template>` element the children are those of its template content. Callers release the complete snapshot with `engine_node_snapshot_free`; its nested strings and arrays must not be freed separately.
 
-Mutations and input can make a document dirty. Call `resolve` before reading geometry, hit testing, or rendering. Resolution is explicit. The caller supplies animation time as a monotonic duration.
+Mutations, input, and resource changes make a document dirty. Call `resolve` before reading geometry, hit testing, rendering, or dispatching input. Resolution is explicit. The caller supplies animation time as a monotonic duration and asks `is_animating` whether more frames are needed.
+
+The scrollport of a node is the padding box of the node or its nearest ancestor whose `overflow-x` or `overflow-y` is `auto`, `scroll`, or `hidden`, or the viewport when there is none.
 
 Viewport dimensions are logical CSS pixels. Physical dimensions are `round(logical * scale_factor)`. Width, height, and scale factor must be finite, positive, and accepted by Blitz. Geometry and input use document coordinates.
 
@@ -20,23 +22,25 @@ Light and dark color schemes are supported. Reduced motion is not exposed by the
 
 ## Resources and input
 
-The resource registry accepts in-memory stylesheets, raster images, SVG documents, and fonts under `memory:` URIs. It rejects file paths, network URLs, and other URI schemes. Replacing a resource keeps its handle. Removing it invalidates the handle. Resource changes mark affected documents dirty.
+The resource registry accepts in-memory stylesheets, raster images, SVG documents, and fonts under `memory:` URIs. It rejects file paths, network URLs, and other URI schemes. A document request for a URI that is not registered stays open and reports `DiagnosticCode::MissingResource`; registering the URI later completes the request and marks the document dirty. Replacing a resource keeps its handle and reloads it in documents that reference it from `src` or `href`. Removing it invalidates the handle.
 
-Pointer, wheel, keyboard, text, IME, and focus input is sent through Blitz. The core returns `Click`, `Input`, `Focus`, and `Blur`. The pinned revision does not expose enough data for `Change` or `Submit`, so the core does not synthesize them.
+Pointer, wheel, keyboard, text, IME, and focus input is sent through Blitz. The core returns `Click`, `Input`, `Focus`, and `Blur`. The pinned revision does not expose enough data for `change` or `submit`, so the core does not synthesize them.
 
 ## Rendering
 
-Rendering uses GPU textures through AnyRender and Vello. GPU state is created with the first render target or presentation surface. Target dimensions are physical pixels and must fit Vello and the active GPU limits.
+Rendering uses Direct3D 12 through wgpu, AnyRender, and Vello. GPU state is created with the first render target or presentation surface. Target dimensions are physical pixels and must fit Vello and the active GPU limits.
 
 `render` requires a resolved document and does not copy pixels to the CPU. `readback_rgba8` is a separate diagnostic operation that returns tightly packed RGBA8 pixels. Output uses the renderer's sRGB and premultiplied-alpha behavior. ICC profiles, HDR, and wide-gamut output are not supported.
 
-Win32 presentation surfaces render through the same adapter, device, and Vello renderer as offscreen targets. The caller keeps the `HWND` alive until the surface is destroyed. If GPU state already exists and its adapter cannot present to the window, surface creation fails instead of selecting another renderer or adapter.
+Win32 presentation surfaces render through the same adapter, device, and Vello renderer as offscreen targets. The caller keeps the `HWND` alive until the surface is destroyed. If GPU state already exists and its adapter cannot present to the window, surface creation fails instead of selecting another renderer or adapter. A window without a presentable frame, for example while minimized, yields no frame instead of an error.
+
+When the GPU device is lost, the next render recreates the device, every presentation surface, and every offscreen target, and reports `DiagnosticCode::DeviceLost`. Offscreen targets lose their pixels; documents and handles stay valid.
 
 ## Known limitations
 
-Blitz is not a complete browser engine. Advanced CSS and SVG filters, some border effects, emoji presentation, bidi editing, hit testing, and inheritance have known gaps. Image atlas capacity depends on the renderer and GPU.
+Blitz is not a complete browser engine. Advanced CSS and SVG filters, some border effects, emoji presentation, bidi editing, hit testing, and inheritance have known gaps. Images larger than the image atlas, which Vello sizes from the device limits, are not drawn.
 
-Blitz has no public operation for evicting decoded images, SVG documents, or fonts. After a resource is replaced or removed, a document that already loaded the same URI may keep the old decoded value. The core reports `DiagnosticCode::CapabilityUnavailable` for this case.
+Blitz has no public operation for evicting decoded images, SVG documents, or fonts. After a resource is replaced or removed, a document that already loaded the same URI may keep the old decoded value, and resources referenced only from CSS `url()` are not reloaded. The core reports `DiagnosticCode::CapabilityUnavailable` for this case.
 
 Blitz Paint and AnyRender do not expose every filter, decode, or atlas failure. The core cannot report errors it does not receive from that pipeline.
 

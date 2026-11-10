@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::num::NonZeroIsize;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread::{self, ThreadId};
 use std::time::Duration;
 
@@ -9,38 +8,35 @@ use blitz_dom::{EventDriver, LocalName, NodeData, NodeId};
 use blitz_html::HtmlDocument;
 
 use crate::diagnostics::{Diagnostic, DiagnosticCode, DiagnosticSeverity};
+use crate::handles::{Owner, SlotTable};
 use crate::input::{self, Dispatch, SemanticCapture, SemanticEvent};
 use crate::renderer::RendererState;
 use crate::resources::ResourceStore;
 use crate::upstream;
 use crate::{
-    CoreError, CoreOptions, DocumentHandle, DocumentSource, HandleError, InputEvent, NodeAttribute,
-    NodeHandle, NodeKind, NodeSnapshot, Point, Rect, RenderResult, RenderTargetHandle,
-    ResourceHandle, ResourceSource, Rgba8Readback, SurfaceHandle, UiEvent, UiEventData,
-    UiEventKind, Viewport,
+    CoreError, CoreOptions, DiagnosticContext, DocumentHandle, DocumentSource, HandleError,
+    InputEvent, NodeAttribute, NodeHandle, NodeKind, NodeSnapshot, Point, Rect, RenderResult,
+    RenderTargetHandle, ResourceHandle, ResourceKind, ResourceSource, Rgba8Readback, SurfaceHandle,
+    UiEvent, UiEventData, UiEventKind, Viewport,
 };
 
-static NEXT_CORE_OWNER: AtomicUsize = AtomicUsize::new(1);
-
+/// The in-memory document engine bound to the thread that created it.
 pub struct Core {
-    owner: usize,
+    owner: Owner,
     thread: ThreadId,
     renderer: RendererState,
-    documents: Vec<DocumentSlot>,
+    documents: SlotTable<DocumentState>,
+    nodes: SlotTable<NodeEntry>,
     resources: Arc<ResourceStore>,
     ui_events: Vec<UiEvent>,
     diagnostics: Vec<Diagnostic>,
 }
 
-struct DocumentSlot {
-    generation: u32,
-    value: Option<DocumentState>,
-}
-
 pub(crate) struct DocumentState {
     pub(crate) document: HtmlDocument,
     viewport: Viewport,
-    nodes: NodeStore,
+    /// Node slots handed out for this document, keyed by the Blitz node.
+    node_slots: HashMap<NodeId, u32>,
     pub(crate) dirty: bool,
     input_ready: bool,
 }
@@ -61,33 +57,21 @@ impl DocumentState {
     }
 }
 
-struct NodeSlot {
-    generation: u32,
-    value: Option<NodeId>,
-}
-
-#[derive(Default)]
-struct NodeStore {
-    slots: Vec<NodeSlot>,
-    by_id: HashMap<NodeId, u32>,
+struct NodeEntry {
+    document: u32,
+    node: NodeId,
 }
 
 impl Core {
     pub fn new(options: CoreOptions) -> Result<Self, CoreError> {
-        let owner = NEXT_CORE_OWNER
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
-                current.checked_add(1)
-            })
-            .map_err(|_| CoreError::ResourceLimit {
-                resource: "core owner identity".to_owned(),
-                limit: "core owner-identity space".to_owned(),
-            })?;
+        let owner = Owner::allocate()?;
         Ok(Self {
             owner,
             thread: thread::current().id(),
             renderer: RendererState::new(options.power_preference),
-            documents: Vec::new(),
-            resources: Arc::new(ResourceStore::default()),
+            documents: SlotTable::default(),
+            nodes: SlotTable::default(),
+            resources: Arc::new(ResourceStore::new(owner)),
             ui_events: Vec::new(),
             diagnostics: Vec::new(),
         })
@@ -105,24 +89,20 @@ impl Core {
         let state = DocumentState {
             document,
             viewport,
-            nodes: NodeStore::default(),
+            node_slots: HashMap::new(),
             dirty: true,
             input_ready: false,
         };
-        self.insert_document(state)
+        let (slot, generation) = self.documents.insert(state, "document")?;
+        Ok(DocumentHandle::new(self.owner, slot, generation))
     }
 
     pub fn destroy_document(&mut self, handle: DocumentHandle) -> Result<(), CoreError> {
         self.check_thread()?;
-        let index = self.document_index(handle)?;
-        let slot = self
-            .documents
-            .get_mut(index)
-            .ok_or(CoreError::Handle(HandleError::Invalid))?;
-        if slot.value.take().is_none() {
-            return Err(CoreError::Handle(HandleError::Destroyed));
-        }
-        Ok(())
+        let (slot, generation) = handle.decode(self.owner)?;
+        let mut state = self.documents.remove(slot, generation)?;
+        release_all_nodes(&mut self.nodes, &mut state);
+        self.resources.forget_document(state.document.id())
     }
 
     pub fn replace_document_source(
@@ -134,9 +114,11 @@ impl Core {
         validate_document_source(&mut source)?;
         let viewport = self.document(handle)?.viewport;
         let replacement = upstream::create_document(&source, viewport, self.resources.provider())?;
-        let state = self.document_mut(handle)?;
+        let (slot, generation) = handle.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
+        release_all_nodes(&mut self.nodes, state);
+        self.resources.forget_document(state.document.id())?;
         state.document = replacement;
-        state.nodes.invalidate_all();
         state.mark_dirty();
         Ok(())
     }
@@ -150,20 +132,20 @@ impl Core {
         if id.is_empty() {
             return Ok(None);
         }
-        let owner = self.owner;
-        let state = self.document_mut(handle)?;
+        let (slot, generation) = handle.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
         let Some(node_id) = state.document.get_element_by_id(id) else {
             return Ok(None);
         };
-        state.nodes.handle_for(owner, handle, node_id).map(Some)
+        node_handle(self.owner, &mut self.nodes, state, slot, node_id).map(Some)
     }
 
     pub fn root_node(&mut self, document: DocumentHandle) -> Result<NodeHandle, CoreError> {
         self.check_thread()?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
+        let (slot, generation) = document.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
         let node_id = state.document.root_node().id;
-        state.nodes.handle_for(owner, document, node_id)
+        node_handle(self.owner, &mut self.nodes, state, slot, node_id)
     }
 
     pub fn snapshot_node(
@@ -172,40 +154,23 @@ impl Core {
         node: NodeHandle,
     ) -> Result<NodeSnapshot, CoreError> {
         self.check_thread()?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
-        let node_id = state.nodes.resolve(owner, document, node)?;
-        let node = state
-            .document
-            .get_node(node_id)
-            .ok_or(CoreError::Handle(HandleError::Destroyed))?;
-        let (kind, name, text, attributes) = match &node.data {
+        let (slot, generation) = document.decode(self.owner)?;
+        let node_id = self.node_id(slot, node)?;
+        let state = self.documents.get_mut(slot, generation)?;
+        let entry = live_node(&state.document, node_id)?;
+        let (kind, name, text, attributes) = match &entry.data {
             NodeData::Document(_) => (NodeKind::Document, String::new(), String::new(), Vec::new()),
             NodeData::Element(element) => (
                 NodeKind::Element,
                 element.name.local.to_string(),
                 String::new(),
-                element
-                    .attrs
-                    .iter()
-                    .map(|attribute| NodeAttribute {
-                        name: attribute.name.local.to_string(),
-                        value: attribute.value.clone(),
-                    })
-                    .collect(),
+                snapshot_attributes(element),
             ),
             NodeData::AnonymousBlock(element) => (
                 NodeKind::AnonymousBlock,
                 element.name.local.to_string(),
                 String::new(),
-                element
-                    .attrs
-                    .iter()
-                    .map(|attribute| NodeAttribute {
-                        name: attribute.name.local.to_string(),
-                        value: attribute.value.clone(),
-                    })
-                    .collect(),
+                snapshot_attributes(element),
             ),
             NodeData::Text(text) => (
                 NodeKind::Text,
@@ -220,16 +185,25 @@ impl Core {
                 Vec::new(),
             ),
         };
-        let child_ids = match &node.data {
+        let child_ids = match &entry.data {
             NodeData::Element(element) => element
                 .template_contents
                 .and_then(|contents_id| state.document.get_node(contents_id))
-                .map_or_else(|| node.children.clone(), |contents| contents.children.clone()),
-            _ => node.children.clone(),
+                .map_or_else(
+                    || entry.children.clone(),
+                    |contents| contents.children.clone(),
+                ),
+            _ => entry.children.clone(),
         };
         let mut children = Vec::with_capacity(child_ids.len());
         for child_id in child_ids {
-            children.push(state.nodes.handle_for(owner, document, child_id)?);
+            children.push(node_handle(
+                self.owner,
+                &mut self.nodes,
+                state,
+                slot,
+                child_id,
+            )?);
         }
         Ok(NodeSnapshot {
             kind,
@@ -247,14 +221,14 @@ impl Core {
     ) -> Result<NodeHandle, CoreError> {
         self.check_thread()?;
         validate_markup_name(name, "element name")?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
+        let (slot, generation) = document.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
         let node_id = state
             .document
             .mutate()
             .create_element(upstream::html_name(name), Vec::new());
         state.mark_dirty();
-        state.nodes.handle_for(owner, document, node_id)
+        node_handle(self.owner, &mut self.nodes, state, slot, node_id)
     }
 
     pub fn create_text(
@@ -263,11 +237,11 @@ impl Core {
         text: &str,
     ) -> Result<NodeHandle, CoreError> {
         self.check_thread()?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
+        let (slot, generation) = document.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
         let node_id = state.document.mutate().create_text_node(text);
         state.mark_dirty();
-        state.nodes.handle_for(owner, document, node_id)
+        node_handle(self.owner, &mut self.nodes, state, slot, node_id)
     }
 
     pub fn append_node(
@@ -277,22 +251,13 @@ impl Core {
         child: NodeHandle,
     ) -> Result<(), CoreError> {
         self.check_thread()?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
-        let parent_id = state.nodes.resolve(owner, document, parent)?;
-        let child_id = state.nodes.resolve(owner, document, child)?;
+        let (slot, generation) = document.decode(self.owner)?;
+        let parent_id = self.node_id(slot, parent)?;
+        let child_id = self.node_id(slot, child)?;
+        let state = self.documents.get_mut(slot, generation)?;
         validate_parent(&state.document, parent_id)?;
         validate_insertion(&state.document, parent_id, child_id)?;
-        if state
-            .document
-            .get_node(child_id)
-            .and_then(|node| node.parent)
-            .is_some()
-        {
-            return Err(CoreError::InvalidMutation {
-                reason: "node already has a parent; use move_node".to_owned(),
-            });
-        }
+        require_detached(&state.document, child_id)?;
         state
             .document
             .mutate()
@@ -308,28 +273,18 @@ impl Core {
         node: NodeHandle,
     ) -> Result<(), CoreError> {
         self.check_thread()?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
-        let anchor_id = state.nodes.resolve(owner, document, anchor)?;
-        let node_id = state.nodes.resolve(owner, document, node)?;
-        let parent_id = state
-            .document
-            .get_node(anchor_id)
-            .and_then(|entry| entry.parent)
+        let (slot, generation) = document.decode(self.owner)?;
+        let anchor_id = self.node_id(slot, anchor)?;
+        let node_id = self.node_id(slot, node)?;
+        let state = self.documents.get_mut(slot, generation)?;
+        let parent_id = live_node(&state.document, anchor_id)?
+            .parent
             .ok_or_else(|| CoreError::InvalidMutation {
                 reason: "anchor has no parent".to_owned(),
             })?;
+        validate_parent(&state.document, parent_id)?;
         validate_insertion(&state.document, parent_id, node_id)?;
-        if state
-            .document
-            .get_node(node_id)
-            .and_then(|entry| entry.parent)
-            .is_some()
-        {
-            return Err(CoreError::InvalidMutation {
-                reason: "node already has a parent; use move_node".to_owned(),
-            });
-        }
+        require_detached(&state.document, node_id)?;
         state
             .document
             .mutate()
@@ -346,84 +301,67 @@ impl Core {
         before: Option<NodeHandle>,
     ) -> Result<(), CoreError> {
         self.check_thread()?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
-        let node_id = state.nodes.resolve(owner, document, node)?;
-        let parent_id = state.nodes.resolve(owner, document, new_parent)?;
+        let (slot, generation) = document.decode(self.owner)?;
+        let node_id = self.node_id(slot, node)?;
+        let parent_id = self.node_id(slot, new_parent)?;
+        let before_id = before
+            .map(|before| self.node_id(slot, before))
+            .transpose()?;
+        let state = self.documents.get_mut(slot, generation)?;
         validate_parent(&state.document, parent_id)?;
-        if state
-            .document
-            .get_node(node_id)
-            .and_then(|entry| entry.parent)
-            .is_none()
-        {
+        if live_node(&state.document, node_id)?.parent.is_none() {
             return Err(CoreError::InvalidMutation {
                 reason: "detached node must be inserted before it can be moved".to_owned(),
             });
         }
         validate_insertion(&state.document, parent_id, node_id)?;
-        let before_id = if let Some(before) = before {
-            let before_id = state.nodes.resolve(owner, document, before)?;
+        if let Some(before_id) = before_id {
             if before_id == node_id {
                 return Err(CoreError::InvalidMutation {
                     reason: "node cannot be moved before itself".to_owned(),
                 });
             }
-            let actual_parent = state
-                .document
-                .get_node(before_id)
-                .and_then(|entry| entry.parent);
-            if actual_parent != Some(parent_id) {
+            if live_node(&state.document, before_id)?.parent != Some(parent_id) {
                 return Err(CoreError::InvalidMutation {
                     reason: "the insertion anchor is not a child of the new parent".to_owned(),
                 });
             }
-            Some(before_id)
-        } else {
-            None
-        };
+        }
 
         let mut mutator = state.document.mutate();
-        if let Some(before_id) = before_id {
-            mutator.insert_nodes_before(before_id, &[node_id]);
-        } else {
-            mutator.append_children(parent_id, &[node_id]);
+        match before_id {
+            Some(before_id) => mutator.insert_nodes_before(before_id, &[node_id]),
+            None => mutator.append_children(parent_id, &[node_id]),
         }
         drop(mutator);
         state.mark_dirty();
         Ok(())
     }
 
+    /// Removes a node and its subtree, whether or not it is attached.
     pub fn remove_node(
         &mut self,
         document: DocumentHandle,
         node: NodeHandle,
     ) -> Result<(), CoreError> {
         self.check_thread()?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
-        let node_id = state.nodes.resolve(owner, document, node)?;
-        if state
-            .document
-            .get_node(node_id)
-            .and_then(|entry| entry.parent)
-            .is_none()
-        {
+        let (slot, generation) = document.decode(self.owner)?;
+        let node_id = self.node_id(slot, node)?;
+        let state = self.documents.get_mut(slot, generation)?;
+        if matches!(
+            live_node(&state.document, node_id)?.data,
+            NodeData::Document(_)
+        ) {
             return Err(CoreError::InvalidMutation {
-                reason: "document root or detached node cannot be removed".to_owned(),
+                reason: "the document node cannot be removed".to_owned(),
             });
         }
-        let (document_ref, nodes) = (&mut state.document, &mut state.nodes);
-        let mut on_drop = |id| nodes.invalidate(id);
-        let removed = document_ref
+        let mut dropped = Vec::new();
+        state
+            .document
             .mutate()
-            .remove_and_drop_node_with(node_id, &mut on_drop);
-        if removed.is_none() {
-            return Err(CoreError::DocumentFailure {
-                stage: "remove node",
-                reason: "Blitz did not remove the validated node".to_owned(),
-            });
-        }
+            .remove_and_drop_node_with(node_id, &mut |id| dropped.push(id));
+        release_nodes(&mut self.nodes, state, &dropped);
         state.mark_dirty();
         Ok(())
     }
@@ -437,9 +375,9 @@ impl Core {
     ) -> Result<(), CoreError> {
         self.check_thread()?;
         validate_markup_name(name, "attribute name")?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
-        let node_id = state.nodes.resolve(owner, document, node)?;
+        let (slot, generation) = document.decode(self.owner)?;
+        let node_id = self.node_id(slot, node)?;
+        let state = self.documents.get_mut(slot, generation)?;
         validate_element(&state.document, node_id)?;
         state
             .document
@@ -457,9 +395,9 @@ impl Core {
     ) -> Result<(), CoreError> {
         self.check_thread()?;
         validate_markup_name(name, "attribute name")?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
-        let node_id = state.nodes.resolve(owner, document, node)?;
+        let (slot, generation) = document.decode(self.owner)?;
+        let node_id = self.node_id(slot, node)?;
+        let state = self.documents.get_mut(slot, generation)?;
         validate_element(&state.document, node_id)?;
         state
             .document
@@ -469,6 +407,7 @@ impl Core {
         Ok(())
     }
 
+    /// Replaces the data of a text node, or every child of an element with one text node.
     pub fn replace_text_content(
         &mut self,
         document: DocumentHandle,
@@ -476,26 +415,25 @@ impl Core {
         text: &str,
     ) -> Result<(), CoreError> {
         self.check_thread()?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
-        let node_id = state.nodes.resolve(owner, document, node)?;
-        let Some(target) = state.document.get_node(node_id) else {
-            return Err(CoreError::Handle(HandleError::Destroyed));
-        };
+        let (slot, generation) = document.decode(self.owner)?;
+        let node_id = self.node_id(slot, node)?;
+        let state = self.documents.get_mut(slot, generation)?;
+        let target = live_node(&state.document, node_id)?;
         if target.is_text_node() {
             state.document.mutate().set_node_text(node_id, text);
         } else if target.is_element() {
             let children = target.children.clone();
-            let (document_ref, nodes) = (&mut state.document, &mut state.nodes);
-            let mut mutator = document_ref.mutate();
+            let mut dropped = Vec::new();
+            let mut mutator = state.document.mutate();
             for child in children {
-                let mut on_drop = |id| nodes.invalidate(id);
-                let _ = mutator.remove_and_drop_node_with(child, &mut on_drop);
+                mutator.remove_and_drop_node_with(child, &mut |id| dropped.push(id));
             }
             if !text.is_empty() {
                 let text_node = mutator.create_text_node(text);
                 mutator.append_children(node_id, &[text_node]);
             }
+            drop(mutator);
+            release_nodes(&mut self.nodes, state, &dropped);
         } else {
             return Err(CoreError::InvalidMutation {
                 reason: "text content can be replaced only on element or text nodes".to_owned(),
@@ -526,9 +464,7 @@ impl Core {
     ) -> Result<RenderTargetHandle, CoreError> {
         self.check_thread()?;
         let (target, diagnostic) = self.renderer.create_target(self.owner, width, height)?;
-        if let Some(diagnostic) = diagnostic {
-            self.diagnostics.push(diagnostic);
-        }
+        self.diagnostics.extend(diagnostic);
         Ok(target)
     }
 
@@ -561,13 +497,12 @@ impl Core {
         height: u32,
     ) -> Result<SurfaceHandle, CoreError> {
         self.check_thread()?;
+        // SAFETY: forwarded from this function's contract.
         let (surface, diagnostic) = unsafe {
             self.renderer
                 .create_win32_surface(self.owner, window, width, height)?
         };
-        if let Some(diagnostic) = diagnostic {
-            self.diagnostics.push(diagnostic);
-        }
+        self.diagnostics.extend(diagnostic);
         Ok(surface)
     }
 
@@ -587,23 +522,26 @@ impl Core {
         self.renderer.destroy_surface(self.owner, surface)
     }
 
+    /// Renders a resolved document to a window surface and presents it.
+    ///
+    /// Returns `Ok(None)` when the window has no frame to present, for example while it is
+    /// minimized or occluded; the caller renders again on the next paint request.
     pub fn render_surface(
         &mut self,
         document: DocumentHandle,
         surface: SurfaceHandle,
-    ) -> Result<RenderResult, CoreError> {
+    ) -> Result<Option<RenderResult>, CoreError> {
         self.check_thread()?;
-        let index = self.document_index(document)?;
-        let state = self
-            .documents
-            .get_mut(index)
-            .and_then(|slot| slot.value.as_mut())
-            .ok_or(CoreError::Handle(HandleError::Destroyed))?;
+        let (slot, generation) = document.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
         if state.dirty {
             return Err(CoreError::UnresolvedDocument);
         }
-        self.renderer
-            .render_surface(self.owner, surface, &mut state.document)
+        let result = self
+            .renderer
+            .render_surface(self.owner, surface, &mut state.document);
+        self.take_renderer_diagnostics();
+        result
     }
 
     pub fn render(
@@ -612,17 +550,16 @@ impl Core {
         target: RenderTargetHandle,
     ) -> Result<RenderResult, CoreError> {
         self.check_thread()?;
-        let index = self.document_index(document)?;
-        let state = self
-            .documents
-            .get_mut(index)
-            .and_then(|slot| slot.value.as_mut())
-            .ok_or(CoreError::Handle(HandleError::Destroyed))?;
+        let (slot, generation) = document.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
         if state.dirty {
             return Err(CoreError::UnresolvedDocument);
         }
-        self.renderer
-            .render(self.owner, target, &mut state.document)
+        let result = self
+            .renderer
+            .render(self.owner, target, &mut state.document);
+        self.take_renderer_diagnostics();
+        result
     }
 
     pub fn readback_rgba8(
@@ -642,7 +579,13 @@ impl Core {
         let state = self.document_mut(document)?;
         state.document.resolve(animation_time.as_secs_f64());
         state.mark_resolved();
-        self.collect_missing_resource_diagnostics(Some(document))
+        self.collect_missing_resource_diagnostics(document)
+    }
+
+    /// Reports whether the document has running animations, transitions or smooth scrolls.
+    pub fn is_animating(&self, document: DocumentHandle) -> Result<bool, CoreError> {
+        self.check_thread()?;
+        Ok(self.document(document)?.document.is_animating())
     }
 
     pub fn border_box(
@@ -651,11 +594,12 @@ impl Core {
         node: NodeHandle,
     ) -> Result<Rect, CoreError> {
         self.check_thread()?;
+        let (slot, _) = document.decode(self.owner)?;
+        let node_id = self.node_id(slot, node)?;
         let state = self.document(document)?;
         if state.dirty {
             return Err(CoreError::UnresolvedDocument);
         }
-        let node_id = state.nodes.resolve(self.owner, document, node)?;
         let rect = state
             .document
             .get_client_bounding_rect(node_id)
@@ -672,55 +616,21 @@ impl Core {
         ))
     }
 
+    /// Returns the padding box of the nearest scroll container that contains the node, or the
+    /// viewport when there is none, in document coordinates.
     pub fn scrollport(
         &self,
         document: DocumentHandle,
         node: NodeHandle,
     ) -> Result<Rect, CoreError> {
         self.check_thread()?;
+        let (slot, _) = document.decode(self.owner)?;
+        let node_id = self.node_id(slot, node)?;
         let state = self.document(document)?;
         if state.dirty {
             return Err(CoreError::UnresolvedDocument);
         }
-
-        let node_id = state.nodes.resolve(self.owner, document, node)?;
-        let viewport_scroll = state.document.viewport_scroll();
-        let mut current = Some(node_id);
-        while let Some(current_id) = current {
-            let current_node = state.document.get_node(current_id).ok_or_else(|| {
-                CoreError::DocumentFailure {
-                    stage: "scrollport query",
-                    reason: "ancestor node is missing".to_owned(),
-                }
-            })?;
-            let client_height = f64::from(current_node.client_height());
-            let has_vertical_overflow = f64::from(current_node.scroll_height()) > client_height + 0.5;
-            if has_vertical_overflow || current_node.scroll_offset().y.abs() > 0.5 {
-                let rect = state
-                    .document
-                    .get_client_bounding_rect(current_id)
-                    .ok_or_else(|| CoreError::DocumentFailure {
-                        stage: "scrollport query",
-                        reason: "scroll container has no border-box geometry".to_owned(),
-                    })?;
-                let border = current_node.final_layout().border;
-                return Ok(Rect::new(
-                    rect.x + viewport_scroll.x + f64::from(border.left),
-                    rect.y + viewport_scroll.y + f64::from(border.top),
-                    f64::from(current_node.client_width()),
-                    client_height,
-                ));
-            }
-
-            current = current_node.parent;
-        }
-
-        Ok(Rect::new(
-            viewport_scroll.x,
-            viewport_scroll.y,
-            state.viewport.width,
-            state.viewport.height,
-        ))
+        upstream::scrollport(&state.document, node_id, state.viewport)
     }
 
     pub fn hit_test(
@@ -729,21 +639,21 @@ impl Core {
         point: Point,
     ) -> Result<Vec<NodeHandle>, CoreError> {
         self.check_thread()?;
-        validate_point(point)?;
-        let owner = self.owner;
-        let state = self.document_mut(document)?;
+        input::validate_point(point, "point")?;
+        let (slot, generation) = document.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
         if state.dirty {
             return Err(CoreError::UnresolvedDocument);
         }
         let scroll = state.document.viewport_scroll();
         let viewport_point = Point::new(point.x - scroll.x, point.y - scroll.y);
-        validate_point(viewport_point)?;
+        input::validate_point(viewport_point, "point")?;
         let ids = state
             .document
             .elements_from_point(viewport_point.x as f32, viewport_point.y as f32);
         let mut handles = Vec::with_capacity(ids.len());
         for id in ids {
-            handles.push(state.nodes.handle_for(owner, document, id)?);
+            handles.push(node_handle(self.owner, &mut self.nodes, state, slot, id)?);
         }
         Ok(handles)
     }
@@ -754,9 +664,8 @@ impl Core {
     ) -> Result<ResourceHandle, CoreError> {
         self.check_thread()?;
         let source = validate_resource_source(source)?;
-        let uri = source.uri.clone();
-        let handle = self.resources.insert(self.owner, source)?;
-        self.invalidate_resource(&uri);
+        let (handle, documents) = self.resources.insert(source)?;
+        self.mark_documents_dirty(&documents);
         Ok(handle)
     }
 
@@ -766,49 +675,46 @@ impl Core {
         event: InputEvent,
     ) -> Result<(), CoreError> {
         self.check_thread()?;
-        let owner = self.owner;
+        let (slot, generation) = document.decode(self.owner)?;
+        let state = self.documents.get_mut(slot, generation)?;
+        if !state.input_ready {
+            return Err(CoreError::UnresolvedDocument);
+        }
         let mut translated_events = Vec::new();
-        {
-            let state = self.document_mut(document)?;
-            if !state.input_ready {
-                return Err(CoreError::UnresolvedDocument);
+        let scroll = state.document.viewport_scroll();
+        match input::translate(event, Point::new(scroll.x, scroll.y))? {
+            Dispatch::Upstream(event) => {
+                let capture = SemanticCapture::new(&mut translated_events);
+                EventDriver::new(&mut state.document, capture).handle_ui_event(event);
+                state.mark_input_dirty();
             }
-            let scroll = state.document.viewport_scroll();
-            match input::translate(event, Point::new(scroll.x, scroll.y))? {
-                Dispatch::Upstream(event) => {
-                    let capture = SemanticCapture::new(&mut translated_events);
-                    EventDriver::new(&mut state.document, capture).handle_ui_event(event);
-                    state.mark_input_dirty();
-                }
-                Dispatch::FocusGained => {}
-                Dispatch::FocusLost => {
-                    let focused = state.document.get_focussed_node_id().filter(|id| {
-                        state
-                            .document
-                            .get_node(*id)
-                            .is_some_and(|node| node.is_focussed())
-                    });
-                    state.document.clear_focus();
-                    if let Some(target) = focused {
-                        translated_events.push(SemanticEvent {
-                            target,
-                            kind: UiEventKind::Blur,
-                            data: UiEventData::None,
-                        });
-                    }
-                    state.mark_input_dirty();
-                }
-            }
-
-            let mut public_events = Vec::with_capacity(translated_events.len());
-            for event in translated_events {
-                public_events.push(UiEvent {
-                    target: state.nodes.handle_for(owner, document, event.target)?,
-                    kind: event.kind,
-                    data: event.data,
+            Dispatch::FocusGained => {}
+            Dispatch::FocusLost => {
+                let focused = state.document.get_focussed_node_id().filter(|id| {
+                    state
+                        .document
+                        .get_node(*id)
+                        .is_some_and(|node| node.is_focussed())
                 });
+                state.document.clear_focus();
+                if let Some(target) = focused {
+                    translated_events.push(SemanticEvent {
+                        target,
+                        kind: UiEventKind::Blur,
+                        data: UiEventData::None,
+                    });
+                }
+                state.mark_input_dirty();
             }
-            self.ui_events.extend(public_events);
+        }
+
+        for event in translated_events {
+            let target = node_handle(self.owner, &mut self.nodes, state, slot, event.target)?;
+            self.ui_events.push(UiEvent {
+                target,
+                kind: event.kind,
+                data: event.data,
+            });
         }
         Ok(())
     }
@@ -825,34 +731,24 @@ impl Core {
     ) -> Result<(), CoreError> {
         self.check_thread()?;
         let source = validate_resource_source(source)?;
-        let (old_uri, new_uri, old_kind, new_kind) =
-            self.resources.replace(self.owner, handle, source)?;
-        self.invalidate_resource(&old_uri);
-        if old_uri != new_uri {
-            self.invalidate_resource(&new_uri);
+        let replacement = self.resources.replace(handle, source)?;
+        self.mark_documents_dirty(&replacement.documents);
+        self.invalidate_resource(&replacement.old_uri);
+        if replacement.old_uri != replacement.new_uri {
+            self.invalidate_resource(&replacement.new_uri);
         }
-        if old_kind != crate::ResourceKind::AuthorStylesheet
-            || new_kind != crate::ResourceKind::AuthorStylesheet
+        if replacement.old_kind != ResourceKind::AuthorStylesheet
+            || replacement.new_kind != ResourceKind::AuthorStylesheet
         {
-            self.diagnostics.push(Diagnostic {
-                code: DiagnosticCode::CapabilityUnavailable,
-                severity: DiagnosticSeverity::Warning,
-                document: None,
-                node: None,
-                message: "The pinned document engine cannot evict decoded resource caches"
-                    .to_owned(),
-                context: vec![crate::DiagnosticContext {
-                    key: "uri".to_owned(),
-                    value: old_uri,
-                }],
-            });
+            self.diagnostics
+                .push(eviction_diagnostic(replacement.old_uri));
         }
         Ok(())
     }
 
     pub fn remove_resource(&mut self, handle: ResourceHandle) -> Result<(), CoreError> {
         self.check_thread()?;
-        let (uri, kind) = self.resources.remove(self.owner, handle)?;
+        let (uri, kind) = self.resources.remove(handle)?;
         self.invalidate_resource(&uri);
         self.diagnostics.push(Diagnostic {
             code: DiagnosticCode::MissingResource,
@@ -860,24 +756,13 @@ impl Core {
             document: None,
             node: None,
             message: "A registered resource was removed".to_owned(),
-            context: vec![crate::DiagnosticContext {
+            context: vec![DiagnosticContext {
                 key: "uri".to_owned(),
                 value: uri.clone(),
             }],
         });
-        if kind != crate::ResourceKind::AuthorStylesheet {
-            self.diagnostics.push(Diagnostic {
-                code: DiagnosticCode::CapabilityUnavailable,
-                severity: DiagnosticSeverity::Warning,
-                document: None,
-                node: None,
-                message: "The pinned document engine cannot evict decoded resource caches"
-                    .to_owned(),
-                context: vec![crate::DiagnosticContext {
-                    key: "uri".to_owned(),
-                    value: uri,
-                }],
-            });
+        if kind != ResourceKind::AuthorStylesheet {
+            self.diagnostics.push(eviction_diagnostic(uri));
         }
         Ok(())
     }
@@ -896,113 +781,88 @@ impl Core {
     }
 
     pub(crate) fn document(&self, handle: DocumentHandle) -> Result<&DocumentState, CoreError> {
-        let index = self.document_index(handle)?;
-        self.documents
-            .get(index)
-            .ok_or(CoreError::Handle(HandleError::Invalid))?
-            .value
-            .as_ref()
-            .ok_or(CoreError::Handle(HandleError::Destroyed))
+        let (slot, generation) = handle.decode(self.owner)?;
+        Ok(self.documents.get(slot, generation)?)
     }
 
     pub(crate) fn document_mut(
         &mut self,
         handle: DocumentHandle,
     ) -> Result<&mut DocumentState, CoreError> {
-        let index = self.document_index(handle)?;
-        self.documents
-            .get_mut(index)
-            .ok_or(CoreError::Handle(HandleError::Invalid))?
-            .value
-            .as_mut()
-            .ok_or(CoreError::Handle(HandleError::Destroyed))
+        let (slot, generation) = handle.decode(self.owner)?;
+        Ok(self.documents.get_mut(slot, generation)?)
     }
 
-    fn insert_document(&mut self, state: DocumentState) -> Result<DocumentHandle, CoreError> {
-        for (index, slot) in self.documents.iter_mut().enumerate() {
-            if slot.value.is_none() && slot.generation < u32::MAX {
-                slot.generation += 1;
-                slot.value = Some(state);
-                let index = u32::try_from(index).map_err(|_| CoreError::ResourceLimit {
-                    resource: "document".to_owned(),
-                    limit: "document handle capacity".to_owned(),
-                })?;
-                return Ok(DocumentHandle::new(self.owner, index, slot.generation));
+    /// Resolves a node handle that must belong to the document in `document_slot`.
+    fn node_id(&self, document_slot: u32, node: NodeHandle) -> Result<NodeId, CoreError> {
+        let (slot, generation) = node.decode(self.owner)?;
+        let entry = self.nodes.get(slot, generation)?;
+        if entry.document != document_slot {
+            return Err(CoreError::Handle(HandleError::CrossDocument));
+        }
+        Ok(entry.node)
+    }
+
+    /// Marks the documents with the given Blitz ids as needing a resolve.
+    fn mark_documents_dirty(&mut self, documents: &[usize]) {
+        for (_, state) in self.documents.iter_mut() {
+            if documents.contains(&state.document.id()) {
+                state.mark_dirty();
             }
         }
-        let index = u32::try_from(self.documents.len()).map_err(|_| CoreError::ResourceLimit {
-            resource: "document".to_owned(),
-            limit: "document handle capacity".to_owned(),
-        })?;
-        self.documents.push(DocumentSlot {
-            generation: 1,
-            value: Some(state),
-        });
-        Ok(DocumentHandle::new(self.owner, index, 1))
     }
 
-    fn document_index(&self, handle: DocumentHandle) -> Result<usize, CoreError> {
-        if handle.owner != self.owner {
-            return Err(CoreError::Handle(HandleError::Foreign));
-        }
-        let index =
-            usize::try_from(handle.slot).map_err(|_| CoreError::Handle(HandleError::Invalid))?;
-        let slot = self
-            .documents
-            .get(index)
-            .ok_or(CoreError::Handle(HandleError::Invalid))?;
-        if slot.generation != handle.generation {
-            return Err(CoreError::Handle(HandleError::Stale));
-        }
-        Ok(index)
+    fn take_renderer_diagnostics(&mut self) {
+        self.diagnostics.extend(self.renderer.take_diagnostics());
     }
 
+    /// Reloads a replaced or removed resource in every document that references it from `src`
+    /// or `href`.
     fn invalidate_resource(&mut self, uri: &str) {
-        for slot in &mut self.documents {
-            let Some(state) = slot.value.as_mut() else {
-                continue;
-            };
+        let names = [LocalName::from("src"), LocalName::from("href")];
+        for (_, state) in self.documents.iter_mut() {
             let base_url = state.document.url().clone();
-            let mut attributes = Vec::new();
+            let mut matches = Vec::new();
             for (node_id, node) in state.document.tree().iter() {
                 let Some(element) = node.element_data() else {
                     continue;
                 };
-                for name in ["src", "href"] {
-                    let local = LocalName::from(name);
-                    if let Some(value) = element.attr(local)
+                for name in &names {
+                    if let Some(value) = element.attr(name.clone())
                         && (value == uri
                             || base_url
                                 .join(value)
                                 .is_ok_and(|resolved| resolved.as_str() == uri))
                     {
-                        attributes.push((node_id, name));
+                        matches.push((node_id, name.clone(), value.to_owned()));
                     }
                 }
             }
-            if !attributes.is_empty() {
-                let mut mutator = state.document.mutate();
-                for (node_id, name) in attributes {
-                    mutator.set_attribute(node_id, upstream::attribute_name(name), uri);
-                }
+            if matches.is_empty() {
+                continue;
             }
-            state.document.reload_resource_by_href(uri);
+            // Writing the unchanged value makes Blitz fetch the resource again.
+            let mut mutator = state.document.mutate();
+            for (node_id, name, value) in matches {
+                mutator.set_attribute(node_id, upstream::attribute_name(&name), &value);
+            }
+            drop(mutator);
             state.mark_dirty();
         }
     }
 
     fn collect_missing_resource_diagnostics(
         &mut self,
-        document: Option<DocumentHandle>,
+        document: DocumentHandle,
     ) -> Result<(), CoreError> {
         for uri in self.resources.take_missing()? {
             self.diagnostics.push(Diagnostic {
                 code: DiagnosticCode::MissingResource,
                 severity: DiagnosticSeverity::Warning,
-                document,
+                document: Some(document),
                 node: None,
                 message: "A document resource could not be resolved".to_owned(),
-                context: vec![crate::DiagnosticContext {
+                context: vec![DiagnosticContext {
                     key: "uri".to_owned(),
                     value: uri,
                 }],
@@ -1012,93 +872,82 @@ impl Core {
     }
 }
 
-impl NodeStore {
-    fn handle_for(
-        &mut self,
-        owner: usize,
-        document: DocumentHandle,
-        node_id: NodeId,
-    ) -> Result<NodeHandle, CoreError> {
-        if let Some(slot_index) = self.by_id.get(&node_id).copied() {
-            let slot = self
-                .slots
-                .get(slot_index as usize)
-                .ok_or(CoreError::Handle(HandleError::Invalid))?;
-            return Ok(NodeHandle::new(
-                owner,
-                document,
-                slot_index,
-                slot.generation,
-            ));
-        }
+fn eviction_diagnostic(uri: String) -> Diagnostic {
+    Diagnostic {
+        code: DiagnosticCode::CapabilityUnavailable,
+        severity: DiagnosticSeverity::Warning,
+        document: None,
+        node: None,
+        message: "The pinned document engine cannot evict decoded resource caches".to_owned(),
+        context: vec![DiagnosticContext {
+            key: "uri".to_owned(),
+            value: uri,
+        }],
+    }
+}
 
-        for (index, slot) in self.slots.iter_mut().enumerate() {
-            if slot.value.is_none() && slot.generation < u32::MAX {
-                slot.generation += 1;
-                slot.value = Some(node_id);
-                let index = u32::try_from(index).map_err(|_| CoreError::ResourceLimit {
-                    resource: "document nodes".to_owned(),
-                    limit: "node handle capacity".to_owned(),
-                })?;
-                self.by_id.insert(node_id, index);
-                return Ok(NodeHandle::new(owner, document, index, slot.generation));
-            }
-        }
+fn snapshot_attributes(element: &blitz_dom::ElementData) -> Vec<NodeAttribute> {
+    element
+        .attrs
+        .iter()
+        .map(|attribute| NodeAttribute {
+            name: attribute.name.local.to_string(),
+            value: attribute.value.clone(),
+        })
+        .collect()
+}
 
-        let index = u32::try_from(self.slots.len()).map_err(|_| CoreError::ResourceLimit {
-            resource: "document nodes".to_owned(),
-            limit: "node handle capacity".to_owned(),
-        })?;
-        self.slots.push(NodeSlot {
-            generation: 1,
-            value: Some(node_id),
+/// Returns the handle for a node, creating one the first time the node is exposed.
+fn node_handle(
+    owner: Owner,
+    nodes: &mut SlotTable<NodeEntry>,
+    state: &mut DocumentState,
+    document_slot: u32,
+    node: NodeId,
+) -> Result<NodeHandle, CoreError> {
+    if let Some(&slot) = state.node_slots.get(&node)
+        && let Some(generation) = nodes.generation(slot)
+    {
+        return Ok(NodeHandle::new(owner, slot, generation));
+    }
+    let (slot, generation) = nodes.insert(
+        NodeEntry {
+            document: document_slot,
+            node,
+        },
+        "node",
+    )?;
+    state.node_slots.insert(node, slot);
+    Ok(NodeHandle::new(owner, slot, generation))
+}
+
+fn release_all_nodes(nodes: &mut SlotTable<NodeEntry>, state: &mut DocumentState) {
+    for (_, slot) in state.node_slots.drain() {
+        nodes.invalidate_slot(slot);
+    }
+}
+
+fn release_nodes(nodes: &mut SlotTable<NodeEntry>, state: &mut DocumentState, dropped: &[NodeId]) {
+    for node in dropped {
+        if let Some(slot) = state.node_slots.remove(node) {
+            nodes.remove_slot(slot);
+        }
+    }
+}
+
+fn live_node(document: &HtmlDocument, node: NodeId) -> Result<&blitz_dom::Node, CoreError> {
+    document
+        .get_node(node)
+        .ok_or(CoreError::Handle(HandleError::Destroyed))
+}
+
+fn require_detached(document: &HtmlDocument, node: NodeId) -> Result<(), CoreError> {
+    if live_node(document, node)?.parent.is_some() {
+        return Err(CoreError::InvalidMutation {
+            reason: "node already has a parent; use move_node".to_owned(),
         });
-        self.by_id.insert(node_id, index);
-        Ok(NodeHandle::new(owner, document, index, 1))
     }
-
-    fn resolve(
-        &self,
-        owner: usize,
-        document: DocumentHandle,
-        handle: NodeHandle,
-    ) -> Result<NodeId, CoreError> {
-        if handle.owner != owner {
-            return Err(CoreError::Handle(HandleError::Foreign));
-        }
-        if handle.document_slot != document.slot
-            || handle.document_generation != document.generation
-        {
-            return Err(CoreError::Handle(HandleError::CrossDocument));
-        }
-        let index =
-            usize::try_from(handle.slot).map_err(|_| CoreError::Handle(HandleError::Invalid))?;
-        let slot = self
-            .slots
-            .get(index)
-            .ok_or(CoreError::Handle(HandleError::Invalid))?;
-        if slot.generation != handle.generation {
-            return Err(CoreError::Handle(HandleError::Stale));
-        }
-        slot.value.ok_or(CoreError::Handle(HandleError::Destroyed))
-    }
-
-    fn invalidate(&mut self, node_id: NodeId) {
-        let Some(index) = self.by_id.remove(&node_id) else {
-            return;
-        };
-        if let Some(slot) = self.slots.get_mut(index as usize) {
-            slot.value = None;
-        }
-    }
-
-    fn invalidate_all(&mut self) {
-        self.by_id.clear();
-        for slot in &mut self.slots {
-            slot.value = None;
-            slot.generation = slot.generation.saturating_add(1);
-        }
-    }
+    Ok(())
 }
 
 fn validate_document_source(source: &mut DocumentSource) -> Result<(), CoreError> {
@@ -1118,12 +967,6 @@ fn validate_document_source(source: &mut DocumentSource) -> Result<(), CoreError
 }
 
 fn validate_resource_source(mut source: ResourceSource) -> Result<ResourceSource, CoreError> {
-    if source.media_type.trim().is_empty() {
-        return Err(CoreError::InvalidArgument {
-            name: "resource media type",
-            reason: "media type must not be empty".to_owned(),
-        });
-    }
     let parsed = url::Url::parse(&source.uri).map_err(|error| CoreError::InvalidArgument {
         name: "resource URI",
         reason: error.to_string(),
@@ -1160,22 +1003,6 @@ fn validate_viewport(viewport: Viewport) -> Result<(), CoreError> {
     Ok(())
 }
 
-fn validate_point(point: Point) -> Result<(), CoreError> {
-    if point.x.is_finite()
-        && point.y.is_finite()
-        && point.x.abs() <= f64::from(f32::MAX)
-        && point.y.abs() <= f64::from(f32::MAX)
-    {
-        Ok(())
-    } else {
-        Err(CoreError::InvalidArgument {
-            name: "point",
-            reason: "coordinates must be finite and representable by the document engine"
-                .to_owned(),
-        })
-    }
-}
-
 fn validate_markup_name(name: &str, argument: &'static str) -> Result<(), CoreError> {
     if name.is_empty()
         || name
@@ -1198,10 +1025,7 @@ fn validate_parent(document: &HtmlDocument, node_id: NodeId) -> Result<(), CoreE
 }
 
 fn validate_element(document: &HtmlDocument, node_id: NodeId) -> Result<(), CoreError> {
-    let is_element = document
-        .get_node(node_id)
-        .is_some_and(|node| node.is_element());
-    if is_element {
+    if live_node(document, node_id)?.is_element() {
         Ok(())
     } else {
         Err(CoreError::InvalidMutation {
@@ -1234,10 +1058,7 @@ mod tests {
             Ok(thread_id) => thread_id,
             Err(payload) => std::panic::resume_unwind(payload),
         };
-        let mut core = match Core::new(CoreOptions::default()) {
-            Ok(core) => core,
-            Err(error) => std::panic::resume_unwind(Box::new(error)),
-        };
+        let mut core = Core::new(CoreOptions::default()).unwrap();
         core.thread = other_thread;
         assert_eq!(core.drain_diagnostics(), Err(CoreError::WrongThread));
     }

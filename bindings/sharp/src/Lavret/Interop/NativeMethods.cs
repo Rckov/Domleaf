@@ -19,7 +19,7 @@ internal static unsafe partial class NativeMethods
     internal static partial void FreeBytes(NativeBytes bytes);
 
     [LibraryImport(Library, EntryPoint = "engine_new")]
-    internal static partial uint New(NativeOptions options, nint* output);
+    internal static partial uint New(NativeOptions* options, nint* output);
 
     [LibraryImport(Library, EntryPoint = "engine_free")]
     internal static partial uint Free(nint core);

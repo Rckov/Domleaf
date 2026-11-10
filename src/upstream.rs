@@ -5,7 +5,9 @@ use blitz_html::HtmlDocument;
 use blitz_traits::net::NetProvider;
 use blitz_traits::shell::Viewport as BlitzViewport;
 
-use crate::{ColorScheme, CoreError, DocumentSource, Viewport};
+use style::values::computed::Overflow;
+
+use crate::{ColorScheme, CoreError, DocumentSource, Rect, Viewport};
 
 pub(crate) fn create_document(
     source: &DocumentSource,
@@ -99,7 +101,7 @@ fn physical_dimension(logical: f64, scale: f64, name: &'static str) -> Result<u3
 }
 
 pub(crate) fn is_descendant(document: &HtmlDocument, ancestor: NodeId, node: NodeId) -> bool {
-    let mut current = document.get_node(node).and_then(|entry| entry.parent);
+    let mut current = Some(node);
     while let Some(parent) = current {
         if parent == ancestor {
             return true;
@@ -107,4 +109,54 @@ pub(crate) fn is_descendant(document: &HtmlDocument, ancestor: NodeId, node: Nod
         current = document.get_node(parent).and_then(|entry| entry.parent);
     }
     false
+}
+
+/// Returns the padding box of the node or its nearest ancestor that is a scroll container, or
+/// the viewport when there is none.
+pub(crate) fn scrollport(
+    document: &HtmlDocument,
+    node: NodeId,
+    viewport: Viewport,
+) -> Result<Rect, CoreError> {
+    let scroll = document.viewport_scroll();
+    let mut current = Some(node);
+    while let Some(id) = current {
+        let Some(entry) = document.get_node(id) else {
+            break;
+        };
+        let scrolls = entry.primary_styles().is_some_and(|styles| {
+            is_scroll_overflow(styles.get_box().overflow_x)
+                || is_scroll_overflow(styles.get_box().overflow_y)
+        });
+        if scrolls {
+            let rect = document.get_client_bounding_rect(id).ok_or_else(|| {
+                CoreError::DocumentFailure {
+                    stage: "scrollport query",
+                    reason: "scroll container has no border-box geometry".to_owned(),
+                }
+            })?;
+            let border = entry.final_layout().border;
+            return Ok(Rect::new(
+                rect.x + scroll.x + f64::from(border.left),
+                rect.y + scroll.y + f64::from(border.top),
+                f64::from(entry.client_width()),
+                f64::from(entry.client_height()),
+            ));
+        }
+        current = entry.parent;
+    }
+    Ok(Rect::new(
+        scroll.x,
+        scroll.y,
+        viewport.width,
+        viewport.height,
+    ))
+}
+
+/// Overflow values that make a box a scroll container (CSS Overflow 3, section 3).
+fn is_scroll_overflow(overflow: Overflow) -> bool {
+    matches!(
+        overflow,
+        Overflow::Auto | Overflow::Scroll | Overflow::Hidden
+    )
 }

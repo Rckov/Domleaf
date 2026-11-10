@@ -1,4 +1,3 @@
-use std::collections::VecDeque;
 use std::num::NonZeroIsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -9,21 +8,22 @@ use vello_gpu::{
     ClearSettings, RenderSettings, RenderSize, RenderTargetConfig, Renderer, Scene, TargetInit,
     TextureBindings,
 };
-use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, WindowsDisplayHandle, Win32WindowHandle};
+use wgpu::rwh::{RawDisplayHandle, RawWindowHandle, Win32WindowHandle, WindowsDisplayHandle};
 use wgpu::{
-    BufferDescriptor, BufferUsages, CommandEncoderDescriptor, CompositeAlphaMode, DeviceDescriptor,
-    Extent3d, Instance, MapMode, Origin3d, PollType, PresentMode, RequestAdapterOptions, Surface,
-    SurfaceTargetUnsafe, TexelCopyBufferInfo, TexelCopyBufferLayout, TexelCopyTextureInfo, Texture,
-    TextureAspect, TextureDescriptor, TextureDimension, TextureFormat, TextureUsages, TextureView,
-    TextureViewDescriptor,
+    Backends, BufferDescriptor, BufferUsages, CommandEncoderDescriptor, CompositeAlphaMode,
+    DeviceDescriptor, Extent3d, Instance, InstanceDescriptor, MapMode, Origin3d, PollType,
+    PresentMode, RequestAdapterOptions, Surface, SurfaceTargetUnsafe, TexelCopyBufferInfo,
+    TexelCopyBufferLayout, TexelCopyTextureInfo, Texture, TextureAspect, TextureDescriptor,
+    TextureDimension, TextureFormat, TextureUsages, TextureView, TextureViewDescriptor,
 };
 use wgpu_context::{
     DeviceHandle, SurfaceRenderer, SurfaceRendererConfiguration, TextureConfiguration,
 };
 
+use crate::handles::{Owner, SlotTable};
 use crate::{
-    CoreError, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSeverity, HandleError,
-    PowerPreference, RenderTargetHandle, SurfaceHandle,
+    CoreError, Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSeverity, PowerPreference,
+    RenderTargetHandle, SurfaceHandle,
 };
 
 const TARGET_FORMAT: TextureFormat = TextureFormat::Rgba8Unorm;
@@ -44,26 +44,19 @@ pub struct Rgba8Readback {
 }
 
 pub(crate) struct RendererState {
-    targets: Vec<TargetSlot>,
-    surfaces: Vec<SurfaceSlot>,
+    targets: SlotTable<OffscreenTarget>,
+    surfaces: SlotTable<PresentationSurface>,
     gpu: Option<GpuState>,
     power_preference: PowerPreference,
-}
-
-struct SurfaceSlot {
-    generation: u32,
-    value: Option<PresentationSurface>,
+    diagnostics: Vec<Diagnostic>,
 }
 
 struct PresentationSurface {
+    /// The caller keeps this window alive until the surface is destroyed.
+    window: NonZeroIsize,
     renderer: SurfaceRenderer<'static>,
     width: u32,
     height: u32,
-}
-
-struct TargetSlot {
-    generation: u32,
-    value: Option<OffscreenTarget>,
 }
 
 struct OffscreenTarget {
@@ -79,30 +72,37 @@ struct GpuState {
     image_cache: ImageCache,
     device_handle: DeviceHandle,
     device_lost: Arc<AtomicBool>,
-    uncaptured_errors: Arc<Mutex<VecDeque<String>>>,
+    uncaptured_errors: Arc<Mutex<Vec<String>>>,
+    scene: Scene,
+    depth: Option<(u16, u16, TextureView)>,
 }
 
 impl RendererState {
-    pub(crate) const fn new(power_preference: PowerPreference) -> Self {
+    pub(crate) fn new(power_preference: PowerPreference) -> Self {
         Self {
-            targets: Vec::new(),
-            surfaces: Vec::new(),
+            targets: SlotTable::default(),
+            surfaces: SlotTable::default(),
             gpu: None,
             power_preference,
+            diagnostics: Vec::new(),
         }
+    }
+
+    /// Takes the diagnostics recorded while recovering from device loss.
+    pub(crate) fn take_diagnostics(&mut self) -> Vec<Diagnostic> {
+        std::mem::take(&mut self.diagnostics)
     }
 
     pub(crate) fn create_target(
         &mut self,
-        owner: usize,
+        owner: Owner,
         width: u32,
         height: u32,
     ) -> Result<(RenderTargetHandle, Option<Diagnostic>), CoreError> {
         validate_requested_dimensions(width, height)?;
-        let initialization = self.ensure_gpu(width, height, None)?;
+        let initialization = self.ensure_gpu(None)?;
         self.validate_device_dimensions(width, height)?;
         let texture = create_texture(&self.gpu()?.device_handle.device, width, height);
-        let _ = self.gpu()?.device_handle.device.poll(PollType::Poll);
         self.check_gpu_state("render target creation")?;
         let target = OffscreenTarget {
             texture,
@@ -110,40 +110,27 @@ impl RendererState {
             height,
             rendered: false,
         };
-
-        for (index, slot) in self.targets.iter_mut().enumerate() {
-            if slot.value.is_none() && slot.generation < u32::MAX {
-                slot.generation += 1;
-                let generation = slot.generation;
-                slot.value = Some(target);
-                let slot = u32::try_from(index).map_err(|_| target_capacity_error())?;
-                return Ok((
-                    RenderTargetHandle::new(owner, slot, generation),
-                    initialization,
-                ));
-            }
-        }
-
-        let slot = u32::try_from(self.targets.len()).map_err(|_| target_capacity_error())?;
-        self.targets.push(TargetSlot {
-            generation: 1,
-            value: Some(target),
-        });
-        Ok((RenderTargetHandle::new(owner, slot, 1), initialization))
+        let (slot, generation) = self.targets.insert(target, "render target")?;
+        Ok((
+            RenderTargetHandle::new(owner, slot, generation),
+            initialization,
+        ))
     }
 
     pub(crate) fn resize_target(
         &mut self,
-        owner: usize,
+        owner: Owner,
         handle: RenderTargetHandle,
         width: u32,
         height: u32,
     ) -> Result<(), CoreError> {
         validate_requested_dimensions(width, height)?;
-        let _ = self.target_index(owner, handle)?;
+        let (slot, generation) = handle.decode(owner)?;
+        self.targets.get(slot, generation)?;
+        self.ensure_gpu(None)?;
         self.validate_device_dimensions(width, height)?;
         let texture = create_texture(&self.gpu()?.device_handle.device, width, height);
-        let target = self.target_mut(owner, handle)?;
+        let target = self.targets.get_mut(slot, generation)?;
         target.texture = texture;
         target.width = width;
         target.height = height;
@@ -153,133 +140,57 @@ impl RendererState {
 
     pub(crate) fn destroy_target(
         &mut self,
-        owner: usize,
+        owner: Owner,
         handle: RenderTargetHandle,
     ) -> Result<(), CoreError> {
-        let index = self.target_index(owner, handle)?;
-        let slot = self
-            .targets
-            .get_mut(index)
-            .ok_or(CoreError::Handle(HandleError::Invalid))?;
-        if slot.value.take().is_none() {
-            return Err(CoreError::Handle(HandleError::Destroyed));
-        }
+        let (slot, generation) = handle.decode(owner)?;
+        self.targets.remove(slot, generation)?;
         Ok(())
     }
 
+    /// # Safety
+    ///
+    /// `window` must be a valid `HWND` that stays valid until the surface is destroyed.
     #[allow(unsafe_code)]
     pub(crate) unsafe fn create_win32_surface(
         &mut self,
-        owner: usize,
+        owner: Owner,
         window: NonZeroIsize,
         width: u32,
         height: u32,
     ) -> Result<(SurfaceHandle, Option<Diagnostic>), CoreError> {
         validate_requested_dimensions(width, height)?;
-        let instance = self
-            .gpu
-            .as_ref()
-            .map(|gpu| gpu.device_handle.instance.clone())
-            .unwrap_or_default();
-        let window_handle = Win32WindowHandle::new(window);
-        let display_handle = RawDisplayHandle::Windows(WindowsDisplayHandle::new());
-        let surface = unsafe {
-            instance.create_surface_unsafe(SurfaceTargetUnsafe::RawHandle {
-                raw_display_handle: Some(display_handle),
-                raw_window_handle: RawWindowHandle::Win32(window_handle),
-            })
-        }
-        .map_err(|error| CoreError::GpuExecution {
-            stage: "surface creation",
-            reason: error.to_string(),
-        })?;
-        let initialization = self.ensure_gpu(width, height, Some((&instance, &surface)))?;
-        self.validate_device_dimensions(width, height)?;
-        let capabilities = surface.get_capabilities(&self.gpu()?.device_handle.adapter);
-        let format = [
-            TextureFormat::Bgra8Unorm,
-            TextureFormat::Rgba8Unorm,
-            TextureFormat::Bgra8UnormSrgb,
-            TextureFormat::Rgba8UnormSrgb,
-        ]
-        .into_iter()
-        .find(|format| capabilities.formats.contains(format))
-        .ok_or_else(|| CoreError::UnsupportedOperation {
-            operation: "surface creation",
-            reason: "the window surface has no supported color format".to_owned(),
-        })?;
-        let alpha_mode = if capabilities
-            .alpha_modes
-            .contains(&CompositeAlphaMode::Opaque)
-        {
-            CompositeAlphaMode::Opaque
-        } else {
-            capabilities.alpha_modes.first().copied().ok_or_else(|| {
-                CoreError::UnsupportedOperation {
-                    operation: "surface creation",
-                    reason: "the window surface has no supported alpha mode".to_owned(),
-                }
-            })?
+        let instance = match &self.gpu {
+            Some(gpu) => gpu.device_handle.instance.clone(),
+            None => dx12_instance(),
         };
-        let renderer = SurfaceRenderer::new(
-            surface,
-            SurfaceRendererConfiguration {
-                usage: TextureUsages::RENDER_ATTACHMENT,
-                formats: vec![format],
-                width,
-                height,
-                present_mode: PresentMode::Fifo,
-                desired_maximum_frame_latency: 2,
-                alpha_mode,
-                view_formats: Vec::new(),
-            },
-            Some(TextureConfiguration {
-                usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
-                format: TARGET_FORMAT,
-                alpha_conversion: None,
-            }),
-            self.gpu()?.device_handle.clone(),
-        )
-        .map_err(|error| CoreError::GpuExecution {
-            stage: "surface creation",
-            reason: error.to_string(),
-        })?;
-        let _ = renderer.device().poll(PollType::Poll);
+        // SAFETY: forwarded from this function's contract.
+        let surface = unsafe { create_surface(&instance, window)? };
+        let initialization = self.ensure_gpu(Some((&instance, &surface)))?;
+        self.validate_device_dimensions(width, height)?;
+        let renderer = configure_surface(self.gpu()?, surface, width, height)?;
         self.check_gpu_state("surface creation")?;
         let surface = PresentationSurface {
+            window,
             renderer,
             width,
             height,
         };
-
-        for (index, slot) in self.surfaces.iter_mut().enumerate() {
-            if slot.value.is_none() && slot.generation < u32::MAX {
-                slot.generation += 1;
-                let generation = slot.generation;
-                slot.value = Some(surface);
-                let slot = u32::try_from(index).map_err(|_| surface_capacity_error())?;
-                return Ok((SurfaceHandle::new(owner, slot, generation), initialization));
-            }
-        }
-
-        let slot = u32::try_from(self.surfaces.len()).map_err(|_| surface_capacity_error())?;
-        self.surfaces.push(SurfaceSlot {
-            generation: 1,
-            value: Some(surface),
-        });
-        Ok((SurfaceHandle::new(owner, slot, 1), initialization))
+        let (slot, generation) = self.surfaces.insert(surface, "presentation surface")?;
+        Ok((SurfaceHandle::new(owner, slot, generation), initialization))
     }
 
     pub(crate) fn resize_surface(
         &mut self,
-        owner: usize,
+        owner: Owner,
         handle: SurfaceHandle,
         width: u32,
         height: u32,
     ) -> Result<(), CoreError> {
         validate_requested_dimensions(width, height)?;
         self.validate_device_dimensions(width, height)?;
-        let surface = self.surface_mut(owner, handle)?;
+        let (slot, generation) = handle.decode(owner)?;
+        let surface = self.surfaces.get_mut(slot, generation)?;
         surface.renderer.resize(width, height);
         surface.width = width;
         surface.height = height;
@@ -288,75 +199,57 @@ impl RendererState {
 
     pub(crate) fn destroy_surface(
         &mut self,
-        owner: usize,
+        owner: Owner,
         handle: SurfaceHandle,
     ) -> Result<(), CoreError> {
-        let index = self.surface_index(owner, handle)?;
-        let slot = self
-            .surfaces
-            .get_mut(index)
-            .ok_or(CoreError::Handle(HandleError::Invalid))?;
-        if slot.value.take().is_none() {
-            return Err(CoreError::Handle(HandleError::Destroyed));
-        }
+        let (slot, generation) = handle.decode(owner)?;
+        self.surfaces.remove(slot, generation)?;
         Ok(())
     }
 
+    /// Renders and presents one frame, or returns `None` when the window has no frame to show.
     pub(crate) fn render_surface(
         &mut self,
-        owner: usize,
+        owner: Owner,
         handle: SurfaceHandle,
         document: &mut HtmlDocument,
-    ) -> Result<RenderResult, CoreError> {
-        let (width, height, view) =
-            {
-                let surface = self.surface_mut(owner, handle)?;
-                let view = surface.renderer.target_texture_view().map_err(|_| {
-                    CoreError::GpuExecution {
-                        stage: "surface acquisition",
-                        reason: "the window surface has no available frame".to_owned(),
-                    }
-                })?;
-                (surface.width, surface.height, view)
-            };
+    ) -> Result<Option<RenderResult>, CoreError> {
+        let (slot, generation) = handle.decode(owner)?;
+        self.surfaces.get(slot, generation)?;
+        self.recover_lost_device()?;
+        let surface = self.surfaces.get_mut(slot, generation)?;
+        let (width, height) = (surface.width, surface.height);
+        // A minimized, occluded or outdated window has no texture; the next paint retries.
+        let Ok(view) = surface.renderer.target_texture_view() else {
+            return Ok(None);
+        };
         self.render_to_view(document, width, height, &view)?;
-        self.surface_mut(owner, handle)?
+        let presented = self
+            .surfaces
+            .get_mut(slot, generation)?
             .renderer
             .maybe_blit_and_present()
-            .map_err(|_| CoreError::GpuExecution {
-                stage: "surface presentation",
-                reason: "the rendered frame could not be presented".to_owned(),
-            })?;
+            .is_ok();
         self.check_gpu_state("surface presentation")?;
-        Ok(RenderResult { width, height })
+        Ok(presented.then_some(RenderResult { width, height }))
     }
 
     pub(crate) fn render(
         &mut self,
-        owner: usize,
+        owner: Owner,
         handle: RenderTargetHandle,
         document: &mut HtmlDocument,
     ) -> Result<RenderResult, CoreError> {
-        let index = self.target_index(owner, handle)?;
-        self.check_gpu_state("render")?;
-        let (width, height) = {
-            let target = self.target(owner, handle)?;
-            (target.width, target.height)
-        };
-        let view = self
-            .targets
-            .get(index)
-            .and_then(|slot| slot.value.as_ref())
-            .ok_or(CoreError::Handle(HandleError::Destroyed))?
+        let (slot, generation) = handle.decode(owner)?;
+        self.targets.get(slot, generation)?;
+        self.recover_lost_device()?;
+        let target = self.targets.get(slot, generation)?;
+        let (width, height) = (target.width, target.height);
+        let view = target
             .texture
             .create_view(&TextureViewDescriptor::default());
         self.render_to_view(document, width, height, &view)?;
-        self.targets
-            .get_mut(index)
-            .and_then(|slot| slot.value.as_mut())
-            .ok_or(CoreError::Handle(HandleError::Destroyed))?
-            .rendered = true;
-
+        self.targets.get_mut(slot, generation)?.rendered = true;
         Ok(RenderResult { width, height })
     }
 
@@ -372,12 +265,21 @@ impl RendererState {
             height: dimension_u16(height)?,
         };
         let gpu = self.gpu_mut()?;
-        let depth = Renderer::create_depth_texture_view(&gpu.device_handle.device, &render_size);
-        let mut scene = Scene::new_with(
-            render_size.width,
-            render_size.height,
-            RenderSettings::default().level,
-        );
+        let depth = match &gpu.depth {
+            Some((depth_width, depth_height, depth))
+                if (*depth_width, *depth_height) == (render_size.width, render_size.height) =>
+            {
+                depth.clone()
+            }
+            _ => {
+                let depth =
+                    Renderer::create_depth_texture_view(&gpu.device_handle.device, &render_size);
+                gpu.depth = Some((render_size.width, render_size.height, depth.clone()));
+                depth
+            }
+        };
+        gpu.scene
+            .reset_and_resize(render_size.width, render_size.height);
         let mut encoder =
             gpu.device_handle
                 .device
@@ -394,7 +296,7 @@ impl RendererState {
         );
         let mut resource_views = Default::default();
         let mut painter = VelloHybridScenePainter::new(
-            &mut scene,
+            &mut gpu.scene,
             image_manager,
             &mut resource_views,
             &gpu.device_handle,
@@ -404,7 +306,7 @@ impl RendererState {
         drop(painter);
         gpu.renderer
             .render(
-                &scene,
+                &gpu.scene,
                 &mut gpu.resources,
                 &gpu.device_handle.device,
                 &gpu.device_handle.queue,
@@ -430,16 +332,16 @@ impl RendererState {
         .finish_frame();
         gpu.device_handle.queue.submit([encoder.finish()]);
         let _ = gpu.device_handle.device.poll(PollType::Poll);
-        self.check_gpu_state("render submission")?;
-        Ok(())
+        self.check_gpu_state("render submission")
     }
 
     pub(crate) fn readback(
         &mut self,
-        owner: usize,
+        owner: Owner,
         handle: RenderTargetHandle,
     ) -> Result<Rgba8Readback, CoreError> {
-        let target = self.target(owner, handle)?;
+        let (slot, generation) = handle.decode(owner)?;
+        let target = self.targets.get(slot, generation)?;
         if !target.rendered {
             return Err(CoreError::GpuReadback {
                 reason: "render target has no submitted frame".to_owned(),
@@ -511,6 +413,7 @@ impl RendererState {
         let slice = buffer.slice(..);
         let (sender, receiver) = std::sync::mpsc::channel();
         slice.map_async(MapMode::Read, move |result| {
+            // The receiver outlives the wait below, so a failed send cannot happen.
             let _ = sender.send(result);
         });
         gpu.device_handle
@@ -547,20 +450,15 @@ impl RendererState {
         })
     }
 
+    /// Creates GPU state on first use; with a surface, the adapter must be able to present to it.
     fn ensure_gpu(
         &mut self,
-        width: u32,
-        height: u32,
         compatible_surface: Option<(&Instance, &Surface<'_>)>,
     ) -> Result<Option<Diagnostic>, CoreError> {
-        if self.gpu.is_some() {
-            self.check_gpu_state("renderer initialization")?;
+        self.recover_lost_device()?;
+        if let Some(gpu) = &self.gpu {
             if let Some((_, surface)) = compatible_surface
-                && !self
-                    .gpu()?
-                    .device_handle
-                    .adapter
-                    .is_surface_supported(surface)
+                && !gpu.device_handle.adapter.is_surface_supported(surface)
             {
                 return Err(CoreError::UnsupportedOperation {
                     operation: "surface creation",
@@ -569,118 +467,65 @@ impl RendererState {
             }
             return Ok(None);
         }
-
         let instance = compatible_surface
             .map(|(instance, _)| instance.clone())
-            .unwrap_or_default();
-        let adapter = pollster::block_on(instance.request_adapter(&RequestAdapterOptions {
-            power_preference: match self.power_preference {
-                PowerPreference::LowPower => wgpu::PowerPreference::LowPower,
-                PowerPreference::HighPerformance => wgpu::PowerPreference::HighPerformance,
-            },
-            force_fallback_adapter: false,
-            compatible_surface: compatible_surface.map(|(_, surface)| surface),
-            ..RequestAdapterOptions::default()
-        }))
-        .map_err(|_| CoreError::AdapterUnavailable)?;
-        let adapter_info = adapter.get_info();
-        let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
-            label: Some("rendering device"),
-            ..DeviceDescriptor::default()
-        }))
-        .map_err(|error| CoreError::DeviceCreation {
-            reason: error.to_string(),
-        })?;
-        let dimension_limit = device.limits().max_texture_dimension_2d;
-        let max_buffer_size = device.limits().max_buffer_size;
-        if width > dimension_limit || height > dimension_limit {
-            return Err(device_dimension_error(width, height, dimension_limit));
+            .unwrap_or_else(dx12_instance);
+        let (gpu, diagnostic) = create_gpu(
+            instance,
+            self.power_preference,
+            compatible_surface.map(|(_, surface)| surface),
+        )?;
+        self.gpu = Some(gpu);
+        Ok(Some(diagnostic))
+    }
+
+    /// Recreates the device, offscreen targets and window surfaces after the device was lost.
+    ///
+    /// Offscreen targets lose their pixels; documents and handles stay valid.
+    #[allow(unsafe_code)]
+    fn recover_lost_device(&mut self) -> Result<(), CoreError> {
+        let lost = self
+            .gpu
+            .as_ref()
+            .is_some_and(|gpu| gpu.device_lost.load(Ordering::Acquire));
+        if !lost {
+            return Ok(());
         }
-
-        let device_lost = Arc::new(AtomicBool::new(false));
-        let callback_device_lost = Arc::clone(&device_lost);
-        device.set_device_lost_callback(move |_, _| {
-            callback_device_lost.store(true, Ordering::Release);
-        });
-        let uncaptured_errors = Arc::new(Mutex::new(VecDeque::new()));
-        let callback_errors = Arc::clone(&uncaptured_errors);
-        device.on_uncaptured_error(Arc::new(move |error| {
-            if let Ok(mut errors) = callback_errors.lock() {
-                errors.push_back(error.to_string());
-            }
-        }));
-
-        let target_config = RenderTargetConfig {
-            format: TARGET_FORMAT,
-            width: dimension_u16(width)?,
-            height: dimension_u16(height)?,
+        self.gpu = None;
+        let instance = dx12_instance();
+        let first_window = self
+            .surfaces
+            .iter_mut()
+            .next()
+            .map(|(_, surface)| surface.window);
+        let probe = match first_window {
+            // SAFETY: the window belongs to a live surface, so its creator keeps it valid.
+            Some(window) => Some(unsafe { create_surface(&instance, window)? }),
+            None => None,
         };
-        let mut render_settings = RenderSettings::default();
-        render_settings.memory_settings.image_atlas_config.atlas_size = (2048, 2048);
-        render_settings.memory_settings.image_atlas_config.max_atlases = 4;
-        let atlas_config = render_settings.memory_settings.image_atlas_config;
-        let atlas_dimension_limit = dimension_limit.min(u32::from(u16::MAX)) as u16;
-        let atlas_size = (
-            atlas_config.atlas_size.0.clamp(1, atlas_dimension_limit),
-            atlas_config.atlas_size.1.clamp(1, atlas_dimension_limit),
-        );
-        let (renderer, resources) = Renderer::new_with(&device, &target_config, render_settings);
-        let mut image_cache = ImageCache::default();
-        image_cache.set_max_image_size(atlas_size);
-        self.gpu = Some(GpuState {
-            renderer,
-            resources,
-            image_cache,
-            device_handle: DeviceHandle {
-                instance,
-                adapter,
-                device,
-                queue,
-            },
-            device_lost,
-            uncaptured_errors,
-        });
-        Ok(Some(Diagnostic {
-            code: DiagnosticCode::RendererInitialized,
-            severity: DiagnosticSeverity::Information,
+        let (gpu, initialized) =
+            create_gpu(instance.clone(), self.power_preference, probe.as_ref())?;
+        drop(probe);
+        for (_, target) in self.targets.iter_mut() {
+            target.texture = create_texture(&gpu.device_handle.device, target.width, target.height);
+            target.rendered = false;
+        }
+        for (_, surface) in self.surfaces.iter_mut() {
+            // SAFETY: as above, the surface keeps its window valid.
+            let raw = unsafe { create_surface(&instance, surface.window)? };
+            surface.renderer = configure_surface(&gpu, raw, surface.width, surface.height)?;
+        }
+        self.gpu = Some(gpu);
+        self.diagnostics.push(Diagnostic {
+            code: DiagnosticCode::DeviceLost,
+            severity: DiagnosticSeverity::Warning,
             document: None,
             node: None,
-            message: "The GPU renderer was initialized".to_owned(),
-            context: vec![
-                DiagnosticContext {
-                    key: "adapter".to_owned(),
-                    value: adapter_info.name,
-                },
-                DiagnosticContext {
-                    key: "backend".to_owned(),
-                    value: format!("{:?}", adapter_info.backend),
-                },
-                DiagnosticContext {
-                    key: "device_type".to_owned(),
-                    value: format!("{:?}", adapter_info.device_type),
-                },
-                DiagnosticContext {
-                    key: "driver".to_owned(),
-                    value: adapter_info.driver,
-                },
-                DiagnosticContext {
-                    key: "max_texture_dimension_2d".to_owned(),
-                    value: dimension_limit.to_string(),
-                },
-                DiagnosticContext {
-                    key: "max_buffer_size".to_owned(),
-                    value: max_buffer_size.to_string(),
-                },
-                DiagnosticContext {
-                    key: "image_atlas_size".to_owned(),
-                    value: format!("{}x{}", atlas_size.0, atlas_size.1),
-                },
-                DiagnosticContext {
-                    key: "image_atlas_max_count".to_owned(),
-                    value: atlas_config.max_atlases.to_string(),
-                },
-            ],
-        }))
+            message: "The GPU device was lost and has been recreated".to_owned(),
+            context: Vec::new(),
+        });
+        self.diagnostics.push(initialized);
+        Ok(())
     }
 
     fn validate_device_dimensions(&self, width: u32, height: u32) -> Result<(), CoreError> {
@@ -706,12 +551,14 @@ impl RendererState {
             .lock()
             .map_err(|_| CoreError::GpuExecution {
                 stage,
-                reason: "GPU error state is unavailable".to_owned(),
+                reason: "GPU error state was poisoned by an earlier panic".to_owned(),
             })?;
-        if let Some(reason) = errors.pop_front() {
-            return Err(CoreError::GpuExecution { stage, reason });
+        if errors.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        let reason = errors.join("; ");
+        errors.clear();
+        Err(CoreError::GpuExecution { stage, reason })
     }
 
     fn gpu(&self) -> Result<&GpuState, CoreError> {
@@ -725,73 +572,189 @@ impl RendererState {
             reason: "renderer is not initialized".to_owned(),
         })
     }
+}
 
-    fn target(
-        &self,
-        owner: usize,
-        handle: RenderTargetHandle,
-    ) -> Result<&OffscreenTarget, CoreError> {
-        let index = self.target_index(owner, handle)?;
-        self.targets
-            .get(index)
-            .and_then(|slot| slot.value.as_ref())
-            .ok_or(CoreError::Handle(HandleError::Destroyed))
+/// Lavret renders through Direct3D 12 only, so every machine uses the same backend.
+fn dx12_instance() -> Instance {
+    let mut descriptor = InstanceDescriptor::new_without_display_handle();
+    descriptor.backends = Backends::DX12;
+    Instance::new(descriptor)
+}
+
+/// # Safety
+///
+/// `window` must be a valid `HWND` that outlives the returned surface.
+#[allow(unsafe_code)]
+unsafe fn create_surface(
+    instance: &Instance,
+    window: NonZeroIsize,
+) -> Result<Surface<'static>, CoreError> {
+    // SAFETY: forwarded from this function's contract.
+    unsafe {
+        instance.create_surface_unsafe(SurfaceTargetUnsafe::RawHandle {
+            raw_display_handle: Some(RawDisplayHandle::Windows(WindowsDisplayHandle::new())),
+            raw_window_handle: RawWindowHandle::Win32(Win32WindowHandle::new(window)),
+        })
     }
+    .map_err(|error| CoreError::GpuExecution {
+        stage: "surface creation",
+        reason: error.to_string(),
+    })
+}
 
-    fn target_mut(
-        &mut self,
-        owner: usize,
-        handle: RenderTargetHandle,
-    ) -> Result<&mut OffscreenTarget, CoreError> {
-        let index = self.target_index(owner, handle)?;
-        self.targets
-            .get_mut(index)
-            .and_then(|slot| slot.value.as_mut())
-            .ok_or(CoreError::Handle(HandleError::Destroyed))
-    }
+fn configure_surface(
+    gpu: &GpuState,
+    surface: Surface<'static>,
+    width: u32,
+    height: u32,
+) -> Result<SurfaceRenderer<'static>, CoreError> {
+    let capabilities = surface.get_capabilities(&gpu.device_handle.adapter);
+    let format = [TextureFormat::Bgra8Unorm, TextureFormat::Rgba8Unorm]
+        .into_iter()
+        .find(|format| capabilities.formats.contains(format))
+        .ok_or_else(|| CoreError::UnsupportedOperation {
+            operation: "surface creation",
+            reason: "the window surface has no 8-bit unorm color format".to_owned(),
+        })?;
+    let alpha_mode = if capabilities
+        .alpha_modes
+        .contains(&CompositeAlphaMode::Opaque)
+    {
+        CompositeAlphaMode::Opaque
+    } else {
+        capabilities.alpha_modes.first().copied().ok_or_else(|| {
+            CoreError::UnsupportedOperation {
+                operation: "surface creation",
+                reason: "the window surface has no supported alpha mode".to_owned(),
+            }
+        })?
+    };
+    SurfaceRenderer::new(
+        surface,
+        SurfaceRendererConfiguration {
+            usage: TextureUsages::RENDER_ATTACHMENT,
+            formats: vec![format],
+            width,
+            height,
+            present_mode: PresentMode::Fifo,
+            desired_maximum_frame_latency: 2,
+            alpha_mode,
+            view_formats: Vec::new(),
+        },
+        Some(TextureConfiguration {
+            usage: TextureUsages::RENDER_ATTACHMENT | TextureUsages::TEXTURE_BINDING,
+            format: TARGET_FORMAT,
+            alpha_conversion: None,
+        }),
+        gpu.device_handle.clone(),
+    )
+    .map_err(|error| CoreError::GpuExecution {
+        stage: "surface creation",
+        reason: error.to_string(),
+    })
+}
 
-    fn target_index(&self, owner: usize, handle: RenderTargetHandle) -> Result<usize, CoreError> {
-        if handle.owner != owner {
-            return Err(CoreError::Handle(HandleError::Foreign));
-        }
-        let index =
-            usize::try_from(handle.slot).map_err(|_| CoreError::Handle(HandleError::Invalid))?;
-        let slot = self
-            .targets
-            .get(index)
-            .ok_or(CoreError::Handle(HandleError::Invalid))?;
-        if slot.generation != handle.generation {
-            return Err(CoreError::Handle(HandleError::Stale));
-        }
-        Ok(index)
-    }
+fn create_gpu(
+    instance: Instance,
+    power_preference: PowerPreference,
+    compatible_surface: Option<&Surface<'_>>,
+) -> Result<(GpuState, Diagnostic), CoreError> {
+    let adapter = pollster::block_on(instance.request_adapter(&RequestAdapterOptions {
+        power_preference: match power_preference {
+            PowerPreference::LowPower => wgpu::PowerPreference::LowPower,
+            PowerPreference::HighPerformance => wgpu::PowerPreference::HighPerformance,
+        },
+        force_fallback_adapter: false,
+        compatible_surface,
+        ..RequestAdapterOptions::default()
+    }))
+    .map_err(|_| CoreError::AdapterUnavailable)?;
+    let adapter_info = adapter.get_info();
+    let (device, queue) = pollster::block_on(adapter.request_device(&DeviceDescriptor {
+        label: Some("rendering device"),
+        ..DeviceDescriptor::default()
+    }))
+    .map_err(|error| CoreError::DeviceCreation {
+        reason: error.to_string(),
+    })?;
+    let dimension_limit = device.limits().max_texture_dimension_2d;
+    let max_buffer_size = device.limits().max_buffer_size;
 
-    fn surface_mut(
-        &mut self,
-        owner: usize,
-        handle: SurfaceHandle,
-    ) -> Result<&mut PresentationSurface, CoreError> {
-        let index = self.surface_index(owner, handle)?;
-        self.surfaces
-            .get_mut(index)
-            .and_then(|slot| slot.value.as_mut())
-            .ok_or(CoreError::Handle(HandleError::Destroyed))
-    }
+    let device_lost = Arc::new(AtomicBool::new(false));
+    let callback_device_lost = Arc::clone(&device_lost);
+    device.set_device_lost_callback(move |_, _| {
+        callback_device_lost.store(true, Ordering::Release);
+    });
+    let uncaptured_errors = Arc::new(Mutex::new(Vec::new()));
+    let callback_errors = Arc::clone(&uncaptured_errors);
+    device.on_uncaptured_error(Arc::new(move |error| {
+        // A poisoned lock means an earlier panic already failed the call that owns the state.
+        if let Ok(mut errors) = callback_errors.lock() {
+            errors.push(error.to_string());
+        }
+    }));
 
-    fn surface_index(&self, owner: usize, handle: SurfaceHandle) -> Result<usize, CoreError> {
-        if handle.owner != owner {
-            return Err(CoreError::Handle(HandleError::Foreign));
-        }
-        let index =
-            usize::try_from(handle.slot).map_err(|_| CoreError::Handle(HandleError::Invalid))?;
-        let slot = self
-            .surfaces
-            .get(index)
-            .ok_or(CoreError::Handle(HandleError::Invalid))?;
-        if slot.generation != handle.generation {
-            return Err(CoreError::Handle(HandleError::Stale));
-        }
-        Ok(index)
+    let render_settings = RenderSettings::default();
+    let atlas_config = render_settings.memory_settings.image_atlas_config;
+    // Vello clamps the atlas to the device limit the same way when the renderer is created.
+    let atlas_limit = dimension_limit.min(u32::from(u16::MAX)) as u16;
+    let atlas_size = (
+        atlas_config.atlas_size.0.clamp(1, atlas_limit),
+        atlas_config.atlas_size.1.clamp(1, atlas_limit),
+    );
+    let target_config = RenderTargetConfig {
+        format: TARGET_FORMAT,
+        width: 1,
+        height: 1,
+    };
+    let (renderer, resources) = Renderer::new_with(&device, &target_config, render_settings);
+    let mut image_cache = ImageCache::default();
+    image_cache.set_max_image_size(atlas_size);
+    let diagnostic = Diagnostic {
+        code: DiagnosticCode::RendererInitialized,
+        severity: DiagnosticSeverity::Information,
+        document: None,
+        node: None,
+        message: "The GPU renderer was initialized".to_owned(),
+        context: vec![
+            context("adapter", adapter_info.name),
+            context("backend", format!("{:?}", adapter_info.backend)),
+            context("device_type", format!("{:?}", adapter_info.device_type)),
+            context("driver", adapter_info.driver),
+            context("max_texture_dimension_2d", dimension_limit.to_string()),
+            context("max_buffer_size", max_buffer_size.to_string()),
+            context(
+                "image_atlas_size",
+                format!("{}x{}", atlas_size.0, atlas_size.1),
+            ),
+            context(
+                "image_atlas_max_count",
+                atlas_config.max_atlases.to_string(),
+            ),
+        ],
+    };
+    let gpu = GpuState {
+        renderer,
+        resources,
+        image_cache,
+        device_handle: DeviceHandle {
+            instance,
+            adapter,
+            device,
+            queue,
+        },
+        device_lost,
+        uncaptured_errors,
+        scene: Scene::new_with(1, 1, RenderSettings::default().level),
+        depth: None,
+    };
+    Ok((gpu, diagnostic))
+}
+
+fn context(key: &str, value: String) -> DiagnosticContext {
+    DiagnosticContext {
+        key: key.to_owned(),
+        value,
     }
 }
 
@@ -802,8 +765,8 @@ fn validate_requested_dimensions(width: u32, height: u32) -> Result<(), CoreErro
             reason: "width and height must be positive".to_owned(),
         });
     }
-    let _ = dimension_u16(width)?;
-    let _ = dimension_u16(height)?;
+    dimension_u16(width)?;
+    dimension_u16(height)?;
     Ok(())
 }
 
@@ -831,20 +794,6 @@ fn create_texture(device: &wgpu::Device, width: u32, height: u32) -> Texture {
     })
 }
 
-fn target_capacity_error() -> CoreError {
-    CoreError::ResourceLimit {
-        resource: "render target".to_owned(),
-        limit: "render-target handle capacity".to_owned(),
-    }
-}
-
-fn surface_capacity_error() -> CoreError {
-    CoreError::ResourceLimit {
-        resource: "presentation surface".to_owned(),
-        limit: "surface handle capacity".to_owned(),
-    }
-}
-
 fn device_dimension_error(width: u32, height: u32, limit: u32) -> CoreError {
     CoreError::ResourceLimit {
         resource: format!("render target {width}x{height}"),
@@ -856,5 +805,46 @@ fn readback_size_error(width: u32, height: u32) -> CoreError {
     CoreError::ResourceLimit {
         resource: format!("RGBA8 readback {width}x{height}"),
         limit: "addressable tightly packed pixel buffer".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::resources::ResourceStore;
+    use crate::{DocumentSource, Viewport, upstream};
+
+    #[test]
+    fn rendering_recreates_a_lost_device_and_keeps_the_target_usable() {
+        let owner = Owner::allocate().unwrap();
+        let store = Arc::new(ResourceStore::new(owner));
+        let mut document = upstream::create_document(
+            &DocumentSource::new("<div style='width:8px;height:8px;background:red'></div>"),
+            Viewport::new(16.0, 16.0, 1.0),
+            store.provider(),
+        )
+        .unwrap();
+        document.resolve(0.0);
+        let mut renderer = RendererState::new(PowerPreference::default());
+        let (target, _) = renderer.create_target(owner, 16, 16).unwrap();
+        renderer.render(owner, target, &mut document).unwrap();
+
+        let device = renderer.gpu().unwrap().device_handle.device.clone();
+        device.destroy();
+        let _ = device.poll(PollType::wait_indefinitely());
+
+        renderer.render(owner, target, &mut document).unwrap();
+        let pixels = renderer.readback(owner, target).unwrap().pixels;
+        // The div starts at the 8px body margin, so (10, 10) lies inside it.
+        let index = (10 * 16 + 10) * 4;
+        assert_eq!(&pixels[index..index + 4], &[255, 0, 0, 255]);
+        assert!(
+            renderer
+                .take_diagnostics()
+                .iter()
+                .any(|diagnostic| diagnostic.code == DiagnosticCode::DeviceLost)
+        );
     }
 }
