@@ -38,6 +38,15 @@ struct StoredResource {
     bytes: Bytes,
 }
 
+/// Supplies resources that were not registered, on the first request for their URI.
+///
+/// Blitz requires the resource provider to be `Send + Sync`; the core calls the loader only on its
+/// owning thread.
+pub trait ResourceLoader: Send + Sync {
+    /// Returns the bytes for a `memory:` URI, `None` when the URI is unknown, or an error message.
+    fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String>;
+}
+
 /// A document request for a URI that was not registered yet.
 ///
 /// The request stays open instead of failing, because Blitz never retries a failed image
@@ -52,8 +61,10 @@ struct PendingFetch {
 struct ResourceState {
     slots: SlotTable<StoredResource>,
     by_uri: HashMap<String, u32>,
-    missing_uris: Vec<String>,
+    /// URIs that no document could load, with the loader error when there was one.
+    missing: Vec<(String, Option<String>)>,
     pending: Vec<PendingFetch>,
+    loader: Option<Arc<dyn ResourceLoader>>,
 }
 
 /// The in-memory resource registry shared by every document of one core.
@@ -141,6 +152,50 @@ impl ResourceStore {
         })
     }
 
+    pub(crate) fn set_loader(&self, loader: Arc<dyn ResourceLoader>) -> Result<(), CoreError> {
+        self.write()?.loader = Some(loader);
+        Ok(())
+    }
+
+    /// Returns the bytes of a registered resource, asking the loader for an unknown URI.
+    ///
+    /// A loaded resource is registered without a handle and completes open requests for it.
+    pub(crate) fn read(&self, uri: &str) -> Result<Option<Bytes>, String> {
+        let loader = {
+            let state = self.write().map_err(|error| error.to_string())?;
+            if let Some(resource) = state
+                .by_uri
+                .get(uri)
+                .and_then(|slot| state.slots.get_slot(*slot))
+            {
+                return Ok(Some(resource.bytes.clone()));
+            }
+            state.loader.clone()
+        };
+        let Some(loader) = loader else {
+            return Ok(None);
+        };
+        let Some(bytes) = loader.load(uri)? else {
+            return Ok(None);
+        };
+        let bytes = Bytes::from(bytes);
+        let mut state = self.write().map_err(|error| error.to_string())?;
+        let resource = StoredResource {
+            uri: uri.to_owned(),
+            kind: kind_of(uri),
+            bytes: bytes.clone(),
+        };
+        let (slot, _) = state
+            .slots
+            .insert(resource, "resource")
+            .map_err(|error| error.to_string())?;
+        state.by_uri.insert(uri.to_owned(), slot);
+        let completed = take_pending(&mut state, uri);
+        drop(state);
+        complete(completed, uri, &bytes);
+        Ok(Some(bytes))
+    }
+
     /// Drops the open requests of a document that no longer exists.
     pub(crate) fn forget_document(&self, document: usize) -> Result<(), CoreError> {
         self.write()?
@@ -160,8 +215,8 @@ impl ResourceStore {
         Ok((removed.uri, removed.kind))
     }
 
-    pub(crate) fn take_missing(&self) -> Result<Vec<String>, CoreError> {
-        Ok(std::mem::take(&mut self.write()?.missing_uris))
+    pub(crate) fn take_missing(&self) -> Result<Vec<(String, Option<String>)>, CoreError> {
+        Ok(std::mem::take(&mut self.write()?.missing))
     }
 
     fn write(&self) -> Result<RwLockWriteGuard<'_, ResourceState>, CoreError> {
@@ -197,6 +252,20 @@ fn complete(completed: Vec<PendingFetch>, uri: &str, bytes: &Bytes) -> Vec<usize
     documents
 }
 
+/// The resource kind a loaded URI gets from its file extension.
+fn kind_of(uri: &str) -> ResourceKind {
+    let extension = uri
+        .rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .unwrap_or_default();
+    match extension.as_str() {
+        "css" => ResourceKind::AuthorStylesheet,
+        "svg" => ResourceKind::SvgDocument,
+        "woff" | "woff2" | "ttf" | "otf" | "ttc" => ResourceKind::Font,
+        _ => ResourceKind::RasterImage,
+    }
+}
+
 fn stored(source: ResourceSource) -> StoredResource {
     StoredResource {
         uri: source.uri,
@@ -212,6 +281,14 @@ struct MemoryNetProvider {
 impl NetProvider for MemoryNetProvider {
     fn fetch(&self, doc_id: usize, request: Request, handler: Box<dyn NetHandler>) {
         let uri = request.url.as_str().to_owned();
+        let failure = match self.store.read(&uri) {
+            Ok(Some(bytes)) => {
+                handler.bytes(uri, bytes);
+                return;
+            }
+            Ok(None) => None,
+            Err(reason) => Some(reason),
+        };
         let Ok(mut state) = self.store.state.write() else {
             handler.error(
                 uri,
@@ -219,26 +296,13 @@ impl NetProvider for MemoryNetProvider {
             );
             return;
         };
-        let bytes = state
-            .by_uri
-            .get(&uri)
-            .and_then(|slot| state.slots.get_slot(*slot))
-            .map(|resource| resource.bytes.clone());
-        match bytes {
-            Some(bytes) => {
-                drop(state);
-                handler.bytes(uri, bytes);
-            }
-            None => {
-                if !state.missing_uris.contains(&uri) {
-                    state.missing_uris.push(uri.clone());
-                }
-                state.pending.push(PendingFetch {
-                    document: doc_id,
-                    uri,
-                    handler,
-                });
-            }
+        if !state.missing.iter().any(|(missing, _)| *missing == uri) {
+            state.missing.push((uri.clone(), failure));
         }
+        state.pending.push(PendingFetch {
+            document: doc_id,
+            uri,
+            handler,
+        });
     }
 }

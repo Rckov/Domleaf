@@ -1,11 +1,12 @@
 use engine_core::{DiagnosticCode, DiagnosticSeverity, DocumentHandle, NodeHandle};
 
 use crate::{
-    ENGINE_DIAGNOSTIC_CAPABILITY_UNAVAILABLE, ENGINE_DIAGNOSTIC_DEVICE_LOST,
-    ENGINE_DIAGNOSTIC_INFORMATION, ENGINE_DIAGNOSTIC_MISSING_RESOURCE,
-    ENGINE_DIAGNOSTIC_RENDERER_INITIALIZED, ENGINE_DIAGNOSTIC_WARNING, Engine, EngineDiagnostic,
-    EngineDiagnosticArray, EngineDiagnosticContext, borrow_engine, free_bytes, into_owned_bytes,
-    leak_slice, reclaim_slice, require_output, run_ffi_call, write_output,
+    ENGINE_DIAGNOSTIC_BINDING_ERROR, ENGINE_DIAGNOSTIC_CAPABILITY_UNAVAILABLE,
+    ENGINE_DIAGNOSTIC_DEVICE_LOST, ENGINE_DIAGNOSTIC_INFORMATION,
+    ENGINE_DIAGNOSTIC_MISSING_RESOURCE, ENGINE_DIAGNOSTIC_RENDERER_INITIALIZED,
+    ENGINE_DIAGNOSTIC_WARNING, Engine, EngineDiagnostic, EngineDiagnosticArray,
+    EngineDiagnosticContext, borrow_engine, free_bytes, into_owned_bytes, leak_slice,
+    reclaim_slice, require_output, run_ffi_call, write_output,
 };
 
 fn convert_diagnostic_code(code: DiagnosticCode) -> u32 {
@@ -14,6 +15,7 @@ fn convert_diagnostic_code(code: DiagnosticCode) -> u32 {
         DiagnosticCode::MissingResource => ENGINE_DIAGNOSTIC_MISSING_RESOURCE,
         DiagnosticCode::CapabilityUnavailable => ENGINE_DIAGNOSTIC_CAPABILITY_UNAVAILABLE,
         DiagnosticCode::DeviceLost => ENGINE_DIAGNOSTIC_DEVICE_LOST,
+        DiagnosticCode::BindingError => ENGINE_DIAGNOSTIC_BINDING_ERROR,
     }
 }
 

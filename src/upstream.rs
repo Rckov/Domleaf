@@ -115,6 +115,23 @@ pub(crate) fn is_descendant(document: &HtmlDocument, ancestor: NodeId, node: Nod
     false
 }
 
+/// Returns the border box of a node in document coordinates.
+///
+/// Blitz subtracts the scroll offset of the node itself from its client rectangle, while CSSOM
+/// View defines the rectangle independently of the element's own scroll position, so the offset
+/// is added back.
+pub(crate) fn border_box(document: &HtmlDocument, node: NodeId) -> Option<Rect> {
+    let rect = document.get_client_bounding_rect(node)?;
+    let own = document.get_node(node)?.scroll_offset();
+    let viewport = document.viewport_scroll();
+    Some(Rect::new(
+        rect.x + viewport.x + own.x,
+        rect.y + viewport.y + own.y,
+        rect.width,
+        rect.height,
+    ))
+}
+
 /// Returns the padding box of the node or its nearest ancestor that is a scroll container, or
 /// the viewport when there is none.
 pub(crate) fn scrollport(
@@ -133,16 +150,14 @@ pub(crate) fn scrollport(
                 || is_scroll_overflow(styles.get_box().overflow_y)
         });
         if scrolls {
-            let rect = document.get_client_bounding_rect(id).ok_or_else(|| {
-                CoreError::DocumentFailure {
-                    stage: "scrollport query",
-                    reason: "scroll container has no border-box geometry".to_owned(),
-                }
+            let rect = border_box(document, id).ok_or_else(|| CoreError::DocumentFailure {
+                stage: "scrollport query",
+                reason: "scroll container has no border-box geometry".to_owned(),
             })?;
             let border = entry.final_layout().border;
             return Ok(Rect::new(
-                rect.x + scroll.x + f64::from(border.left),
-                rect.y + scroll.y + f64::from(border.top),
+                rect.origin.x + f64::from(border.left),
+                rect.origin.y + f64::from(border.top),
                 f64::from(entry.client_width()),
                 f64::from(entry.client_height()),
             ));

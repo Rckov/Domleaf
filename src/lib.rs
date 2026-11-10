@@ -2,6 +2,7 @@
 
 #![deny(unsafe_code)]
 
+mod binding;
 mod core;
 mod diagnostics;
 mod document;
@@ -14,6 +15,7 @@ mod resources;
 mod shell;
 mod upstream;
 
+pub use binding::{ModelHost, ObjectRef, Value};
 pub use core::Core;
 pub use diagnostics::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSeverity};
 pub use document::{
@@ -28,5 +30,5 @@ pub use input::{
     PointerId, PointerKind, UiEvent, UiEventData, UiEventKind,
 };
 pub use renderer::{RenderResult, Rgba8Readback};
-pub use resources::{ResourceKind, ResourceSource};
+pub use resources::{ResourceKind, ResourceLoader, ResourceSource};
 pub use shell::{Cursor, ShellRequests};
