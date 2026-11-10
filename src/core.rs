@@ -12,12 +12,13 @@ use crate::handles::{Owner, SlotTable};
 use crate::input::{self, Dispatch, SemanticCapture, SemanticEvent};
 use crate::renderer::RendererState;
 use crate::resources::ResourceStore;
+use crate::shell::DocumentShell;
 use crate::upstream;
 use crate::{
     CoreError, CoreOptions, DiagnosticContext, DocumentHandle, DocumentSource, HandleError,
     InputEvent, NodeAttribute, NodeHandle, NodeKind, NodeSnapshot, Point, Rect, RenderResult,
-    RenderTargetHandle, ResourceHandle, ResourceKind, ResourceSource, Rgba8Readback, SurfaceHandle,
-    UiEvent, UiEventData, UiEventKind, Viewport,
+    RenderTargetHandle, ResourceHandle, ResourceKind, ResourceSource, Rgba8Readback, ShellRequests,
+    SurfaceHandle, UiEvent, UiEventData, UiEventKind, Viewport,
 };
 
 /// The in-memory document engine bound to the thread that created it.
@@ -34,6 +35,7 @@ pub struct Core {
 
 pub(crate) struct DocumentState {
     pub(crate) document: HtmlDocument,
+    shell: Arc<DocumentShell>,
     viewport: Viewport,
     /// Node slots handed out for this document, keyed by the Blitz node.
     node_slots: HashMap<NodeId, u32>,
@@ -85,9 +87,16 @@ impl Core {
         self.check_thread()?;
         validate_viewport(viewport)?;
         validate_document_source(&mut source)?;
-        let document = upstream::create_document(&source, viewport, self.resources.provider())?;
+        let shell = Arc::new(DocumentShell::default());
+        let document = upstream::create_document(
+            &source,
+            viewport,
+            self.resources.provider(),
+            Arc::clone(&shell),
+        )?;
         let state = DocumentState {
             document,
+            shell,
             viewport,
             node_slots: HashMap::new(),
             dirty: true,
@@ -112,8 +121,13 @@ impl Core {
     ) -> Result<(), CoreError> {
         self.check_thread()?;
         validate_document_source(&mut source)?;
-        let viewport = self.document(handle)?.viewport;
-        let replacement = upstream::create_document(&source, viewport, self.resources.provider())?;
+        let current = self.document(handle)?;
+        let replacement = upstream::create_document(
+            &source,
+            current.viewport,
+            self.resources.provider(),
+            Arc::clone(&current.shell),
+        )?;
         let (slot, generation) = handle.decode(self.owner)?;
         let state = self.documents.get_mut(slot, generation)?;
         release_all_nodes(&mut self.nodes, state);
@@ -586,6 +600,15 @@ impl Core {
     pub fn is_animating(&self, document: DocumentHandle) -> Result<bool, CoreError> {
         self.check_thread()?;
         Ok(self.document(document)?.document.is_animating())
+    }
+
+    /// Takes the cursor, clipboard, input method, title and redraw requests of a document.
+    pub fn take_shell_requests(
+        &self,
+        document: DocumentHandle,
+    ) -> Result<ShellRequests, CoreError> {
+        self.check_thread()?;
+        Ok(self.document(document)?.shell.take())
     }
 
     pub fn border_box(

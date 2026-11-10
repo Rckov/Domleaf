@@ -1,18 +1,20 @@
 use std::sync::Arc;
 
 use blitz_dom::{DocumentConfig, LocalName, Namespace, NodeId, QualName};
-use blitz_html::HtmlDocument;
+use blitz_html::{HtmlDocument, HtmlProvider};
 use blitz_traits::net::NetProvider;
 use blitz_traits::shell::Viewport as BlitzViewport;
 
 use style::values::computed::Overflow;
 
+use crate::shell::DocumentShell;
 use crate::{ColorScheme, CoreError, DocumentSource, Rect, Viewport};
 
 pub(crate) fn create_document(
     source: &DocumentSource,
     viewport: Viewport,
     provider: Arc<dyn NetProvider>,
+    shell: Arc<DocumentShell>,
 ) -> Result<HtmlDocument, CoreError> {
     let config = DocumentConfig {
         viewport: Some(to_blitz_viewport(viewport)?),
@@ -23,6 +25,8 @@ pub(crate) fn create_document(
                 .unwrap_or_else(|| "memory:/".to_owned()),
         ),
         net_provider: Some(provider),
+        shell_provider: Some(shell),
+        html_parser_provider: Some(Arc::new(HtmlProvider)),
         ..DocumentConfig::default()
     };
     let mut document = HtmlDocument::from_html(&source.html, config);

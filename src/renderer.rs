@@ -824,6 +824,7 @@ mod tests {
             &DocumentSource::new("<div style='width:8px;height:8px;background:red'></div>"),
             Viewport::new(16.0, 16.0, 1.0),
             store.provider(),
+            Arc::default(),
         )
         .unwrap();
         document.resolve(0.0);
