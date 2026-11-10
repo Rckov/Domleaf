@@ -38,12 +38,4 @@ impl Rect {
             size: Size::new(width, height),
         }
     }
-
-    #[must_use]
-    pub fn contains(self, point: Point) -> bool {
-        point.x >= self.origin.x
-            && point.y >= self.origin.y
-            && point.x < self.origin.x + self.size.width
-            && point.y < self.origin.y + self.size.height
-    }
 }

@@ -6,7 +6,7 @@ rust-version = "1.91"
 publish = false
 
 [lib]
-crate-type = ["cdylib", "staticlib"]
+crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 engine-core = { path = ".." }

@@ -176,8 +176,6 @@ pub enum InputEvent {
 pub enum UiEventKind {
     Click,
     Input,
-    Change,
-    Submit,
     Focus,
     Blur,
 }
@@ -363,7 +361,7 @@ pub(crate) fn translate(event: InputEvent, scroll: Point) -> Result<Dispatch, Co
             delta_y,
             modifiers,
         } => {
-            validate_point(position)?;
+            validate_point(position, "input position")?;
             if !delta_x.is_finite() || !delta_y.is_finite() {
                 return Err(CoreError::InvalidArgument {
                     name: "wheel delta",
@@ -441,7 +439,7 @@ fn pointer_event(
     modifiers: Modifiers,
     scroll: Point,
 ) -> Result<BlitzPointerEvent, CoreError> {
-    validate_point(position)?;
+    validate_point(position, "input position")?;
     Ok(BlitzPointerEvent {
         id: match identity.kind {
             PointerKind::Mouse => BlitzPointerId::Mouse,
@@ -566,33 +564,37 @@ fn key_event(
 fn key_to_blitz(key: Key) -> BlitzKey {
     match key {
         Key::Character(character) => BlitzKey::Character(character),
-        Key::Named(NamedKey::Space) => BlitzKey::Character(" ".to_owned()),
-        Key::Named(named) => BlitzKey::Named(match named {
-            NamedKey::Alt => BlitzNamedKey::Alt,
-            NamedKey::ArrowDown => BlitzNamedKey::ArrowDown,
-            NamedKey::ArrowLeft => BlitzNamedKey::ArrowLeft,
-            NamedKey::ArrowRight => BlitzNamedKey::ArrowRight,
-            NamedKey::ArrowUp => BlitzNamedKey::ArrowUp,
-            NamedKey::Backspace => BlitzNamedKey::Backspace,
-            NamedKey::Control => BlitzNamedKey::Control,
-            NamedKey::Delete => BlitzNamedKey::Delete,
-            NamedKey::End => BlitzNamedKey::End,
-            NamedKey::Enter => BlitzNamedKey::Enter,
-            NamedKey::Escape => BlitzNamedKey::Escape,
-            NamedKey::Home => BlitzNamedKey::Home,
-            NamedKey::Insert => BlitzNamedKey::Insert,
-            NamedKey::Meta => BlitzNamedKey::Meta,
-            NamedKey::PageDown => BlitzNamedKey::PageDown,
-            NamedKey::PageUp => BlitzNamedKey::PageUp,
-            NamedKey::Shift => BlitzNamedKey::Shift,
-            NamedKey::Tab => BlitzNamedKey::Tab,
-            NamedKey::Space => BlitzNamedKey::Unidentified,
-        }),
+        Key::Named(named) => named_key_to_blitz(named),
         Key::Unidentified => BlitzKey::Named(BlitzNamedKey::Unidentified),
     }
 }
 
-fn validate_point(point: Point) -> Result<(), CoreError> {
+fn named_key_to_blitz(key: NamedKey) -> BlitzKey {
+    match key {
+        // The UI Events key value of the space bar is the character itself.
+        NamedKey::Space => BlitzKey::Character(" ".to_owned()),
+        NamedKey::Alt => BlitzKey::Named(BlitzNamedKey::Alt),
+        NamedKey::ArrowDown => BlitzKey::Named(BlitzNamedKey::ArrowDown),
+        NamedKey::ArrowLeft => BlitzKey::Named(BlitzNamedKey::ArrowLeft),
+        NamedKey::ArrowRight => BlitzKey::Named(BlitzNamedKey::ArrowRight),
+        NamedKey::ArrowUp => BlitzKey::Named(BlitzNamedKey::ArrowUp),
+        NamedKey::Backspace => BlitzKey::Named(BlitzNamedKey::Backspace),
+        NamedKey::Control => BlitzKey::Named(BlitzNamedKey::Control),
+        NamedKey::Delete => BlitzKey::Named(BlitzNamedKey::Delete),
+        NamedKey::End => BlitzKey::Named(BlitzNamedKey::End),
+        NamedKey::Enter => BlitzKey::Named(BlitzNamedKey::Enter),
+        NamedKey::Escape => BlitzKey::Named(BlitzNamedKey::Escape),
+        NamedKey::Home => BlitzKey::Named(BlitzNamedKey::Home),
+        NamedKey::Insert => BlitzKey::Named(BlitzNamedKey::Insert),
+        NamedKey::Meta => BlitzKey::Named(BlitzNamedKey::Meta),
+        NamedKey::PageDown => BlitzKey::Named(BlitzNamedKey::PageDown),
+        NamedKey::PageUp => BlitzKey::Named(BlitzNamedKey::PageUp),
+        NamedKey::Shift => BlitzKey::Named(BlitzNamedKey::Shift),
+        NamedKey::Tab => BlitzKey::Named(BlitzNamedKey::Tab),
+    }
+}
+
+pub(crate) fn validate_point(point: Point, name: &'static str) -> Result<(), CoreError> {
     if point.x.is_finite()
         && point.y.is_finite()
         && point.x.abs() <= f64::from(f32::MAX)
@@ -601,7 +603,7 @@ fn validate_point(point: Point) -> Result<(), CoreError> {
         Ok(())
     } else {
         Err(CoreError::InvalidArgument {
-            name: "input position",
+            name,
             reason: "coordinates must be finite and representable by the document engine"
                 .to_owned(),
         })

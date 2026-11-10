@@ -215,10 +215,8 @@ internal sealed class BindingSet : IDisposable
             {
                 "onclick" => 0,
                 "oninput" => 1,
-                "onchange" => 2,
-                "onsubmit" => 3,
-                "onfocus" => 4,
-                "onblur" => 5,
+                "onfocus" => 2,
+                "onblur" => 3,
                 _ => null,
             };
             if (eventKind is { } kind && template.Single is { } eventPlaceholder)
@@ -234,7 +232,6 @@ internal sealed class BindingSet : IDisposable
             if (template.Single is { TwoWay: true, Expression: PathExpression path })
             {
                 _events[new EventKey(node, 1)] = new EventBinding(path, root, scope, _converters, write: true);
-                _events[new EventKey(node, 2)] = new EventBinding(path, root, scope, _converters, write: true);
             }
         }
     }
@@ -531,7 +528,7 @@ internal sealed class BindingSet : IDisposable
     private void RemoveEvents(ulong node)
     {
         NodeSnapshot snapshot = _core.Snapshot(_document, node);
-        for (uint kind = 0; kind <= 5; kind++)
+        for (uint kind = 0; kind <= 3; kind++)
         {
             _events.Remove(new EventKey(node, kind));
         }

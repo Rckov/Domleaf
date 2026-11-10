@@ -1,13 +1,20 @@
-use engine_core::{ResourceKind, ResourceSource};
+use engine_core::{ResourceHandle, ResourceKind, ResourceSource};
 
 use crate::{
     ENGINE_RESOURCE_AUTHOR_STYLESHEET, ENGINE_RESOURCE_FONT, ENGINE_RESOURCE_RASTER_IMAGE,
-    ENGINE_RESOURCE_SVG_DOCUMENT, Engine, EngineResourceSource, NativeCallError, borrow_core,
-    read_slice, read_utf8, require_output, run_ffi_call, write_output,
+    ENGINE_RESOURCE_SVG_DOCUMENT, Engine, EngineResourceSource, NativeCallError, borrow_engine,
+    read_slice, read_utf8, require_output, required, run_ffi_call, write_output,
 };
 
+fn resource(raw: u64) -> Result<ResourceHandle, NativeCallError> {
+    required(ResourceHandle::from_raw(raw), "resource")
+}
+
+/// # Safety
+///
+/// Pointers in `source` must remain valid for this call.
 unsafe fn convert_resource_source(
-    source: EngineResourceSource,
+    source: &EngineResourceSource,
 ) -> Result<ResourceSource, NativeCallError> {
     let kind = match source.kind {
         ENGINE_RESOURCE_AUTHOR_STYLESHEET => ResourceKind::AuthorStylesheet,
@@ -16,12 +23,14 @@ unsafe fn convert_resource_source(
         ENGINE_RESOURCE_FONT => ResourceKind::Font,
         _ => return Err(NativeCallError::invalid("unknown resource kind")),
     };
-    Ok(ResourceSource {
-        uri: unsafe { read_utf8(source.uri)? },
-        media_type: unsafe { read_utf8(source.media_type)? },
-        kind,
-        bytes: unsafe { read_slice(source.data, source.length, "resource data")? }.to_vec(),
-    })
+    // SAFETY: forwarded from the function contract.
+    let (uri, bytes) = unsafe {
+        (
+            read_utf8(source.uri)?,
+            read_slice(source.data, source.length, "resource data")?.to_vec(),
+        )
+    };
+    Ok(ResourceSource { uri, kind, bytes })
 }
 
 /// # Safety
@@ -29,17 +38,20 @@ unsafe fn convert_resource_source(
 /// Source pointers must remain valid for this call. `output` must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_resource_register(
-    core: *mut Engine,
+    engine: *mut Engine,
     source: EngineResourceSource,
     output: *mut u64,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
-        let source = unsafe { convert_resource_source(source)? };
-        let handle = core.inner.register_resource(source)?;
-        let handle = core.resources.intern(handle)?;
-        unsafe { write_output(output, handle) }
+        // SAFETY: required by the function contract.
+        let source = unsafe { convert_resource_source(&source)? };
+        let handle = engine.core.register_resource(source)?;
+        // SAFETY: checked above; writable by the function contract.
+        unsafe { write_output(output, handle.to_raw()) };
+        Ok(())
     })
 }
 
@@ -48,28 +60,31 @@ pub unsafe extern "C" fn engine_resource_register(
 /// Source pointers must remain valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn engine_resource_replace(
-    core: *mut Engine,
-    resource: u64,
+    engine: *mut Engine,
+    resource_handle: u64,
     source: EngineResourceSource,
 ) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let source = unsafe { convert_resource_source(source)? };
-        let resource = core.resources.resolve(resource, "resource")?;
-        core.inner.replace_resource(resource, source)?;
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        // SAFETY: required by the function contract.
+        let source = unsafe { convert_resource_source(&source)? };
+        engine
+            .core
+            .replace_resource(resource(resource_handle)?, source)?;
         Ok(())
     })
 }
 
 /// # Safety
 ///
-/// `core` must be a live pointer returned by `engine_new`.
+/// `engine` must be a live pointer returned by `engine_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_resource_remove(core: *mut Engine, resource: u64) -> u32 {
-    run_ffi_call(core, || {
-        let core = unsafe { borrow_core(core)? };
-        let resource = core.resources.resolve(resource, "resource")?;
-        core.inner.remove_resource(resource)?;
+pub unsafe extern "C" fn engine_resource_remove(engine: *mut Engine, resource_handle: u64) -> u32 {
+    run_ffi_call(engine, || {
+        // SAFETY: required by the function contract.
+        let engine = unsafe { borrow_engine(engine)? };
+        engine.core.remove_resource(resource(resource_handle)?)?;
         Ok(())
     })
 }

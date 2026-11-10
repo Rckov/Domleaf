@@ -19,6 +19,7 @@ internal unsafe struct NativeStringView
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeOptions
 {
+    public uint Size;
     public uint PowerPreference;
 }
 
@@ -44,7 +45,6 @@ internal struct NativeViewport
 internal unsafe struct NativeResourceSource
 {
     public NativeStringView Uri;
-    public NativeStringView MediaType;
     public uint Kind;
     public byte* Data;
     public nuint Length;

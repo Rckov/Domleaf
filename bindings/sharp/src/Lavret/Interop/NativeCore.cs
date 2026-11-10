@@ -6,8 +6,9 @@ namespace Lavret.Interop;
 
 internal sealed unsafe class NativeCore : IDisposable
 {
-    private const uint AbiVersion = 2;
-    private const uint DocumentFailureStatus = 13;
+    private const uint AbiVersion = 3;
+    private const uint DocumentFailureStatus = 12;
+    private const uint NoFrameStatus = 20;
 
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private nint _handle;
@@ -22,7 +23,8 @@ internal sealed unsafe class NativeCore : IDisposable
         }
 
         nint handle = 0;
-        Check(NativeMethods.New(new NativeOptions { PowerPreference = 1 }, &handle));
+        NativeOptions options = new() { Size = (uint)sizeof(NativeOptions), PowerPreference = 1 };
+        Check(NativeMethods.New(&options, &handle));
         _handle = handle;
     }
 
@@ -62,14 +64,12 @@ internal sealed unsafe class NativeCore : IDisposable
     {
         CheckThread();
         using Utf8String uri = new(resource.Uri);
-        using Utf8String mediaType = new(resource.MediaType);
         ReadOnlySpan<byte> content = resource.Content.Span;
         fixed (byte* data = content)
         {
             NativeResourceSource source = new()
             {
                 Uri = uri.View,
-                MediaType = mediaType.View,
                 Kind = (uint)resource.Kind,
                 Data = data,
                 Length = (nuint)content.Length,
@@ -249,7 +249,11 @@ internal sealed unsafe class NativeCore : IDisposable
     public void Render(ulong document, ulong surface)
     {
         NativeRenderResult result = default;
-        Check(NativeMethods.RenderSurface(_handle, document, surface, &result));
+        uint status = NativeMethods.RenderSurface(_handle, document, surface, &result);
+        if (status != NoFrameStatus)
+        {
+            Check(status);
+        }
     }
 
     public void Dispatch(ulong document, NativeInputEvent input) =>

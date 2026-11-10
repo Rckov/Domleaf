@@ -14,38 +14,28 @@ const PNG_2X2: &[u8] = &[
     130,
 ];
 
-fn resource(uri: &str, media_type: &str, kind: ResourceKind, bytes: &[u8]) -> ResourceSource {
-    ResourceSource::new(uri, media_type, kind, bytes)
-}
-
 #[test]
 fn registered_stylesheet_raster_svg_and_font_are_loaded_in_memory() {
     let mut core = Core::new(CoreOptions::default()).unwrap();
-    core.register_resource(resource(
+    core.register_resource(ResourceSource::new(
         "memory:/style.css",
-        "text/css",
         ResourceKind::AuthorStylesheet,
         b"html,body{margin:0}#styled{width:73px;height:11px}",
     ))
     .unwrap();
     let raster_resource = core
-        .register_resource(resource(
+        .register_resource(ResourceSource::new(
             "memory:/pixel.png",
-            "image/png",
             ResourceKind::RasterImage,
             PNG_2X2,
         ))
         .unwrap();
-    core.register_resource(resource(
-        "memory:/shape.svg",
-        "image/svg+xml",
-        ResourceKind::SvgDocument,
+    core.register_resource(ResourceSource::new("memory:/shape.svg", ResourceKind::SvgDocument,
         br#"<svg xmlns="http://www.w3.org/2000/svg" width="12" height="8"><rect width="12" height="8" fill="red"/></svg>"#,
     ))
     .unwrap();
-    core.register_resource(resource(
+    core.register_resource(ResourceSource::new(
         "memory:/font.woff2",
-        "font/woff2",
         ResourceKind::Font,
         include_bytes!("fixtures/DejaVuSans.woff2"),
     ))
@@ -82,12 +72,7 @@ fn registered_stylesheet_raster_svg_and_font_are_loaded_in_memory() {
 
     core.replace_resource(
         raster_resource,
-        resource(
-            "memory:/pixel.png",
-            "image/png",
-            ResourceKind::RasterImage,
-            PNG_2X2,
-        ),
+        ResourceSource::new("memory:/pixel.png", ResourceKind::RasterImage, PNG_2X2),
     )
     .unwrap();
     assert!(
@@ -115,9 +100,8 @@ fn registered_stylesheet_raster_svg_and_font_are_loaded_in_memory() {
 fn replacing_and_removing_resources_invalidate_documents() {
     let mut core = Core::new(CoreOptions::default()).unwrap();
     let stylesheet = core
-        .register_resource(resource(
+        .register_resource(ResourceSource::new(
             "memory:/style.css",
-            "text/css",
             ResourceKind::AuthorStylesheet,
             b"#box{width:40px;height:10px}",
         ))
@@ -139,9 +123,8 @@ fn replacing_and_removing_resources_invalidate_documents() {
 
     core.replace_resource(
         stylesheet,
-        resource(
+        ResourceSource::new(
             "memory:/style.css",
-            "text/css",
             ResourceKind::AuthorStylesheet,
             b"#box{width:90px;height:10px}",
         ),
@@ -172,13 +155,49 @@ fn external_and_filesystem_resource_schemes_are_rejected() {
     let mut core = Core::new(CoreOptions::default()).unwrap();
     for uri in ["https://example.com/a.css", "file:///C:/a.css", "C:/a.css"] {
         assert!(matches!(
-            core.register_resource(resource(
+            core.register_resource(ResourceSource::new(
                 uri,
-                "text/css",
                 ResourceKind::AuthorStylesheet,
                 b""
             )),
             Err(CoreError::UnsupportedResourceScheme { .. })
         ));
     }
+}
+
+#[test]
+fn registering_a_resource_keeps_relative_references_and_other_documents_resolved() {
+    let mut core = Core::new(CoreOptions::default()).unwrap();
+    let mut source = DocumentSource::new("<img id='icon' src='icons/a.png'>");
+    source.base_resource_uri = Some("memory:/views/page.html".to_owned());
+    let document = core
+        .create_document(source, Viewport::new(100.0, 100.0, 1.0))
+        .unwrap();
+    let other = core
+        .create_document(
+            DocumentSource::new("<div id='box'></div>"),
+            Viewport::new(100.0, 100.0, 1.0),
+        )
+        .unwrap();
+    core.resolve(document, Duration::ZERO).unwrap();
+    core.resolve(other, Duration::ZERO).unwrap();
+    let icon = core.find_element_by_id(document, "icon").unwrap().unwrap();
+    let other_box = core.find_element_by_id(other, "box").unwrap().unwrap();
+
+    core.register_resource(ResourceSource::new(
+        "memory:/views/icons/a.png",
+        ResourceKind::RasterImage,
+        PNG_2X2,
+    ))
+    .unwrap();
+
+    let attributes = core.snapshot_node(document, icon).unwrap().attributes;
+    assert!(
+        attributes
+            .iter()
+            .any(|attribute| attribute.name == "src" && attribute.value == "icons/a.png")
+    );
+    assert!(core.border_box(other, other_box).is_ok());
+    core.resolve(document, Duration::ZERO).unwrap();
+    assert_eq!(core.border_box(document, icon).unwrap().size.width, 2.0);
 }
