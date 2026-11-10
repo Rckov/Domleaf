@@ -1,0 +1,37 @@
+﻿<component name="taskmgr-users">
+    <template>
+        <header class="header">
+            <div class="heading">
+                <h1>{Strings.NavUsers}</h1>
+                <p>{Sessions.Count | count} {Strings.CountSessions}</p>
+            </div>
+            <div class="toolbar">
+                <button class="command" hidden="{Confirming}" onclick="{Disconnect}"><span class="icon icon-ActionDisconnect"></span>{Strings.ActionDisconnect}</button>
+                <button class="command" hidden="{Confirming}" onclick="{SignOut}"><span class="icon icon-ActionSignOut"></span>{Strings.ActionSignOut}</button>
+                <button class="command danger" hidden="{!Confirming}" onclick="{ConfirmSignOut}"><span class="icon icon-ActionConfirmSignOut"></span>{Strings.ActionConfirmSignOut}</button>
+                <button class="command" hidden="{!Confirming}" onclick="{Cancel}"><span class="icon icon-ActionCancel"></span>{Strings.ActionCancel}</button>
+            </div>
+        </header>
+        <div class="infobar" hidden="{Error == ''}">
+            <span class="icon icon-Warning"></span>
+            <span class="infobar-text">{Error}</span>
+            <button class="infobar-close" onclick="{DismissError}" aria-label="{Strings.ActionCancel}"><span class="icon icon-Close"></span></button>
+        </div>
+        <section class="data-panel">
+            <div class="table-scroll">
+                <table class="data-table users-table">
+                    <thead><tr><th>{Strings.ColumnUser}</th><th>{Strings.ColumnStation}</th><th>{Strings.ColumnState}</th></tr></thead>
+                    <tbody>
+                        <template each="session in Sessions" virtualize item-height="40">
+                            <tr class="data-row {Selected == session ? 'selected' : ''}" onclick="{Select(session)}">
+                                <td class="identity"><span class="chip avatar-{session.User | avatar}">{session.User | initial}</span><span>{session.User}</span></td>
+                                <td class="muted">{session.Station}</td>
+                                <td><span class="state {session.State | sessionTone}">{session.State | session}</span></td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </template>
+</component>

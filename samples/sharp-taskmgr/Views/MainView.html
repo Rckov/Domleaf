@@ -1,0 +1,96 @@
+﻿<!DOCTYPE html>
+<html model="Taskmgr.ViewModels.MainViewModel">
+    <head>
+        <title>Taskmgr</title>
+        <link rel="stylesheet" href="Theme.css">
+        <link rel="stylesheet" href="Icons.css">
+        <link rel="stylesheet" href="Shell.css">
+        <link rel="stylesheet" href="Controls.css">
+        <link rel="stylesheet" href="Table.css">
+        <link rel="stylesheet" href="Performance.css">
+        <link rel="stylesheet" href="Settings.css">
+        <link rel="component" href="ProcessesView.html">
+        <link rel="component" href="PerformanceView.html">
+        <link rel="component" href="HistoryView.html">
+        <link rel="component" href="StartupView.html">
+        <link rel="component" href="UsersView.html">
+        <link rel="component" href="ServicesView.html">
+        <link rel="component" href="SettingsView.html">
+    </head>
+    <body>
+        <div class="app {Settings.Preferences.Theme}">
+            <header class="titlebar" data-window-drag>
+                <div class="brand">
+                    <img class="brand-mark" src="Taskmgr.png" alt="">
+                    <span>Taskmgr</span>
+                </div>
+                <div class="window-actions">
+                    <button class="window-button icon icon-Minimize" window-action="minimize" aria-label="{Strings.WindowMinimize}"></button>
+                    <button class="window-button icon icon-Maximize" window-action="maximize" aria-label="{Strings.WindowMaximize}"></button>
+                    <button class="window-button close icon icon-Close" window-action="close" aria-label="{Strings.WindowClose}"></button>
+                </div>
+            </header>
+            <div class="workspace">
+                <aside class="sidebar">
+                    <nav class="navigation" aria-label="Primary">
+                        <button class="nav-item {Page == 'Processes' ? 'active' : ''}" onclick="{Navigate('Processes')}">
+                            <span class="icon icon-Processes"></span>
+                            <span class="nav-label">{Strings.NavProcesses}</span>
+                            <span class="badge">{ProcessCount | count}</span>
+                        </button>
+                        <button class="nav-item {Page == 'Performance' ? 'active' : ''}" onclick="{Navigate('Performance')}">
+                            <span class="icon icon-Performance"></span>
+                            <span class="nav-label">{Strings.NavPerformance}</span>
+                        </button>
+                        <button class="nav-item {Page == 'History' ? 'active' : ''}" onclick="{Navigate('History')}">
+                            <span class="icon icon-History"></span>
+                            <span class="nav-label">{Strings.NavHistory}</span>
+                        </button>
+                        <button class="nav-item {Page == 'Startup' ? 'active' : ''}" onclick="{Navigate('Startup')}">
+                            <span class="icon icon-Startup"></span>
+                            <span class="nav-label">{Strings.NavStartup}</span>
+                        </button>
+                        <button class="nav-item {Page == 'Users' ? 'active' : ''}" onclick="{Navigate('Users')}">
+                            <span class="icon icon-Users"></span>
+                            <span class="nav-label">{Strings.NavUsers}</span>
+                        </button>
+                        <button class="nav-item {Page == 'Services' ? 'active' : ''}" onclick="{Navigate('Services')}">
+                            <span class="icon icon-Services"></span>
+                            <span class="nav-label">{Strings.NavServices}</span>
+                        </button>
+                        <button class="nav-item settings-link {Page == 'Settings' ? 'active' : ''}" onclick="{Navigate('Settings')}">
+                            <span class="icon icon-Settings"></span>
+                            <span class="nav-label">{Strings.NavSettings}</span>
+                        </button>
+                    </nav>
+                </aside>
+                <main class="content">
+                    <taskmgr-processes class="page" hidden="{Page != 'Processes'}"></taskmgr-processes>
+                    <taskmgr-performance class="page" hidden="{Page != 'Performance'}"></taskmgr-performance>
+                    <taskmgr-history class="page" hidden="{Page != 'History'}"></taskmgr-history>
+                    <taskmgr-startup class="page" hidden="{Page != 'Startup'}"></taskmgr-startup>
+                    <taskmgr-users class="page" hidden="{Page != 'Users'}"></taskmgr-users>
+                    <taskmgr-services class="page" hidden="{Page != 'Services'}"></taskmgr-services>
+                    <taskmgr-settings class="page" hidden="{Page != 'Settings'}"></taskmgr-settings>
+                </main>
+            </div>
+            <div class="overlay" hidden="{!RunTask.IsOpen}">
+                <section class="dialog">
+                    <span class="dialog-icon icon icon-RunTask"></span>
+                    <h2>{Strings.DialogRunTitle}</h2>
+                    <p>{Strings.DialogRunHint}</p>
+                    <input class="field" type="text" placeholder="{Strings.DialogRunPlaceholder}" value="{RunTask.Target, mode=twoway}">
+                    <label class="check">
+                        <input type="checkbox" checked="{RunTask.Elevated, mode=twoway}">
+                        {Strings.DialogElevated}
+                    </label>
+                    <p class="error" hidden="{RunTask.Error == ''}">{RunTask.Error}</p>
+                    <div class="dialog-footer">
+                        <button class="button" onclick="{RunTask.Cancel}">{Strings.DialogCancel}</button>
+                        <button class="button primary" onclick="{RunTask.Run}">{Strings.DialogRun}</button>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </body>
+</html>
