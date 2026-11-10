@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use engine_core::{
-    Core, CoreError, CoreOptions, DocumentSource, InputEvent, Key, KeyLocation, Modifiers,
+    Core, CoreError, CoreOptions, Cursor, DocumentSource, InputEvent, Key, KeyLocation, Modifiers,
     NamedKey, PhysicalKey, Point, PointerButton, PointerButtons, PointerId, PointerKind,
     UiEventData, UiEventKind, Viewport,
 };
@@ -38,7 +38,7 @@ fn setup() -> (Core, engine_core::DocumentHandle) {
         "<input id='editor'><button id='button'>Go</button><div id='overflow'><div></div></div>",
     );
     source.author_css.push(
-        "html,body{margin:0}#editor{position:absolute;left:10px;top:10px;width:120px;height:30px}#button{position:absolute;left:10px;top:50px;width:80px;height:30px}#overflow{position:absolute;left:160px;top:10px;width:80px;height:40px;overflow:auto}#overflow>div{height:160px}"
+        "html,body{margin:0}#editor{position:absolute;left:10px;top:10px;width:120px;height:30px}#button{position:absolute;left:10px;top:50px;width:80px;height:30px;cursor:pointer}#overflow{position:absolute;left:160px;top:10px;width:80px;height:40px;overflow:auto}#overflow>div{height:160px}"
             .to_owned(),
     );
     let mut core = Core::new(CoreOptions::default()).unwrap();
@@ -175,4 +175,66 @@ fn unknown_physical_keys_are_rejected_without_a_fallback() {
             ..
         })
     ));
+}
+
+fn control_key(character: &str) -> InputEvent {
+    InputEvent::KeyDown {
+        key: Key::Character(character.to_owned()),
+        physical_key: PhysicalKey::Unidentified,
+        location: KeyLocation::Standard,
+        modifiers: Modifiers {
+            control: true,
+            ..Modifiers::default()
+        },
+        repeat: false,
+    }
+}
+
+#[test]
+fn clipboard_and_cursor_requests_reach_the_host() {
+    let (mut core, document) = setup();
+    core.dispatch_input(document, mouse_down(Point::new(20.0, 20.0)))
+        .unwrap();
+    core.dispatch_input(document, mouse_up(Point::new(20.0, 20.0)))
+        .unwrap();
+    core.dispatch_input(
+        document,
+        InputEvent::TextInput {
+            text: "abc".to_owned(),
+        },
+    )
+    .unwrap();
+    core.take_shell_requests(document).unwrap();
+
+    core.dispatch_input(document, control_key("a")).unwrap();
+    core.dispatch_input(document, control_key("c")).unwrap();
+    assert_eq!(
+        core.take_shell_requests(document).unwrap().clipboard_text,
+        Some("abc".to_owned())
+    );
+    core.dispatch_input(document, control_key("v")).unwrap();
+    assert!(
+        core.take_shell_requests(document)
+            .unwrap()
+            .clipboard_requested
+    );
+
+    core.resolve(document, Duration::ZERO).unwrap();
+    core.dispatch_input(
+        document,
+        InputEvent::PointerMove {
+            id: PointerId(1),
+            kind: PointerKind::Mouse,
+            is_primary: true,
+            position: Point::new(20.0, 60.0),
+            buttons: PointerButtons::default(),
+            modifiers: Modifiers::default(),
+        },
+    )
+    .unwrap();
+    core.resolve(document, Duration::ZERO).unwrap();
+    assert_eq!(
+        core.take_shell_requests(document).unwrap().cursor,
+        Some(Cursor::Pointer)
+    );
 }

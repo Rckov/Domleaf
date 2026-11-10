@@ -11,6 +11,7 @@ mod handles;
 mod input;
 mod renderer;
 mod resources;
+mod shell;
 mod upstream;
 
 pub use core::Core;
@@ -28,3 +29,4 @@ pub use input::{
 };
 pub use renderer::{RenderResult, Rgba8Readback};
 pub use resources::{ResourceKind, ResourceSource};
+pub use shell::{Cursor, ShellRequests};
