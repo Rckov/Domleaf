@@ -52,6 +52,12 @@ Win32 presentation surfaces render through the same adapter, device, and Vello r
 
 When the GPU device is lost, the next render recreates the device, every presentation surface, and every offscreen target, and reports `DiagnosticCode::DeviceLost`. Offscreen targets lose their pixels; documents and handles stay valid.
 
+## Native host
+
+The C ABI reaches the application through `EngineHostCallbacks`, which implement the model host, converters, component factories, and an optional resource loader. While an engine call runs a callback, every other engine call returns `ENGINE_STATUS_REENTRANT`. Only `engine_model_changed`, `engine_wake`, and `engine_last_error_message` are allowed there. `engine_model_changed` and `engine_wake` may be called from any thread. Changes queue up and are applied at the next `resolve`. A wake calls `dispatch_posted` on the engine thread outside any engine call.
+
+`engine_window_create` creates a per-monitor DPI aware Win32 window for a document. The window drives input, IME, cursor, clipboard, title, frame pacing, and device recovery. Elements with `data-window-drag` act as caption areas. Clicking an element with `data-window-action` set to `minimize`, `maximize`, or `close` performs that action. `engine_run` runs the message loop until the last window closes. `engine_pump` processes pending messages for applications that own the loop. Applications that present documents in their own windows take the same requests with `engine_document_take_shell_requests`.
+
 ## Known limitations
 
 Blitz is not a complete browser engine. Advanced CSS and SVG filters, some border effects, emoji presentation, bidi editing, hit testing, and inheritance have known gaps. Images larger than the image atlas, which Vello sizes from the device limits, are not drawn.

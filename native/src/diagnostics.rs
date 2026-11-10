@@ -36,7 +36,7 @@ pub unsafe extern "C" fn engine_diagnostics_drain(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let diagnostics = engine
             .core

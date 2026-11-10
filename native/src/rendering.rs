@@ -38,7 +38,7 @@ pub unsafe extern "C" fn engine_surface_create_win32(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let window = NonZeroIsize::new(window as isize)
             .ok_or_else(|| NativeCallError::invalid("window handle is null"))?;
@@ -62,7 +62,7 @@ pub unsafe extern "C" fn engine_surface_resize(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         engine
             .core
             .resize_surface(surface(surface_handle)?, width, height)?;
@@ -77,7 +77,7 @@ pub unsafe extern "C" fn engine_surface_resize(
 pub unsafe extern "C" fn engine_surface_destroy(engine: *mut Engine, surface_handle: u64) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         engine.core.destroy_surface(surface(surface_handle)?)?;
         Ok(())
     })
@@ -97,7 +97,7 @@ pub unsafe extern "C" fn engine_surface_render(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let result = engine
             .core
@@ -121,7 +121,7 @@ pub unsafe extern "C" fn engine_render_target_create(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let created = engine.core.create_render_target(width, height)?;
         // SAFETY: checked above; writable by the function contract.
@@ -142,7 +142,7 @@ pub unsafe extern "C" fn engine_render_target_resize(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         engine
             .core
             .resize_render_target(target(target_handle)?, width, height)?;
@@ -160,7 +160,7 @@ pub unsafe extern "C" fn engine_render_target_destroy(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         engine.core.destroy_render_target(target(target_handle)?)?;
         Ok(())
     })
@@ -178,7 +178,7 @@ pub unsafe extern "C" fn engine_render(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let result = engine
             .core
@@ -200,7 +200,7 @@ pub unsafe extern "C" fn engine_render_target_readback_rgba8(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         let readback = engine.core.readback_rgba8(target(target_handle)?)?;
         let result = EngineReadback {

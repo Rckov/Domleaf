@@ -44,7 +44,7 @@ pub unsafe extern "C" fn engine_resource_register(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         require_output(output)?;
         // SAFETY: required by the function contract.
         let source = unsafe { convert_resource_source(&source)? };
@@ -66,7 +66,7 @@ pub unsafe extern "C" fn engine_resource_replace(
 ) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         // SAFETY: required by the function contract.
         let source = unsafe { convert_resource_source(&source)? };
         engine
@@ -83,7 +83,7 @@ pub unsafe extern "C" fn engine_resource_replace(
 pub unsafe extern "C" fn engine_resource_remove(engine: *mut Engine, resource_handle: u64) -> u32 {
     run_ffi_call(engine, || {
         // SAFETY: required by the function contract.
-        let engine = unsafe { borrow_engine(engine)? };
+        let mut engine = unsafe { borrow_engine(engine)? };
         engine.core.remove_resource(resource(resource_handle)?)?;
         Ok(())
     })
