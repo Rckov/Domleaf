@@ -9,7 +9,7 @@ use super::blueprint::{Blueprint, Compiler, EachSpec, EventKind, Problem, SpecKi
 use super::eval::{Context, Dependency, Evaluator, ScopeNode};
 use super::expression::{Expr, Placeholder, Template};
 use super::value::{ModelHost, Value};
-use crate::{Viewport, upstream};
+use crate::dom;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Target {
@@ -19,19 +19,16 @@ enum Target {
 
 struct ValueBinding {
     node: NodeId,
-    /// `None` binds the text of a text node.
     attribute: Option<(Rc<str>, bool)>,
     template: Rc<Template>,
     markup: Rc<str>,
     context: Context,
     dependencies: Vec<Dependency>,
-    /// The value last written to the page; `None` for a removed boolean attribute.
     applied: Option<Option<String>>,
 }
 
 enum EventAction {
     Command(Rc<Placeholder>),
-    /// Writes the input text to the property at the end of the path.
     Write(Vec<Rc<str>>),
 }
 
@@ -73,27 +70,21 @@ struct Block {
     virtualized: Option<Virtual>,
 }
 
-/// The bindings of one document.
 pub(crate) struct BindingSet {
     host: Rc<dyn ModelHost>,
     values: Vec<Option<ValueBinding>>,
     free_values: Vec<usize>,
     blocks: Vec<Option<Block>>,
     free_blocks: Vec<usize>,
-    /// Targets that read a property, by object and property name.
     index: HashMap<u64, HashMap<Rc<str>, HashSet<Target>>>,
     dirty: Vec<Target>,
     events: HashMap<NodeId, Vec<EventBinding>>,
     components: HashMap<String, Rc<Blueprint>>,
-    /// Targets created for the document itself; they live as long as the set.
     _root_targets: Vec<Target>,
     pub(crate) problems: Vec<Problem>,
-    /// Nodes removed by the bindings, so the core can invalidate their handles.
-    pub(crate) dropped: Vec<NodeId>,
 }
 
 impl BindingSet {
-    /// Binds a document to a root model. `components` holds the HTML of every component file.
     pub(crate) fn bind(
         document: &mut HtmlDocument,
         host: Rc<dyn ModelHost>,
@@ -112,7 +103,6 @@ impl BindingSet {
             components: HashMap::new(),
             _root_targets: Vec::new(),
             problems: Vec::new(),
-            dropped: Vec::new(),
         };
         set.load_components(document, components);
         let root_node = document.root_node().id;
@@ -129,8 +119,6 @@ impl BindingSet {
         set
     }
 
-    /// Returns the component files a document links with `<link rel="component" href>`, as URIs
-    /// resolved against the document URL.
     pub(crate) fn component_links(document: &HtmlDocument) -> Vec<String> {
         let mut links = Vec::new();
         for (_, node) in document.tree().iter() {
@@ -156,10 +144,8 @@ impl BindingSet {
     fn load_components(&mut self, document: &mut HtmlDocument, sources: &[(String, String)]) {
         let mut definitions = Vec::new();
         for (uri, html) in sources {
-            // The component file is parsed into a detached element of this document; its
-            // nodes stay inert and serve only as blueprints.
             let mut mutator = document.mutate();
-            let container = mutator.create_element(upstream::html_name("div"), Vec::new());
+            let container = mutator.create_element(dom::html_name("div"), Vec::new());
             mutator.set_inner_html(container, html);
             drop(mutator);
             let found = component_definitions(document, container);
@@ -186,8 +172,6 @@ impl BindingSet {
         }
     }
 
-    /// Marks the bindings that read a property, or every property when `property` is `None`.
-    /// Returns whether any binding depends on it.
     pub(crate) fn invalidate(&mut self, object: u64, property: Option<&str>) -> bool {
         let Some(properties) = self.index.get(&object) else {
             return false;
@@ -212,7 +196,6 @@ impl BindingSet {
         !self.dirty.is_empty()
     }
 
-    /// Re-evaluates the marked bindings and applies changed values to the page.
     pub(crate) fn refresh(&mut self, document: &mut HtmlDocument) {
         while !self.dirty.is_empty() {
             let mut seen = HashSet::new();
@@ -220,7 +203,6 @@ impl BindingSet {
                 .into_iter()
                 .filter(|target| seen.insert(*target))
                 .collect();
-            // Blocks first, so values of removed entries are not evaluated.
             for target in &batch {
                 if let Target::Block(id) = target {
                     self.refresh_block(document, *id);
@@ -234,7 +216,6 @@ impl BindingSet {
         }
     }
 
-    /// Runs the event bindings of a node; clicks bubble to the nearest ancestor with a handler.
     pub(crate) fn handle_event(
         &mut self,
         document: &HtmlDocument,
@@ -308,14 +289,13 @@ impl BindingSet {
         }
     }
 
-    /// Measures virtualized lists after layout. Returns whether a list needs other items.
-    pub(crate) fn measure(&mut self, document: &HtmlDocument, viewport: Viewport) -> bool {
+    pub(crate) fn measure(&mut self, document: &HtmlDocument) -> bool {
         let mut changed = false;
         for block in self.blocks.iter_mut().flatten() {
             let Some(virtualized) = block.virtualized.as_mut() else {
                 continue;
             };
-            virtualized.measured = measure_window(document, block.anchor, virtualized, viewport);
+            virtualized.measured = measure_window(document, block.anchor, virtualized);
             if let Some((first, last)) = virtualized.measured {
                 changed |=
                     first != virtualized.first || last != virtualized.first + block.entries.len();
@@ -324,7 +304,6 @@ impl BindingSet {
         changed
     }
 
-    /// Applies the item windows found by [`Self::measure`].
     pub(crate) fn apply_measurements(&mut self, document: &mut HtmlDocument) {
         for id in 0..self.blocks.len() {
             let Some(mut block) = self.blocks[id].take() else {
@@ -535,8 +514,6 @@ impl BindingSet {
         let Some(mut binding) = self.values.get_mut(id).and_then(Option::take) else {
             return;
         };
-        // The previous references are dropped after the new ones are taken, so an object read
-        // again is not released in between.
         let previous = std::mem::take(&mut binding.dependencies);
         self.unindex(Target::Value(id), &previous);
         let mut evaluator = Evaluator {
@@ -603,7 +580,6 @@ impl BindingSet {
         self.blocks[id] = Some(block);
     }
 
-    /// Keeps one entry per item, reusing entries by position.
     fn refresh_entries(
         &mut self,
         document: &mut HtmlDocument,
@@ -650,7 +626,6 @@ impl BindingSet {
         self.reconcile(document, block, first, last);
     }
 
-    /// Shows items `first..last` of a virtualized list and sizes the spacers around them.
     fn reconcile(
         &mut self,
         document: &mut HtmlDocument,
@@ -717,7 +692,6 @@ impl BindingSet {
         virtualized.items = items;
     }
 
-    /// Points an entry at another item and marks its bindings when the item changed.
     fn rebind(&mut self, entry: &Entry, item: Value) {
         let same = match (&*entry.scope.value.borrow(), &item) {
             (Value::Object(left), Value::Object(right)) => left.id() == right.id(),
@@ -776,7 +750,6 @@ impl BindingSet {
         for node in &dropped {
             self.events.remove(node);
         }
-        self.dropped.append(&mut dropped);
     }
 
     fn remove_target(&mut self, document: &mut HtmlDocument, target: Target) {
@@ -799,8 +772,7 @@ impl BindingSet {
                     {
                         let mut mutator = document.mutate();
                         for node in [spacers.top, spacers.bottom] {
-                            mutator
-                                .remove_and_drop_node_with(node, &mut |id| self.dropped.push(id));
+                            mutator.remove_and_drop_node(node);
                         }
                     }
                     self.free_blocks.push(id);
@@ -843,10 +815,10 @@ fn apply(document: &mut HtmlDocument, binding: &ValueBinding, value: Option<&str
     match (&binding.attribute, value) {
         (None, value) => mutator.set_node_text(binding.node, value.unwrap_or_default()),
         (Some((name, _)), Some(value)) => {
-            mutator.set_attribute(binding.node, upstream::attribute_name(name), value);
+            mutator.set_attribute(binding.node, dom::attribute_name(name), value);
         }
         (Some((name, _)), None) => {
-            mutator.clear_attribute(binding.node, upstream::attribute_name(name));
+            mutator.clear_attribute(binding.node, dom::attribute_name(name));
         }
     }
 }
@@ -878,7 +850,6 @@ fn component_definitions(document: &HtmlDocument, container: NodeId) -> Vec<(Str
     definitions
 }
 
-/// Creates the spacers that stand in for the items outside the window, before the anchor.
 fn create_spacers(document: &mut HtmlDocument, anchor: NodeId, blueprint: &Blueprint) -> Spacers {
     let row = blueprint.roots.first().and_then(|root| {
         let element = document.get_node(*root)?.element_data()?;
@@ -903,16 +874,12 @@ fn create_spacers(document: &mut HtmlDocument, anchor: NodeId, blueprint: &Bluep
     let mut mutator = document.mutate();
     let spacer = |mutator: &mut blitz_dom::DocumentMutator<'_>| {
         let tag = if row.is_some() { "tr" } else { "div" };
-        let node = mutator.create_element(upstream::html_name(tag), Vec::new());
-        mutator.set_attribute(node, upstream::attribute_name("aria-hidden"), "true");
+        let node = mutator.create_element(dom::html_name(tag), Vec::new());
+        mutator.set_attribute(node, dom::attribute_name("aria-hidden"), "true");
         let size = match row {
             Some(columns) => {
-                let cell = mutator.create_element(upstream::html_name("td"), Vec::new());
-                mutator.set_attribute(
-                    cell,
-                    upstream::attribute_name("colspan"),
-                    &columns.to_string(),
-                );
+                let cell = mutator.create_element(dom::html_name("td"), Vec::new());
+                mutator.set_attribute(cell, dom::attribute_name("colspan"), &columns.to_string());
                 mutator.append_children(node, &[cell]);
                 cell
             }
@@ -936,7 +903,7 @@ fn set_spacer_height(document: &mut HtmlDocument, node: NodeId, size: NodeId, he
     if node == size {
         mutator.set_attribute(
             node,
-            upstream::attribute_name("style"),
+            dom::attribute_name("style"),
             &format!(
                 "display:block;box-sizing:border-box;height:{height}px;min-height:{height}px;max-height:{height}px;overflow:hidden"
             ),
@@ -944,61 +911,49 @@ fn set_spacer_height(document: &mut HtmlDocument, node: NodeId, size: NodeId, he
     } else {
         mutator.set_attribute(
             node,
-            upstream::attribute_name("style"),
+            dom::attribute_name("style"),
             &format!("height:{height}px"),
         );
         mutator.set_attribute(
             size,
-            upstream::attribute_name("style"),
+            dom::attribute_name("style"),
             &format!("height:{height}px;padding:0;border:0"),
         );
     }
 }
 
-/// Finds the items whose rows intersect the scrollport, with two rows of margin on each side.
 fn measure_window(
     document: &HtmlDocument,
     anchor: NodeId,
     virtualized: &Virtual,
-    viewport: Viewport,
 ) -> Option<(usize, usize)> {
     let count = virtualized.items.len();
     if count == 0 {
         return Some((0, 0));
     }
     let spacers = virtualized.spacers.as_ref()?;
-    let rect = |node: NodeId| {
-        upstream::border_box(document, node)
-            .filter(|rect| {
-                rect.origin.x != 0.0
-                    || rect.origin.y != 0.0
-                    || rect.size.width > 0.0
-                    || rect.size.height > 0.0
-            })
-            .map(|rect| (rect.origin.y, rect.size.height))
-    };
     let item_height = virtualized.item_height;
-    // Table rows have no box of their own, so the cells are measured.
-    let list_top = match (rect(spacers.top_size), rect(spacers.bottom_size)) {
+    let list_top = match (
+        dom::vertical_extent(document, spacers.top_size),
+        dom::vertical_extent(document, spacers.bottom_size),
+    ) {
         (Some((top, _)), _) => top,
         (None, Some((bottom, height))) => bottom + height - count as f64 * item_height,
         (None, None) => return None,
     };
     let parent = document.get_node(anchor)?.parent?;
-    let port = upstream::scrollport(document, parent, viewport).ok()?;
+    let (port_top, port_height) = dom::scrollport_extent(document, parent)?;
     let list_bottom = list_top + count as f64 * item_height;
-    let port_bottom = port.origin.y + port.size.height;
-    Some(if list_top >= port_bottom {
+    Some(if list_top >= port_top + port_height {
         (0, 0)
-    } else if list_bottom <= port.origin.y {
+    } else if list_bottom <= port_top {
         (count, count)
     } else {
-        let offset = (port.origin.y - list_top).max(0.0);
+        let offset = (port_top - list_top).max(0.0);
         let first = ((offset / item_height).floor() as usize)
             .saturating_sub(2)
             .min(count);
-        let last =
-            (((offset + port.size.height) / item_height).ceil() as usize + 2).clamp(first, count);
+        let last = (((offset + port_height) / item_height).ceil() as usize + 2).clamp(first, count);
         (first, last)
     })
 }

@@ -65,9 +65,9 @@ internal sealed unsafe class ModelHost : IDisposable
         Release = &Release,
         ErrorMessage = &ErrorMessage,
         LoadResource = &LoadResource,
+        Report = &Report,
         DispatchPosted = &DispatchPosted,
         WindowClosed = &WindowClosed,
-        DiagnosticsAvailable = &DiagnosticsAvailable,
     };
 
     public void Dispose()
@@ -152,12 +152,13 @@ internal sealed unsafe class ModelHost : IDisposable
         try
         {
             host.Command(command).Execute(host.FromNative(parameter));
-            return Success;
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            host._application.Fail(exception);
         }
+
+        return Success;
     }
 
     [UnmanagedCallersOnly]
@@ -351,12 +352,12 @@ internal sealed unsafe class ModelHost : IDisposable
     }
 
     [UnmanagedCallersOnly]
-    private static void DiagnosticsAvailable(nint userData)
+    private static void Report(nint userData, NativeStringView problem)
     {
         ModelHost host = From(userData);
         try
         {
-            host._application.ReportDiagnostics();
+            host._application.Report(Decode(problem));
         }
         catch (Exception exception)
         {

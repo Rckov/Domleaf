@@ -1,6 +1,5 @@
 use std::rc::Rc;
 
-/// A constant written in an expression.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Literal {
     Null,
@@ -10,7 +9,6 @@ pub(crate) enum Literal {
     Text(String),
 }
 
-/// A parsed binding expression.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Expr {
     Literal(Literal),
@@ -21,7 +19,6 @@ pub(crate) enum Expr {
     Equal(Box<Expr>, Box<Expr>),
     NotEqual(Box<Expr>, Box<Expr>),
     Conditional(Box<Expr>, Box<Expr>, Box<Expr>),
-    /// A command path with an optional argument; it is only meaningful in event attributes.
     Call {
         command: Vec<Rc<str>>,
         argument: Option<Box<Expr>>,
@@ -32,7 +29,6 @@ pub(crate) enum Expr {
     },
 }
 
-/// One `{...}` placeholder with its options.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Placeholder {
     pub(crate) expr: Expr,
@@ -45,14 +41,12 @@ pub(crate) enum Part {
     Placeholder(Placeholder),
 }
 
-/// Literal text mixed with placeholders, for example `Hello {Name}!`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Template {
     pub(crate) parts: Vec<Part>,
 }
 
 impl Template {
-    /// The placeholder when the template consists of exactly one placeholder.
     pub(crate) fn single(&self) -> Option<&Placeholder> {
         match self.parts.as_slice() {
             [Part::Placeholder(placeholder)] => Some(placeholder),
@@ -63,10 +57,6 @@ impl Template {
 
 const TWO_WAY_OPTION: &str = "mode=twoway";
 
-/// Parses text with placeholders.
-///
-/// Returns `Ok(None)` for text without `{`, and an error naming the first invalid placeholder.
-/// An opening brace without a closing brace is literal text.
 pub(crate) fn parse_template(text: &str) -> Result<Option<Template>, String> {
     if !text.contains('{') {
         return Ok(None);
@@ -98,7 +88,6 @@ pub(crate) fn parse_template(text: &str) -> Result<Option<Template>, String> {
     Ok(Some(Template { parts }))
 }
 
-/// Parses the text between the braces of a placeholder.
 pub(crate) fn parse_placeholder(body: &str) -> Result<Placeholder, String> {
     let pieces = split_options(body);
     let mut two_way = false;
@@ -140,7 +129,6 @@ pub(crate) fn parse_placeholder(body: &str) -> Result<Placeholder, String> {
     Ok(Placeholder { expr, two_way })
 }
 
-/// Finds the brace that closes a placeholder; quotes may contain braces.
 fn closing_brace(text: &str) -> Option<usize> {
     let mut quote = None;
     for (index, character) in text.char_indices() {
@@ -155,7 +143,6 @@ fn closing_brace(text: &str) -> Option<usize> {
     None
 }
 
-/// Splits at commas outside quotes and parentheses; the first piece is the expression.
 fn split_options(body: &str) -> Vec<&str> {
     let mut pieces = Vec::new();
     let mut quote = None;
@@ -215,7 +202,6 @@ impl Reader<'_> {
         }
     }
 
-    /// `condition ? whenTrue : whenFalse`, right associative.
     fn parse_conditional(&mut self) -> Result<Expr, String> {
         let condition = self.parse_or()?;
         self.skip_space();
@@ -254,7 +240,6 @@ impl Reader<'_> {
         }
     }
 
-    /// Equality does not chain: `a == b == c` is an error.
     fn parse_equality(&mut self) -> Result<Expr, String> {
         let left = self.parse_unary()?;
         self.skip_space();

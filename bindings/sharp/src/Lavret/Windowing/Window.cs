@@ -9,15 +9,14 @@ public sealed class Window
 {
     private readonly Application _application;
 
-    internal Window(Application application, ulong id, ulong document)
+    internal Window(Application application, ulong id)
     {
         _application = application;
         Id = id;
-        Document = document;
     }
 
     /// <summary>
-    /// Raised after the window closed and its page was released.
+    /// Raised after the window closed.
     /// </summary>
     public event EventHandler? Closed;
 
@@ -25,10 +24,8 @@ public sealed class Window
 
     internal ulong Id { get; }
 
-    internal ulong Document { get; }
-
     /// <summary>
-    /// Closes the window; does nothing when it is already closed.
+    /// Asks the window to close; does nothing when it is already closed.
     /// </summary>
     public void Close()
     {

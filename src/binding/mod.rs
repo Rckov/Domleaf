@@ -1,5 +1,3 @@
-//! Data binding of documents to application models: placeholders, loops, events, components.
-
 mod blueprint;
 mod eval;
 mod expression;

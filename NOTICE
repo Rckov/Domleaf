@@ -7,17 +7,20 @@ offered under a choice of licenses is listed under MIT or Apache-2.0 when that c
 MIT or Apache-2.0 (chosen from the offered licenses)
   Every crate not named below, including Blitz, html5ever, AnyRender, wgpu, Parley, Fontique,
   Fontations, Vello, Glifo, Peniko, Kurbo, color, usvg, image, stylo_taffy, and the Windows Rust
-  projections.
+  projections; aho-corasick, byteorder, byteorder-lite, memchr, same-file, walkdir, and
+  winapi-util (Unlicense or MIT); moxcms and pxfm (BSD-3-Clause or Apache-2.0).
 
 MIT
-  bytes, color_quant, convert_case, core_maths, darling, darling_core, darling_macro,
-  derive_more, derive_more-impl, float-cmp, fontdb, harfrust, html-escape, imagesize, libm,
-  new_debug_unreachable, ordered-float, parley_emoji, phf, phf_generator, phf_macros,
-  phf_shared, pico-args, precomputed-hash, simd-adler32, strict-num, strum, strum_macros,
-  synstructure, taffy, void, wuff, xmlwriter.
+  bytes, cfg_aliases, color_quant, convert_case, core_maths, darling, darling_core,
+  darling_macro, derive_more, derive_more-impl, float-cmp, fontdb, generic-array, harfrust,
+  html-escape, imagesize, libm, new_debug_unreachable, ordered-float, parley_emoji, phf,
+  phf_codegen, phf_generator, phf_macros, phf_shared, pico-args, precomputed-hash,
+  simd-adler32, slab, strict-num, strum, strum_macros, synstructure, taffy, tracing,
+  tracing-core, void, winnow, wuff, xml-rs, xmlwriter.
 
 Apache-2.0
-  codespan-reporting, glutin_wgl_sys, spirv.
+  codespan-reporting, gl_generator, glutin_wgl_sys, khronos_api, spirv, winit, winit-common,
+  winit-core, winit-win32.
 
 MPL-2.0
   app_units, cssparser, cssparser-macros, dtoa-short, selectors, stylo, stylo_atoms,
@@ -43,14 +46,8 @@ Unicode-3.0
   tinystr, writeable, yoke, yoke-derive, zerofrom, zerofrom-derive, zerotrie, zerovec,
   zerovec-derive; unicode-ident (MIT or Apache-2.0, and Unicode-3.0 for its data).
 
-Bitstream Vera font license
-  tests/fixtures/DejaVuSans.woff2, including the public-domain Arev changes.
-
 Stylo and the other MPL-2.0 crates are used without modifying or vendoring their source.
 MPL-2.0 applies only to covered upstream files and does not apply to unrelated project files.
-
-The DejaVu Sans file is used only by the font-loading integration test and is not included in
-the library artifact.
 
 The library exports five Stylo functions named Servo_NumericType_*. They come from the Stylo
 crate, are not part of engine.h, and must not be called.

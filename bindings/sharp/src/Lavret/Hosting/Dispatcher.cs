@@ -1,4 +1,5 @@
-﻿using Lavret.Interop;
+﻿using System.Runtime.ExceptionServices;
+using Lavret.Interop;
 
 namespace Lavret.Hosting;
 
@@ -14,7 +15,13 @@ public sealed class Dispatcher
 
     internal Dispatcher()
     {
+        Context = new DispatcherContext(this);
     }
+
+    /// <summary>
+    /// The synchronization context that brings <c>await</c> continuations back to the owning thread.
+    /// </summary>
+    internal SynchronizationContext Context { get; }
 
     /// <summary>
     /// Whether the calling thread owns the application.
@@ -86,5 +93,42 @@ public sealed class Dispatcher
             _core = null;
             _pending.Clear();
         }
+    }
+
+    private sealed class DispatcherContext(Dispatcher dispatcher) : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => dispatcher.Post(() => d(state));
+
+        public override void Send(SendOrPostCallback d, object? state)
+        {
+            if (dispatcher.CheckAccess())
+            {
+                d(state);
+                return;
+            }
+
+            using ManualResetEventSlim done = new();
+            ExceptionDispatchInfo? failure = null;
+            bool posted = dispatcher.Post(() =>
+            {
+                try
+                {
+                    d(state);
+                }
+                catch (Exception exception)
+                {
+                    failure = ExceptionDispatchInfo.Capture(exception);
+                }
+                finally
+                {
+                    done.Set();
+                }
+            });
+            ObjectDisposedException.ThrowIf(!posted, dispatcher);
+            done.Wait();
+            failure?.Throw();
+        }
+
+        public override SynchronizationContext CreateCopy() => this;
     }
 }

@@ -2,7 +2,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using Lavret.Components;
-using Lavret.Diagnostics;
 using Lavret.Interop;
 using Lavret.Resources;
 using Lavret.Windowing;
@@ -10,12 +9,11 @@ using Lavret.Windowing;
 namespace Lavret.Hosting;
 
 /// <summary>
-/// The engine of one UI thread: its windows, value converters, components and message loop.
+/// The UI of one process: its windows, value converters, components and message loop.
 /// </summary>
 /// <remarks>
 /// Create, use and dispose the application on one thread; other threads reach it through
-/// <see cref="Dispatcher"/>. Commands run while the engine is busy, so a command that opens or
-/// closes windows posts that work through the dispatcher.
+/// <see cref="Dispatcher"/>. A process can create one application and run it once.
 /// </remarks>
 public sealed class Application : IDisposable
 {
@@ -27,12 +25,17 @@ public sealed class Application : IDisposable
     private readonly NativeCore _core;
     private readonly Dictionary<ulong, Window> _windows = [];
     private ExceptionDispatchInfo? _failure;
-    private bool _running;
     private bool _disposed;
 
     public Application(IResourceProvider resources)
     {
         ArgumentNullException.ThrowIfNull(resources);
+        if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+        {
+            throw new InvalidOperationException(
+                "The application needs a single-threaded apartment; mark Main with [STAThread].");
+        }
+
         _resources = resources;
         Dispatcher = new Dispatcher();
         _model = new ModelHost(this, resources, Dispatcher);
@@ -52,9 +55,9 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>
-    /// Raised on the application thread for every diagnostic the engine reports.
+    /// Raised on the application thread for a binding that failed or a file that did not load.
     /// </summary>
-    public event Action<Diagnostic>? DiagnosticReported;
+    public event Action<string>? ProblemReported;
 
     public Dispatcher Dispatcher { get; }
 
@@ -81,6 +84,9 @@ public sealed class Application : IDisposable
     /// <summary>
     /// Opens a window that shows a page from the resource provider bound to a model.
     /// </summary>
+    /// <remarks>
+    /// The window appears once <see cref="Run"/> processes the request.
+    /// </remarks>
     public Window OpenWindow(string page, object? dataContext, WindowOptions? options = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -97,52 +103,47 @@ public sealed class Application : IDisposable
             bytes = bytes[Encoding.UTF8.Preamble.Length..];
         }
 
-        ulong document = _core.CreateDocument(Encoding.UTF8.GetString(bytes), ResourceScheme + path);
-        Window window;
+        string html = Encoding.UTF8.GetString(bytes);
+        ulong root = dataContext is null ? 0 : _model.Objects.Add(dataContext);
+        ulong id;
         try
         {
-            if (dataContext is not null)
-            {
-                _core.Bind(document, _model.Objects.Add(dataContext));
-            }
-
-            ulong id = _core.CreateWindow(document, options ?? new WindowOptions());
-            window = new Window(this, id, document);
-            _windows.Add(id, window);
+            id = _core.OpenWindow(html, ResourceScheme + path, root, options ?? new WindowOptions());
         }
         catch
         {
-            _core.DestroyDocument(document);
+            if (root != 0)
+            {
+                _model.Objects.Release(root);
+            }
+
             throw;
         }
 
-        ReportDiagnostics();
+        Window window = new(this, id);
+        _windows.Add(id, window);
         return window;
     }
 
     /// <summary>
     /// Runs the message loop until every window is closed.
     /// </summary>
-    /// <exception cref="Exception">The first exception thrown by posted work or an event handler.</exception>
+    /// <exception cref="Exception">The first exception thrown by a command, posted work or an event handler.</exception>
     public void Run()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_running)
-        {
-            throw new InvalidOperationException("The application is already running.");
-        }
-
-        _running = true;
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(Dispatcher.Context);
         try
         {
             _core.Run();
         }
         finally
         {
-            _running = false;
+            SynchronizationContext.SetSynchronizationContext(previous);
         }
 
-        ThrowFailure();
+        _failure?.Throw();
     }
 
     public void Dispose()
@@ -150,11 +151,6 @@ public sealed class Application : IDisposable
         if (_disposed)
         {
             return;
-        }
-
-        if (_running)
-        {
-            throw new InvalidOperationException("The application cannot be disposed while it runs.");
         }
 
         Dispatcher.Shutdown();
@@ -165,14 +161,7 @@ public sealed class Application : IDisposable
         _disposed = true;
     }
 
-    internal void CloseWindow(Window window)
-    {
-        _core.DestroyWindow(window.Id);
-        if (!_running)
-        {
-            ThrowFailure();
-        }
-    }
+    internal void CloseWindow(Window window) => _core.CloseWindow(window.Id);
 
     internal void OnWindowClosed(ulong id)
     {
@@ -181,18 +170,10 @@ public sealed class Application : IDisposable
             throw new InvalidOperationException($"Window {id} does not belong to this application.");
         }
 
-        _core.DestroyDocument(window.Document);
         window.OnClosed();
     }
 
-    internal void ReportDiagnostics()
-    {
-        List<Diagnostic> diagnostics = _core.DrainDiagnostics();
-        for (int index = 0; index < diagnostics.Count; index++)
-        {
-            DiagnosticReported?.Invoke(diagnostics[index]);
-        }
-    }
+    internal void Report(string problem) => ProblemReported?.Invoke(problem);
 
     /// <summary>
     /// Keeps the first exception of the message loop and closes every window so that
@@ -201,21 +182,9 @@ public sealed class Application : IDisposable
     internal void Fail(Exception exception)
     {
         _failure ??= ExceptionDispatchInfo.Capture(exception);
-        if (!_running)
+        foreach (Window window in _windows.Values)
         {
-            return;
+            _core.CloseWindow(window.Id);
         }
-
-        foreach (Window window in new List<Window>(_windows.Values))
-        {
-            _core.DestroyWindow(window.Id);
-        }
-    }
-
-    private void ThrowFailure()
-    {
-        ExceptionDispatchInfo? failure = _failure;
-        _failure = null;
-        failure?.Throw();
     }
 }
