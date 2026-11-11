@@ -401,7 +401,7 @@ internal sealed unsafe class ModelHost : IDisposable
         NativeValueKind.Null => null,
         NativeValueKind.Bool => value->Boolean != 0,
         NativeValueKind.Int => value->Integer is >= int.MinValue and <= int.MaxValue
-            ? (int)value->Integer
+            ? (object)(int)value->Integer
             : value->Integer,
         NativeValueKind.Float => value->Number,
         NativeValueKind.Text => Decode(value->Text),

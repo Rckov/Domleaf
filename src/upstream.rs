@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use blitz_dom::{DocumentConfig, LocalName, Namespace, NodeId, QualName};
+use blitz_dom::{DocumentConfig, LocalName, Namespace, NodeData, NodeId, QualName};
 use blitz_html::{HtmlDocument, HtmlProvider};
 use blitz_traits::net::NetProvider;
 use blitz_traits::shell::Viewport as BlitzViewport;
@@ -119,10 +119,14 @@ pub(crate) fn is_descendant(document: &HtmlDocument, ancestor: NodeId, node: Nod
 ///
 /// Blitz subtracts the scroll offset of the node itself from its client rectangle, while CSSOM
 /// View defines the rectangle independently of the element's own scroll position, so the offset
-/// is added back.
+/// is added back. Text and comment nodes have no box.
 pub(crate) fn border_box(document: &HtmlDocument, node: NodeId) -> Option<Rect> {
+    let entry = document.get_node(node)?;
+    if matches!(entry.data, NodeData::Text(_) | NodeData::Comment { .. }) {
+        return None;
+    }
     let rect = document.get_client_bounding_rect(node)?;
-    let own = document.get_node(node)?.scroll_offset();
+    let own = entry.scroll_offset();
     let viewport = document.viewport_scroll();
     Some(Rect::new(
         rect.x + viewport.x + own.x,
