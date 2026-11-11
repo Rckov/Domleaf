@@ -1,15 +1,11 @@
 ﻿using System.Collections.Specialized;
 using System.ComponentModel;
 
-namespace Lavret.Hosting;
+namespace Lavret.Interop;
 
 /// <summary>
-/// Gives model objects the ids the engine refers to them by and counts the engine references.
+/// Gives model objects the ids the engine refers to them by and counts its references.
 /// </summary>
-/// <remarks>
-/// An object keeps one id while the engine holds it, so change notifications reach every binding
-/// that read it. Notifications may come from any thread.
-/// </remarks>
 internal sealed class ObjectRegistry
 {
     private readonly Dispatcher _dispatcher;

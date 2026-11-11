@@ -1,7 +1,10 @@
 ﻿using System.Collections.Concurrent;
 
-namespace Lavret.Binding.Models;
+namespace Lavret.Binding;
 
+/// <summary>
+/// The accessors of the model types; generated code registers them.
+/// </summary>
 public static class ModelAccessors
 {
     private static readonly ConcurrentDictionary<Type, Func<object, IModelAccessor>> s_factories = new();

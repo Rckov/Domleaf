@@ -1,7 +1,7 @@
 ﻿using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Lavret.Binding.Models;
+using Lavret;
 using Taskmgr.Abstractions;
 using Taskmgr.Models;
 

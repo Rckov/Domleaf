@@ -1,7 +1,7 @@
 ﻿using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Lavret.Binding.Models;
+using Lavret;
 using Taskmgr.Abstractions;
 using Taskmgr.Models;
 using Taskmgr.Models.Sessions;

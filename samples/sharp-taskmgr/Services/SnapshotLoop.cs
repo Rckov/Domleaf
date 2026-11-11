@@ -1,4 +1,4 @@
-﻿using Lavret.Hosting;
+﻿using Lavret;
 using Taskmgr.Abstractions;
 using Taskmgr.Models;
 

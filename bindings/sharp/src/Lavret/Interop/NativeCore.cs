@@ -1,11 +1,9 @@
 ﻿using System.Text;
-using Lavret.Diagnostics;
-using Lavret.Windowing;
 
 namespace Lavret.Interop;
 
 /// <summary>
-/// Owns the native engine and turns failing statuses into <see cref="CoreException"/>.
+/// Owns the native engine and turns failing statuses into <see cref="EngineException"/>.
 /// </summary>
 internal sealed unsafe class NativeCore : IDisposable
 {
@@ -30,29 +28,29 @@ internal sealed unsafe class NativeCore : IDisposable
     }
 
     /// <summary>
-    /// Queues a window for the page; <paramref name="root"/> is 0 for a page without a model.
+    /// Opens a window for a page; <paramref name="root"/> is 0 for a page without a model.
     /// </summary>
-    public ulong OpenWindow(string html, string uri, ulong root, WindowOptions options)
+    public ulong OpenWindow(string html, string uri, ulong root, Window window)
     {
         using Utf8String htmlText = new(html);
         using Utf8String address = new(uri);
-        using Utf8String title = new(options.Title);
-        using Utf8String iconPath = new(options.IconPath);
+        using Utf8String title = new(window.Title);
+        using Utf8String iconPath = new(window.IconPath);
         NativeWindowOptions native = new()
         {
             Title = title.View,
-            Width = options.Width,
-            Height = options.Height,
-            MinWidth = options.MinWidth,
-            MinHeight = options.MinHeight,
-            Chrome = (uint)options.Chrome,
-            Resizable = options.Resizable ? (byte)1 : (byte)0,
-            Maximized = options.StartMaximized ? (byte)1 : (byte)0,
+            Width = window.Width,
+            Height = window.Height,
+            MinWidth = window.MinWidth,
+            MinHeight = window.MinHeight,
+            Chrome = (uint)window.Chrome,
+            Resizable = window.Resizable ? (byte)1 : (byte)0,
+            Maximized = window.StartMaximized ? (byte)1 : (byte)0,
             IconPath = iconPath.View,
         };
-        ulong window = 0;
-        Check(NativeMethods.OpenWindow(_handle, htmlText.View, address.View, root, &native, &window));
-        return window;
+        ulong id = 0;
+        Check(NativeMethods.OpenWindow(_handle, htmlText.View, address.View, root, &native, &id));
+        return id;
     }
 
     public void CloseWindow(ulong window) => Check(NativeMethods.CloseWindow(_handle, window));
@@ -60,7 +58,7 @@ internal sealed unsafe class NativeCore : IDisposable
     public void Run() => Check(NativeMethods.Run(_handle));
 
     /// <summary>
-    /// Reports a changed property; callable from any thread while the engine is alive.
+    /// Reports a changed property; any thread may call it.
     /// </summary>
     public void ModelChanged(ulong target, string? property)
     {
@@ -75,7 +73,7 @@ internal sealed unsafe class NativeCore : IDisposable
     }
 
     /// <summary>
-    /// Asks the engine thread to run posted work; callable from any thread while the engine is alive.
+    /// Asks the UI thread to run posted work; any thread may call it.
     /// </summary>
     public void Wake() => Check(NativeMethods.Wake(_handle));
 
@@ -104,7 +102,7 @@ internal sealed unsafe class NativeCore : IDisposable
             string text = message.Data == null
                 ? string.Empty
                 : Encoding.UTF8.GetString(message.Data, (int)message.Length);
-            throw new CoreException(status, text);
+            throw new EngineException(status, text);
         }
         finally
         {

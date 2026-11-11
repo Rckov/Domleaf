@@ -1,6 +1,6 @@
 ﻿using System.ComponentModel;
 using System.Globalization;
-using Lavret.Binding.Models;
+using Lavret.Binding;
 
 namespace Taskmgr.Abstractions;
 

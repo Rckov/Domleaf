@@ -1,20 +1,13 @@
 ﻿using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using Lavret.Components;
 using Lavret.Interop;
-using Lavret.Resources;
-using Lavret.Windowing;
 
-namespace Lavret.Hosting;
+namespace Lavret;
 
 /// <summary>
-/// The UI of one process: its windows, value converters, components and message loop.
+/// The user interface of a process: its windows and its message loop.
 /// </summary>
-/// <remarks>
-/// Create, use and dispose the application on one thread; other threads reach it through
-/// <see cref="Dispatcher"/>. A process can create one application and run it once.
-/// </remarks>
 public sealed class Application : IDisposable
 {
     private const string ResourceScheme = "memory:/";
@@ -27,6 +20,11 @@ public sealed class Application : IDisposable
     private ExceptionDispatchInfo? _failure;
     private bool _disposed;
 
+    /// <summary>
+    /// Creates the application on the calling thread, which becomes its UI thread.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The thread is not a single-threaded apartment.</exception>
+    /// <exception cref="EngineException">The process already created an application.</exception>
     public Application(IResourceProvider resources)
     {
         ArgumentNullException.ThrowIfNull(resources);
@@ -55,9 +53,9 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>
-    /// Raised on the application thread for a binding that failed or a file that did not load.
+    /// Raised on the UI thread for a binding that failed or a file that did not load.
     /// </summary>
-    public event Action<string>? ProblemReported;
+    public event EventHandler<string>? ProblemReported;
 
     public Dispatcher Dispatcher { get; }
 
@@ -82,16 +80,20 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>
-    /// Opens a window that shows a page from the resource provider bound to a model.
+    /// Opens a window; call it on the UI thread.
     /// </summary>
-    /// <remarks>
-    /// The window appears once <see cref="Run"/> processes the request.
-    /// </remarks>
-    public Window OpenWindow(string page, object? dataContext, WindowOptions? options = null)
+    /// <exception cref="FileNotFoundException">The resource provider has no such page.</exception>
+    /// <exception cref="InvalidOperationException">The window is already open.</exception>
+    public void Show(Window window)
     {
+        ArgumentNullException.ThrowIfNull(window);
         ObjectDisposedException.ThrowIf(_disposed, this);
-        ArgumentException.ThrowIfNullOrWhiteSpace(page);
-        string path = page.Replace('\\', '/').TrimStart('/');
+        if (window.IsOpen)
+        {
+            throw new InvalidOperationException("The window is already open.");
+        }
+
+        string path = window.Page.Replace('\\', '/').TrimStart('/');
         if (!_resources.TryLoad(path, out ReadOnlyMemory<byte> content))
         {
             throw new FileNotFoundException($"Page '{path}' was not found.", path);
@@ -104,11 +106,11 @@ public sealed class Application : IDisposable
         }
 
         string html = Encoding.UTF8.GetString(bytes);
-        ulong root = dataContext is null ? 0 : _model.Objects.Add(dataContext);
+        ulong root = window.DataContext is null ? 0 : _model.Objects.Add(window.DataContext);
         ulong id;
         try
         {
-            id = _core.OpenWindow(html, ResourceScheme + path, root, options ?? new WindowOptions());
+            id = _core.OpenWindow(html, ResourceScheme + path, root, window);
         }
         catch
         {
@@ -120,13 +122,12 @@ public sealed class Application : IDisposable
             throw;
         }
 
-        Window window = new(this, id);
+        window.Open(this, id);
         _windows.Add(id, window);
-        return window;
     }
 
     /// <summary>
-    /// Runs the message loop until every window is closed.
+    /// Runs the message loop until every window is closed; an application runs once.
     /// </summary>
     /// <exception cref="Exception">The first exception thrown by a command, posted work or an event handler.</exception>
     public void Run()
@@ -161,7 +162,7 @@ public sealed class Application : IDisposable
         _disposed = true;
     }
 
-    internal void CloseWindow(Window window) => _core.CloseWindow(window.Id);
+    internal void Close(Window window) => _core.CloseWindow(window.Id);
 
     internal void OnWindowClosed(ulong id)
     {
@@ -173,11 +174,10 @@ public sealed class Application : IDisposable
         window.OnClosed();
     }
 
-    internal void Report(string problem) => ProblemReported?.Invoke(problem);
+    internal void Report(string problem) => ProblemReported?.Invoke(this, problem);
 
     /// <summary>
-    /// Keeps the first exception of the message loop and closes every window so that
-    /// <see cref="Run"/> returns and rethrows it.
+    /// Ends the message loop so that <see cref="Run"/> rethrows the exception.
     /// </summary>
     internal void Fail(Exception exception)
     {

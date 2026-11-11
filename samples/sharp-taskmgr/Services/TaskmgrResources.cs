@@ -1,6 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Reflection;
-using Lavret.Resources;
+using Lavret;
 
 namespace Taskmgr.Services;
 

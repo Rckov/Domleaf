@@ -1,4 +1,4 @@
-﻿using Lavret.Binding.Models;
+﻿using Lavret;
 
 namespace Taskmgr.Models.Processes;
 
