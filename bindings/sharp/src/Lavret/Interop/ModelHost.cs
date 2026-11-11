@@ -4,21 +4,13 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows.Input;
-using Lavret.Binding.Models;
-using Lavret.Components;
-using Lavret.Interop;
-using Lavret.Resources;
+using Lavret.Binding;
 
-namespace Lavret.Hosting;
+namespace Lavret.Interop;
 
 /// <summary>
-/// Answers the engine callbacks: model properties, commands, converters, components, resources
-/// and the notifications of the message loop.
+/// Answers the callbacks of the engine from the application objects.
 /// </summary>
-/// <remarks>
-/// Text and bytes handed to the engine stay valid until the next callback, as engine.h requires,
-/// so one scratch buffer and one pinned resource serve every callback.
-/// </remarks>
 internal sealed unsafe class ModelHost : IDisposable
 {
     private const byte Success = 1;
@@ -378,7 +370,7 @@ internal sealed unsafe class ModelHost : IDisposable
         ?? throw new InvalidOperationException($"'{Objects.Get(id).GetType()}' is not a command.");
 
     /// <summary>
-    /// Converts a value for the engine; an object value carries one new reference.
+    /// Converts a value for the engine; an object value carries one reference.
     /// </summary>
     private NativeValue ToNative(object? value) => value switch
     {
@@ -395,7 +387,7 @@ internal sealed unsafe class ModelHost : IDisposable
     };
 
     /// <summary>
-    /// Converts a value from the engine; integers that fit become <see cref="int"/>, as C# literals do.
+    /// Converts a value from the engine; an integer that fits is an <see cref="int"/>.
     /// </summary>
     private object? FromNative(NativeValue* value) => value->Kind switch
     {

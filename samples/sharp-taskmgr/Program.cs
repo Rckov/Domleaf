@@ -1,5 +1,4 @@
-﻿using Lavret.Hosting;
-using Lavret.Windowing;
+﻿using Lavret;
 using Microsoft.Extensions.DependencyInjection;
 using Taskmgr.Abstractions;
 using Taskmgr.Localization;
@@ -16,7 +15,7 @@ internal static class Program
     {
         TaskmgrResources resources = new(typeof(MainViewModel).Assembly);
         using Application application = new(resources);
-        application.ProblemReported += Console.Error.WriteLine;
+        application.ProblemReported += (_, problem) => Console.Error.WriteLine(problem);
 
         ServiceCollection services = new();
         services.AddSingleton(application.Dispatcher);
@@ -56,8 +55,9 @@ internal static class Program
         application.AddComponent("taskmgr-services", _ => provider.GetRequiredService<ServicesViewModel>());
         application.AddComponent("taskmgr-settings", _ => provider.GetRequiredService<SettingsViewModel>());
 
-        application.OpenWindow("Views/MainView.html", provider.GetRequiredService<MainViewModel>(), new WindowOptions
+        application.Show(new Window("Views/MainView.html")
         {
+            DataContext = provider.GetRequiredService<MainViewModel>(),
             Title = "Taskmgr",
             Width = 1280,
             Height = 800,

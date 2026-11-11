@@ -1,6 +1,6 @@
 ﻿using System.Collections;
 
-namespace Lavret.Binding.Models;
+namespace Lavret.Binding;
 
 internal sealed class CollectionAccessor(ICollection collection) : IModelAccessor
 {

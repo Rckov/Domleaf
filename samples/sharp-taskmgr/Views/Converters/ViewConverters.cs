@@ -1,5 +1,5 @@
 ﻿using System.Globalization;
-using Lavret.Hosting;
+using Lavret;
 using Taskmgr.Abstractions;
 using Taskmgr.Models.Services;
 using Taskmgr.Models.Sessions;

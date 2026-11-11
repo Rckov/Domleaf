@@ -1,10 +1,9 @@
 ﻿using System.Reflection;
 
-namespace Lavret.Resources;
+namespace Lavret;
 
 /// <summary>
-/// Reads resources embedded in an assembly whose manifest name equals the path, such as
-/// <c>Views/Theme.css</c>.
+/// Reads the resources embedded in an assembly under their paths as manifest names.
 /// </summary>
 public sealed class EmbeddedResourceProvider(Assembly assembly) : IResourceProvider
 {

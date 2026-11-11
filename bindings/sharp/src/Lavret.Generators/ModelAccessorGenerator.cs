@@ -11,7 +11,7 @@ namespace Lavret.Generators;
 [Generator]
 public sealed class ModelAccessorGenerator : IIncrementalGenerator
 {
-    private const string AttributeName = "Lavret.Binding.Models.GenerateAccessorAttribute";
+    private const string AttributeName = "Lavret.GenerateAccessorAttribute";
 
     private readonly DiagnosticDescriptor _unsupportedType = new(
         "LAVRET001",
@@ -101,7 +101,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
 
         string accessorName = model.TypeName + "Accessor";
         source.Append("file sealed class ").Append(accessorName)
-            .AppendLine(" : global::Lavret.Binding.Models.IModelAccessor");
+            .AppendLine(" : global::Lavret.Binding.IModelAccessor");
         source.AppendLine("{");
         source.Append("    private readonly ").Append(model.TypeDisplayName).AppendLine(" _model;");
         source.AppendLine();
@@ -146,7 +146,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
                 : "@" + property.Name;
             source.Append("            case ").Append(literal).AppendLine(":");
             source.AppendLine("            {");
-            source.Append("                if (global::Lavret.Binding.Models.ModelConvert.TryConvert<")
+            source.Append("                if (global::Lavret.Binding.ModelConvert.TryConvert<")
                 .Append(property.TypeDisplayName).AppendLine(">(value, out var converted))");
             source.AppendLine("                {");
             source.Append("                    _model.").Append(identifier).AppendLine(" = converted;");
@@ -166,7 +166,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         source.AppendLine("{");
         source.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");
         source.AppendLine("    internal static void Register() =>");
-        source.Append("        global::Lavret.Binding.Models.ModelAccessors.Register<")
+        source.Append("        global::Lavret.Binding.ModelAccessors.Register<")
             .Append(model.TypeDisplayName).Append(">(static model => new ").Append(accessorName).AppendLine("(model));");
         source.AppendLine("}");
         context.AddSource(model.HintName, SourceText.From(source.ToString(), Encoding.UTF8));

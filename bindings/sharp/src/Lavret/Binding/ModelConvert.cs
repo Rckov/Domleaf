@@ -1,7 +1,10 @@
 ﻿using System.Globalization;
 
-namespace Lavret.Binding.Models;
+namespace Lavret.Binding;
 
+/// <summary>
+/// Converts values a page writes to the type of a model property; generated code calls it.
+/// </summary>
 public static class ModelConvert
 {
     public static bool TryConvert<T>(object? value, out T result)

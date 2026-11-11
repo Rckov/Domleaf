@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -7,17 +7,20 @@ use anyrender_vello_hybrid::VelloHybridWindowRenderer;
 use blitz_shell::{BlitzApplication, BlitzShellEvent, BlitzShellProxy, View, WindowConfig};
 use engine_core::{ModelHost, Page};
 use winit::application::ApplicationHandler;
-use winit::dpi::LogicalSize;
-use winit::event::WindowEvent;
+use winit::cursor::{Cursor, CursorIcon};
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::{ButtonSource, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
 use winit::icon::Icon;
 use winit::platform::windows::{WinIcon, WindowAttributesWindows};
-use winit::window::{WindowAttributes, WindowId};
+use winit::window::{ResizeDirection, Window, WindowAttributes, WindowId};
 
 use crate::{
     CallError, ENGINE_CHROME_CUSTOM, ENGINE_CHROME_NATIVE, EngineWindowOptions, NativeLoader,
     NativeModelHost, Request, Shared, read_text,
 };
+
+const RESIZE_BORDER: f64 = 6.0;
 
 pub(crate) struct WindowOptions {
     title: String,
@@ -77,6 +80,8 @@ pub(crate) struct App {
     host: Rc<NativeModelHost>,
     shared: Arc<Shared>,
     windows: HashMap<WindowId, u64>,
+    frameless: HashSet<WindowId>,
+    edge: Option<ResizeDirection>,
     ready: bool,
 }
 
@@ -92,6 +97,8 @@ impl App {
             host,
             shared,
             windows: HashMap::new(),
+            frameless: HashSet::new(),
+            edge: None,
             ready: false,
         }
     }
@@ -174,7 +181,49 @@ impl App {
         let mut view = View::init(config, event_loop, &self.shell.proxy);
         view.resume();
         self.windows.insert(view.window_id(), id);
+        if options.custom_chrome && options.resizable {
+            self.frameless.insert(view.window_id());
+        }
         self.shell.windows.insert(view.window_id(), view);
+    }
+
+    fn resizes(&mut self, window: WindowId, event: &WindowEvent) -> bool {
+        if !self.frameless.contains(&window) {
+            return false;
+        }
+        let Some(view) = self.shell.windows.get(&window) else {
+            return false;
+        };
+        match event {
+            WindowEvent::PointerMoved { position, .. } => {
+                let edge = edge(&*view.window, *position);
+                if edge != self.edge {
+                    self.edge = edge;
+                    let icon = edge.map_or(CursorIcon::Default, CursorIcon::from);
+                    view.window.set_cursor(Cursor::Icon(icon));
+                }
+                edge.is_some()
+            }
+            WindowEvent::PointerButton {
+                state: ElementState::Pressed,
+                button: ButtonSource::Mouse(MouseButton::Left),
+                ..
+            } => {
+                let Some(edge) = self.edge else {
+                    return false;
+                };
+                if let Err(error) = view.window.drag_resize_window(edge) {
+                    self.host
+                        .report(&format!("the window cannot be resized: {error}"));
+                }
+                true
+            }
+            WindowEvent::PointerLeft { .. } => {
+                self.edge = None;
+                false
+            }
+            _ => false,
+        }
     }
 
     fn closed(&self, id: u64) {
@@ -193,6 +242,7 @@ impl App {
             .copied()
             .collect();
         for window in gone {
+            self.frameless.remove(&window);
             if let Some(id) = self.windows.remove(&window) {
                 self.closed(id);
             }
@@ -220,6 +270,9 @@ impl ApplicationHandler for App {
         window: WindowId,
         event: WindowEvent,
     ) {
+        if self.resizes(window, &event) {
+            return;
+        }
         self.shell.window_event(event_loop, window, event);
         self.report_closed(event_loop);
     }
@@ -228,4 +281,27 @@ impl ApplicationHandler for App {
         self.shell.proxy_wake_up(event_loop);
         self.process(event_loop);
     }
+}
+
+fn edge(window: &dyn Window, position: PhysicalPosition<f64>) -> Option<ResizeDirection> {
+    if window.is_maximized() {
+        return None;
+    }
+    let size = window.surface_size();
+    let border = RESIZE_BORDER * window.scale_factor();
+    let west = position.x < border;
+    let east = position.x >= f64::from(size.width) - border;
+    let north = position.y < border;
+    let south = position.y >= f64::from(size.height) - border;
+    Some(match (north, south, west, east) {
+        (true, _, true, _) => ResizeDirection::NorthWest,
+        (true, _, _, true) => ResizeDirection::NorthEast,
+        (_, true, true, _) => ResizeDirection::SouthWest,
+        (_, true, _, true) => ResizeDirection::SouthEast,
+        (true, ..) => ResizeDirection::North,
+        (_, true, ..) => ResizeDirection::South,
+        (_, _, true, _) => ResizeDirection::West,
+        (_, _, _, true) => ResizeDirection::East,
+        _ => return None,
+    })
 }

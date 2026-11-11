@@ -1,10 +1,10 @@
 ﻿using System.Runtime.ExceptionServices;
 using Lavret.Interop;
 
-namespace Lavret.Hosting;
+namespace Lavret;
 
 /// <summary>
-/// Runs work on the thread that owns the application, from any thread.
+/// Runs work on the UI thread of the application.
 /// </summary>
 public sealed class Dispatcher
 {
@@ -18,18 +18,15 @@ public sealed class Dispatcher
         Context = new DispatcherContext(this);
     }
 
-    /// <summary>
-    /// The synchronization context that brings <c>await</c> continuations back to the owning thread.
-    /// </summary>
     internal SynchronizationContext Context { get; }
 
     /// <summary>
-    /// Whether the calling thread owns the application.
+    /// Whether the calling thread is the UI thread.
     /// </summary>
     public bool CheckAccess() => Environment.CurrentManagedThreadId == _threadId;
 
     /// <summary>
-    /// Queues an action for the owning thread; returns false once the application is disposed.
+    /// Queues an action for the UI thread; returns false once the application is disposed.
     /// </summary>
     public bool Post(Action action)
     {
@@ -55,9 +52,6 @@ public sealed class Dispatcher
         }
     }
 
-    /// <summary>
-    /// Forwards a model change unless the application is already disposed.
-    /// </summary>
     internal void NotifyChanged(ulong target, string? property)
     {
         lock (_gate)
@@ -83,9 +77,6 @@ public sealed class Dispatcher
         }
     }
 
-    /// <summary>
-    /// Stops accepting work before the engine is freed; queued actions are dropped.
-    /// </summary>
     internal void Shutdown()
     {
         lock (_gate)

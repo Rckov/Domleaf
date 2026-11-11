@@ -1,6 +1,6 @@
 ﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Lavret.Binding.Models;
+using Lavret;
 using Taskmgr.Abstractions;
 
 namespace Taskmgr.ViewModels;
