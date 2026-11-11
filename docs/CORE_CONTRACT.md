@@ -50,6 +50,6 @@ Blitz is used with one change, kept in `third_party/blitz-dom`: a rebuilt style 
 
 Blitz is not a complete browser engine. Advanced CSS and SVG filters, some border effects, emoji presentation, bidi editing, and inheritance have known gaps. `position: sticky` behaves as `relative`.
 
-The renderer picks the GPU backend itself; the `WGPU_BACKEND` environment variable overrides it. A lost surface is reconfigured; a lost GPU device is not recreated.
+The renderer uses only the GPU backend native to the system: DX12 on Windows, Metal on macOS, Vulkan elsewhere; the `WGPU_BACKEND` environment variable overrides it. This change is kept in `third_party/wgpu_context`; without it wgpu also starts its OpenGL backend, whose hidden window thread never processes messages, so a keyboard layout switch blocks the engine thread. Images wider or taller than 2048 device pixels are not drawn. A lost surface is reconfigured; a lost GPU device is not recreated.
 
 winit is pinned to the beta release that the Blitz shell uses.

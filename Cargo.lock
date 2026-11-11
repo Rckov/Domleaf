@@ -845,6 +845,7 @@ dependencies = [
  "blitz-paint",
  "blitz-shell",
  "engine-core",
+ "vello_gpu",
  "winit",
 ]
 
@@ -4120,7 +4121,6 @@ dependencies = [
 [[package]]
 name = "wgpu_context"
 version = "0.10.0"
-source = "git+https://www.github.com/DioxusLabs/anyrender?rev=ccb524eac2d738ec56e33d40ff89f435a0ead16d#ccb524eac2d738ec56e33d40ff89f435a0ead16d"
 dependencies = [
  "futures-intrusive",
  "objc2-core-graphics",

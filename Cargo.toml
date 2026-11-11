@@ -32,7 +32,9 @@ vello_gpu = { git = "https://github.com/DioxusLabs/vello", rev = "ccdad69675882f
 anyrender = { git = "https://www.github.com/DioxusLabs/anyrender", rev = "ccb524eac2d738ec56e33d40ff89f435a0ead16d" }
 anyrender_svg = { git = "https://www.github.com/DioxusLabs/anyrender", rev = "ccb524eac2d738ec56e33d40ff89f435a0ead16d" }
 anyrender_vello_hybrid = { git = "https://www.github.com/DioxusLabs/anyrender", rev = "ccb524eac2d738ec56e33d40ff89f435a0ead16d" }
-wgpu_context = { git = "https://www.github.com/DioxusLabs/anyrender", rev = "ccb524eac2d738ec56e33d40ff89f435a0ead16d" }
+
+[patch."https://www.github.com/DioxusLabs/anyrender"]
+wgpu_context = { path = "third_party/wgpu_context" }
 
 [profile.release]
 lto = "fat"

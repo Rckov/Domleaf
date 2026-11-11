@@ -13,6 +13,7 @@ anyrender_vello_hybrid = { git = "https://www.github.com/DioxusLabs/anyrender", 
 blitz-paint = { git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874ff52acac6f2eecedfbb13886f77194", default-features = false, features = ["svg", "scrollbars"] }
 blitz-shell ={ git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874ff52acac6f2eecedfbb13886f77194", default-features = false }
 engine-core = { path = ".." }
+vello_gpu = { version = "0.3", default-features = false }
 winit = "=0.31.0-beta.4"
 
 [lints.rust]
