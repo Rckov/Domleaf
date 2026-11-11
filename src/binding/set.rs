@@ -311,11 +311,17 @@ impl BindingSet {
         context: &Context,
     ) -> Vec<Target> {
         let mut targets = Vec::new();
-        for spec in &blueprint.specs {
-            let Some(node) = roots
-                .get(spec.root)
-                .and_then(|root| node_at(document, *root, &spec.path))
-            else {
+        let nodes: Vec<Option<NodeId>> = blueprint
+            .specs
+            .iter()
+            .map(|spec| {
+                roots
+                    .get(spec.root)
+                    .and_then(|root| node_at(document, *root, &spec.path))
+            })
+            .collect();
+        for (spec, node) in blueprint.specs.iter().zip(nodes) {
+            let Some(node) = node else {
                 continue;
             };
             match &spec.kind {
