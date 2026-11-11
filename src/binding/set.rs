@@ -5,11 +5,17 @@ use std::rc::Rc;
 use blitz_dom::NodeId;
 use blitz_html::HtmlDocument;
 
-use super::blueprint::{Blueprint, Compiler, EachSpec, EventKind, Problem, SpecKind, node_at};
-use super::eval::{Context, Dependency, Evaluator, ScopeNode};
+use super::blueprint::{
+    Blueprint, Compiler, EachSpec, EventKind, IfSpec, Problem, SpecKind, node_at,
+};
+use super::eval::{Context, Dependency, Evaluator, List, ScopeNode};
 use super::expression::{Expr, Placeholder, Template};
 use super::value::{ModelHost, Value};
 use crate::dom;
+
+mod virtualize;
+
+use virtualize::Virtual;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Target {
@@ -40,34 +46,42 @@ struct EventBinding {
 }
 
 struct Entry {
-    scope: Rc<ScopeNode>,
+    scope: Option<Rc<ScopeNode>>,
     nodes: Vec<NodeId>,
     targets: Vec<Target>,
 }
 
-struct Spacers {
-    top: NodeId,
-    top_size: NodeId,
-    bottom: NodeId,
-    bottom_size: NodeId,
-}
-
-struct Virtual {
-    item_height: f64,
-    items: Vec<Value>,
-    first: usize,
-    spacers: Option<Spacers>,
-    heights: (f64, f64),
-    measured: Option<(usize, usize)>,
+enum BlockKind {
+    Each(Rc<EachSpec>),
+    If(Rc<IfSpec>),
 }
 
 struct Block {
     anchor: NodeId,
-    spec: Rc<EachSpec>,
+    kind: BlockKind,
     context: Context,
     dependencies: Vec<Dependency>,
     entries: Vec<Entry>,
     virtualized: Option<Virtual>,
+}
+
+impl Block {
+    fn problem(&self, message: String) -> Problem {
+        let (source, markup) = match &self.kind {
+            BlockKind::Each(spec) => ("attribute each", &spec.markup),
+            BlockKind::If(spec) => ("attribute if", &spec.markup),
+        };
+        Problem {
+            source: source.to_owned(),
+            markup: markup.to_string(),
+            message,
+        }
+    }
+}
+
+enum Content {
+    List(Rc<EachSpec>, Option<List>),
+    Shown(bool),
 }
 
 pub(crate) struct BindingSet {
@@ -289,38 +303,6 @@ impl BindingSet {
         }
     }
 
-    pub(crate) fn measure(&mut self, document: &HtmlDocument) -> bool {
-        let mut changed = false;
-        for block in self.blocks.iter_mut().flatten() {
-            let Some(virtualized) = block.virtualized.as_mut() else {
-                continue;
-            };
-            virtualized.measured = measure_window(document, block.anchor, virtualized);
-            if let Some((first, last)) = virtualized.measured {
-                changed |=
-                    first != virtualized.first || last != virtualized.first + block.entries.len();
-            }
-        }
-        changed
-    }
-
-    pub(crate) fn apply_measurements(&mut self, document: &mut HtmlDocument) {
-        for id in 0..self.blocks.len() {
-            let Some(mut block) = self.blocks[id].take() else {
-                continue;
-            };
-            if let Some((first, last)) = block
-                .virtualized
-                .as_mut()
-                .and_then(|virtualized| virtualized.measured.take())
-            {
-                self.reconcile(document, &mut block, first, last);
-            }
-            self.blocks[id] = Some(block);
-        }
-        self.refresh(document);
-    }
-
     fn instantiate(
         &mut self,
         document: &mut HtmlDocument,
@@ -378,7 +360,12 @@ impl BindingSet {
                     context: context.clone(),
                 }),
                 SpecKind::Each(spec) => {
-                    targets.push(self.add_block(document, node, spec, context));
+                    let kind = BlockKind::Each(Rc::clone(spec));
+                    targets.push(self.add_block(document, node, kind, context));
+                }
+                SpecKind::If(spec) => {
+                    let kind = BlockKind::If(Rc::clone(spec));
+                    targets.push(self.add_block(document, node, kind, context));
                 }
                 SpecKind::Component(tag) => {
                     targets.extend(self.add_component(document, node, tag));
@@ -478,23 +465,20 @@ impl BindingSet {
         &mut self,
         document: &mut HtmlDocument,
         anchor: NodeId,
-        spec: &Rc<EachSpec>,
+        kind: BlockKind,
         context: &Context,
     ) -> Target {
+        let virtualized = match &kind {
+            BlockKind::Each(spec) => spec.item_height.map(Virtual::new),
+            BlockKind::If(_) => None,
+        };
         let block = Block {
             anchor,
-            spec: Rc::clone(spec),
+            kind,
             context: context.clone(),
             dependencies: Vec::new(),
             entries: Vec::new(),
-            virtualized: spec.item_height.map(|item_height| Virtual {
-                item_height,
-                items: Vec::new(),
-                first: 0,
-                spacers: None,
-                heights: (-1.0, -1.0),
-                measured: None,
-            }),
+            virtualized,
         };
         let id = match self.free_blocks.pop() {
             Some(id) => {
@@ -558,34 +542,64 @@ impl BindingSet {
             host: &*self.host,
             dependencies: &mut block.dependencies,
         };
-        let items = evaluator
-            .evaluate(&block.spec.collection, &block.context)
-            .and_then(|collection| evaluator.items(&collection));
+        let content = match &block.kind {
+            BlockKind::Each(spec) => evaluator
+                .evaluate(&spec.collection, &block.context)
+                .and_then(|collection| evaluator.list(&collection))
+                .map(|list| Content::List(Rc::clone(spec), list)),
+            BlockKind::If(spec) => evaluator
+                .evaluate(&spec.condition, &block.context)
+                .map(|condition| Content::Shown(condition.is_true())),
+        };
         self.index(Target::Block(id), &block.dependencies);
         drop(previous);
-        match items {
-            Ok(items) => {
-                if block.virtualized.is_some() {
-                    self.refresh_virtual(document, &mut block, items);
-                } else {
-                    self.refresh_entries(document, &mut block, items);
-                }
+        let result = match content {
+            Ok(Content::Shown(shown)) => {
+                self.refresh_condition(document, &mut block, shown);
+                Ok(())
             }
-            Err(message) => self.problems.push(Problem {
-                source: "attribute each".to_owned(),
-                markup: block.spec.markup.to_string(),
-                message,
-            }),
+            Ok(Content::List(spec, list)) if block.virtualized.is_some() => {
+                self.refresh_virtual(document, &mut block, &spec, list)
+            }
+            Ok(Content::List(spec, list)) => {
+                self.refresh_entries(document, &mut block, &spec, list.as_ref())
+            }
+            Err(message) => Err(message),
+        };
+        if let Err(message) = result {
+            self.problems.push(block.problem(message));
         }
         self.blocks[id] = Some(block);
+    }
+
+    fn refresh_condition(&mut self, document: &mut HtmlDocument, block: &mut Block, shown: bool) {
+        if !shown {
+            while let Some(entry) = block.entries.pop() {
+                self.remove_entry(document, entry);
+            }
+        } else if block.entries.is_empty()
+            && let BlockKind::If(spec) = &block.kind
+        {
+            let spec = Rc::clone(spec);
+            let context = block.context.clone();
+            let entry = self.create_entry(document, &spec.blueprint, context, None, block.anchor);
+            block.entries.push(entry);
+        }
     }
 
     fn refresh_entries(
         &mut self,
         document: &mut HtmlDocument,
         block: &mut Block,
-        items: Vec<Value>,
-    ) {
+        spec: &EachSpec,
+        list: Option<&List>,
+    ) -> Result<(), String> {
+        let items = match list {
+            Some(list) => (0..list.length)
+                .map(|index| list.item(index))
+                .collect::<Result<Vec<_>, _>>()?,
+            None => Vec::new(),
+        };
         let shared = items.len().min(block.entries.len());
         let mut items = items.into_iter();
         for entry in &block.entries[..shared] {
@@ -598,129 +612,55 @@ impl BindingSet {
             }
         }
         for item in items {
-            let entry = self.create_entry(document, block, item, block.anchor);
+            let entry = self.create_item_entry(document, spec, &block.context, item, block.anchor);
             block.entries.push(entry);
         }
-    }
-
-    fn refresh_virtual(
-        &mut self,
-        document: &mut HtmlDocument,
-        block: &mut Block,
-        items: Vec<Value>,
-    ) {
-        let count = block.entries.len();
-        let Some(virtualized) = block.virtualized.as_mut() else {
-            return;
-        };
-        virtualized.items = items;
-        if virtualized.spacers.is_none() {
-            virtualized.spacers = Some(create_spacers(
-                document,
-                block.anchor,
-                &block.spec.blueprint,
-            ));
-        }
-        let first = virtualized.first.min(virtualized.items.len());
-        let last = (first + count).min(virtualized.items.len());
-        self.reconcile(document, block, first, last);
-    }
-
-    fn reconcile(
-        &mut self,
-        document: &mut HtmlDocument,
-        block: &mut Block,
-        first: usize,
-        last: usize,
-    ) {
-        let Some(virtualized) = block.virtualized.as_mut() else {
-            return;
-        };
-        let items = std::mem::take(&mut virtualized.items);
-        let mut current = virtualized.first;
-        let Some(bottom) = virtualized.spacers.as_ref().map(|spacers| spacers.bottom) else {
-            return;
-        };
-
-        if block.entries.is_empty() || first >= current + block.entries.len() || last <= current {
-            while let Some(entry) = block.entries.pop() {
-                self.remove_entry(document, entry);
-            }
-            current = first;
-        }
-        while current < first && !block.entries.is_empty() {
-            let entry = block.entries.remove(0);
-            self.remove_entry(document, entry);
-            current += 1;
-        }
-        while current + block.entries.len() > last {
-            if let Some(entry) = block.entries.pop() {
-                self.remove_entry(document, entry);
-            }
-        }
-        while current > first {
-            current -= 1;
-            let before = block.entries.first().map_or(bottom, |entry| entry.nodes[0]);
-            let entry = self.create_entry(document, block, items[current].clone(), before);
-            block.entries.insert(0, entry);
-        }
-        while current + block.entries.len() < last {
-            let item = items[current + block.entries.len()].clone();
-            let entry = self.create_entry(document, block, item, bottom);
-            block.entries.push(entry);
-        }
-        for (offset, entry) in block.entries.iter().enumerate() {
-            self.rebind(entry, items[current + offset].clone());
-        }
-
-        let Some(virtualized) = block.virtualized.as_mut() else {
-            return;
-        };
-        let item_height = virtualized.item_height;
-        let heights = (
-            current as f64 * item_height,
-            (items.len() - current - block.entries.len()) as f64 * item_height,
-        );
-        if let Some(spacers) = &virtualized.spacers
-            && heights != virtualized.heights
-        {
-            set_spacer_height(document, spacers.top, spacers.top_size, heights.0);
-            set_spacer_height(document, spacers.bottom, spacers.bottom_size, heights.1);
-        }
-        virtualized.heights = heights;
-        virtualized.first = current;
-        virtualized.items = items;
+        Ok(())
     }
 
     fn rebind(&mut self, entry: &Entry, item: Value) {
-        let same = match (&*entry.scope.value.borrow(), &item) {
+        let Some(scope) = &entry.scope else {
+            return;
+        };
+        let same = match (&*scope.value.borrow(), &item) {
             (Value::Object(left), Value::Object(right)) => left.id() == right.id(),
             (left, right) => left.equals(right).unwrap_or(false),
         };
         if same {
             return;
         }
-        *entry.scope.value.borrow_mut() = item;
+        *scope.value.borrow_mut() = item;
         self.dirty.extend(entry.targets.iter().copied());
+    }
+
+    fn create_item_entry(
+        &mut self,
+        document: &mut HtmlDocument,
+        spec: &EachSpec,
+        parent: &Context,
+        item: Value,
+        before: NodeId,
+    ) -> Entry {
+        let scope = Rc::new(ScopeNode {
+            name: Rc::clone(&spec.variable),
+            value: RefCell::new(item),
+            parent: parent.scope.clone(),
+        });
+        let context = Context {
+            root: parent.root.clone(),
+            scope: Some(Rc::clone(&scope)),
+        };
+        self.create_entry(document, &spec.blueprint, context, Some(scope), before)
     }
 
     fn create_entry(
         &mut self,
         document: &mut HtmlDocument,
-        block: &Block,
-        item: Value,
+        blueprint: &Blueprint,
+        context: Context,
+        scope: Option<Rc<ScopeNode>>,
         before: NodeId,
     ) -> Entry {
-        let scope = Rc::new(ScopeNode {
-            name: Rc::clone(&block.spec.variable),
-            value: RefCell::new(item),
-            parent: block.context.scope.clone(),
-        });
-        let context = Context {
-            root: block.context.root.clone(),
-            scope: Some(Rc::clone(&scope)),
-        };
-        let blueprint = &block.spec.blueprint;
         let mut mutator = document.mutate();
         let nodes: Vec<NodeId> = blueprint
             .roots
@@ -766,14 +706,8 @@ impl BindingSet {
                     for entry in std::mem::take(&mut block.entries) {
                         self.remove_entry(document, entry);
                     }
-                    if let Some(spacers) = block
-                        .virtualized
-                        .and_then(|virtualized| virtualized.spacers)
-                    {
-                        let mut mutator = document.mutate();
-                        for node in [spacers.top, spacers.bottom] {
-                            mutator.remove_and_drop_node(node);
-                        }
+                    if let Some(virtualized) = block.virtualized {
+                        virtualized.remove(document);
                     }
                     self.free_blocks.push(id);
                 }
@@ -848,112 +782,4 @@ fn component_definitions(document: &HtmlDocument, container: NodeId) -> Vec<(Str
         pending.extend(entry.children.iter().copied());
     }
     definitions
-}
-
-fn create_spacers(document: &mut HtmlDocument, anchor: NodeId, blueprint: &Blueprint) -> Spacers {
-    let row = blueprint.roots.first().and_then(|root| {
-        let element = document.get_node(*root)?.element_data()?;
-        (&*element.name.local == "tr").then(|| {
-            document
-                .get_node(*root)
-                .map(|node| {
-                    node.children
-                        .iter()
-                        .filter(|child| {
-                            document
-                                .get_node(**child)
-                                .and_then(|child| child.element_data())
-                                .is_some_and(|cell| matches!(&*cell.name.local, "td" | "th"))
-                        })
-                        .count()
-                })
-                .unwrap_or(0)
-                .max(1)
-        })
-    });
-    let mut mutator = document.mutate();
-    let spacer = |mutator: &mut blitz_dom::DocumentMutator<'_>| {
-        let tag = if row.is_some() { "tr" } else { "div" };
-        let node = mutator.create_element(dom::html_name(tag), Vec::new());
-        mutator.set_attribute(node, dom::attribute_name("aria-hidden"), "true");
-        let size = match row {
-            Some(columns) => {
-                let cell = mutator.create_element(dom::html_name("td"), Vec::new());
-                mutator.set_attribute(cell, dom::attribute_name("colspan"), &columns.to_string());
-                mutator.append_children(node, &[cell]);
-                cell
-            }
-            None => node,
-        };
-        mutator.insert_nodes_before(anchor, &[node]);
-        (node, size)
-    };
-    let (top, top_size) = spacer(&mut mutator);
-    let (bottom, bottom_size) = spacer(&mut mutator);
-    Spacers {
-        top,
-        top_size,
-        bottom,
-        bottom_size,
-    }
-}
-
-fn set_spacer_height(document: &mut HtmlDocument, node: NodeId, size: NodeId, height: f64) {
-    let mut mutator = document.mutate();
-    if node == size {
-        mutator.set_attribute(
-            node,
-            dom::attribute_name("style"),
-            &format!(
-                "display:block;box-sizing:border-box;height:{height}px;min-height:{height}px;max-height:{height}px;overflow:hidden"
-            ),
-        );
-    } else {
-        mutator.set_attribute(
-            node,
-            dom::attribute_name("style"),
-            &format!("height:{height}px"),
-        );
-        mutator.set_attribute(
-            size,
-            dom::attribute_name("style"),
-            &format!("height:{height}px;padding:0;border:0"),
-        );
-    }
-}
-
-fn measure_window(
-    document: &HtmlDocument,
-    anchor: NodeId,
-    virtualized: &Virtual,
-) -> Option<(usize, usize)> {
-    let count = virtualized.items.len();
-    if count == 0 {
-        return Some((0, 0));
-    }
-    let spacers = virtualized.spacers.as_ref()?;
-    let item_height = virtualized.item_height;
-    let list_top = match (
-        dom::vertical_extent(document, spacers.top_size),
-        dom::vertical_extent(document, spacers.bottom_size),
-    ) {
-        (Some((top, _)), _) => top,
-        (None, Some((bottom, height))) => bottom + height - count as f64 * item_height,
-        (None, None) => return None,
-    };
-    let parent = document.get_node(anchor)?.parent?;
-    let (port_top, port_height) = dom::scrollport_extent(document, parent)?;
-    let list_bottom = list_top + count as f64 * item_height;
-    Some(if list_top >= port_top + port_height {
-        (0, 0)
-    } else if list_bottom <= port_top {
-        (count, count)
-    } else {
-        let offset = (port_top - list_top).max(0.0);
-        let first = ((offset / item_height).floor() as usize)
-            .saturating_sub(2)
-            .min(count);
-        let last = (((offset + port_height) / item_height).ceil() as usize + 2).clamp(first, count);
-        (first, last)
-    })
 }

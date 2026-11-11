@@ -38,6 +38,7 @@ pub(crate) enum SpecKind {
         markup: Rc<str>,
     },
     Each(Rc<EachSpec>),
+    If(Rc<IfSpec>),
     Component(Rc<str>),
 }
 
@@ -53,6 +54,12 @@ pub(crate) struct EachSpec {
     pub(crate) markup: Rc<str>,
     pub(crate) blueprint: Blueprint,
     pub(crate) item_height: Option<f64>,
+}
+
+pub(crate) struct IfSpec {
+    pub(crate) condition: Expr,
+    pub(crate) markup: Rc<str>,
+    pub(crate) blueprint: Blueprint,
 }
 
 pub(crate) struct Blueprint {
@@ -164,14 +171,21 @@ impl Compiler<'_> {
         let template_contents = element.template_contents;
         let children = entry.children.to_vec();
 
-        if tag == "template"
-            && let Some((_, each)) = attributes.iter().find(|(name, _)| name == "each")
-        {
-            if let Some(spec) = self.each(document, each, &attributes, template_contents) {
+        if tag == "template" {
+            let kind = if let Some((_, each)) = attributes.iter().find(|(name, _)| name == "each") {
+                self.each(document, each, &attributes, template_contents)
+                    .map(|spec| SpecKind::Each(Rc::new(spec)))
+            } else if let Some((_, condition)) = attributes.iter().find(|(name, _)| name == "if") {
+                self.condition(document, condition, template_contents)
+                    .map(|spec| SpecKind::If(Rc::new(spec)))
+            } else {
+                return;
+            };
+            if let Some(kind) = kind {
                 specs.push(Spec {
                     root,
                     path: path.clone(),
-                    kind: SpecKind::Each(Rc::new(spec)),
+                    kind,
                 });
             }
             return;
@@ -263,6 +277,45 @@ impl Compiler<'_> {
             kind,
         });
         strips.push(Strip::Attribute(node, Rc::from(name)));
+    }
+
+    fn condition(
+        &mut self,
+        document: &mut HtmlDocument,
+        declaration: &str,
+        contents: Option<NodeId>,
+    ) -> Option<IfSpec> {
+        let condition = match parse_template(declaration) {
+            Ok(Some(template)) => template
+                .single()
+                .map(|placeholder| placeholder.expr.clone()),
+            Ok(None) => None,
+            Err(message) => {
+                self.problems.push(Problem {
+                    source: "attribute if".to_owned(),
+                    markup: declaration.to_owned(),
+                    message,
+                });
+                return None;
+            }
+        };
+        let Some(condition) = condition else {
+            self.problems.push(Problem {
+                source: "attribute if".to_owned(),
+                markup: declaration.to_owned(),
+                message: "expected a single placeholder such as '{Condition}'".to_owned(),
+            });
+            return None;
+        };
+        let roots = contents
+            .and_then(|contents| document.get_node(contents))
+            .map(|contents| contents.children.to_vec())
+            .unwrap_or_default();
+        Some(IfSpec {
+            condition,
+            markup: Rc::from(declaration),
+            blueprint: self.compile(document, roots),
+        })
     }
 
     fn each(

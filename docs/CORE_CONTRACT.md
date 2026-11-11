@@ -26,7 +26,9 @@ Text nodes and attribute values may contain placeholders `{expression}`. An expr
 
 The boolean attributes `hidden`, `checked`, `disabled`, `selected`, `readonly`, and `multiple` with a single placeholder are present when the value is true and absent otherwise. Values show as nothing for null, `true` or `false`, the shortest round-trip form of numbers, the text itself, or the display text of an object. Numbers compare by value; objects compare by id and then by the application's equality.
 
-`<template each="item in Items">` repeats its content for every item before the template element and reuses entries by position. With `virtualize` and a positive `item-height` in CSS pixels, the template must contain one element; the page keeps the rows that intersect the nearest scroll container plus two on each side, and spacer elements stand in for the other rows. The rows follow the layout of the previous frame.
+`<template each="item in Items">` repeats its content for every item before the template element and reuses entries by position. With `virtualize` and a positive `item-height` in CSS pixels, the template must contain one element; the page reads the item count and only the items of the rows that intersect the nearest scroll container plus two on each side, and spacer elements stand in for the other rows. The rows follow the layout of the previous frame.
+
+`<template if="{Condition}">` places its content before the template element while the condition is true. When it turns false, the content is removed together with its bindings, components, and the references they hold; it is created anew when the condition turns true again.
 
 `onclick`, `oninput`, `onfocus`, and `onblur` attributes with one placeholder run a command: `{Command}` or `{Command(argument)}` evaluates to a command object that the application checks with `can_execute` and runs with `execute`. Clicks bubble to the nearest ancestor with a click binding. An attribute placeholder with `mode=twoway` and a property path writes the text of `input` events back with `set_property`.
 

@@ -20,6 +20,17 @@ pub(crate) struct Context {
 
 pub(crate) type Dependency = (ObjectRef, Rc<str>);
 
+pub(crate) struct List {
+    pub(crate) object: ObjectRef,
+    pub(crate) length: usize,
+}
+
+impl List {
+    pub(crate) fn item(&self, index: usize) -> Result<Value, String> {
+        self.object.host().list_item(self.object.id(), index)
+    }
+}
+
 pub(crate) struct Evaluator<'a> {
     pub(crate) host: &'a dyn ModelHost,
     pub(crate) dependencies: &'a mut Vec<Dependency>,
@@ -121,9 +132,9 @@ impl Evaluator<'_> {
         }
     }
 
-    pub(crate) fn items(&mut self, collection: &Value) -> Result<Vec<Value>, String> {
+    pub(crate) fn list(&mut self, collection: &Value) -> Result<Option<List>, String> {
         let object = match collection {
-            Value::Null => return Ok(Vec::new()),
+            Value::Null => return Ok(None),
             Value::Object(object) => object,
             other => return Err(format!("{} is not a collection", kind(other))),
         };
@@ -132,9 +143,10 @@ impl Evaluator<'_> {
             .host
             .list_length(object.id())?
             .ok_or_else(|| "the object is not a collection".to_owned())?;
-        (0..length)
-            .map(|index| self.host.list_item(object.id(), index))
-            .collect()
+        Ok(Some(List {
+            object: object.clone(),
+            length,
+        }))
     }
 }
 
