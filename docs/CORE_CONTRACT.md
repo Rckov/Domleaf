@@ -8,7 +8,7 @@
 
 ## Threads
 
-The engine belongs to the thread that creates it; `engine_run` and `engine_free` must come from that thread. `engine_window_open`, `engine_window_close`, `engine_model_changed`, and `engine_wake` only queue work, so they may come from any thread and from inside a callback. The event loop applies the queue.
+The engine belongs to the thread that creates it; `engine_run` and `engine_free` must come from that thread. `engine_window_open`, `engine_window_close`, `engine_model_changed`, `engine_wake`, and `engine_quit` only queue work, so they may come from any thread and from inside a callback. The event loop applies the queue.
 
 Callbacks run on the engine thread during `engine_run` and never nest. Text and bytes a callback returns must stay valid until the next callback.
 
@@ -44,7 +44,7 @@ With `ENGINE_CHROME_CUSTOM` the window has no system frame. Elements with `data-
 
 While Control or Meta is held, a character key of a non-Latin layout is reported as the Latin letter of its physical key, so shortcuts such as Ctrl+C work in every keyboard layout.
 
-`window_closed` reports a window closed by the user, by the page, or by `engine_window_close`, and a window that could not be opened. `engine_run` returns when the last window closes.
+`window_closed` reports a window closed by the user, by the page, or by `engine_window_close`, and a window that could not be opened. `engine_run` returns when the last window closes or after `engine_quit`; windows still open at `engine_quit` close without `window_closed`.
 
 ## Known limitations
 

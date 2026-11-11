@@ -11,13 +11,13 @@ extern "C" {
 /* Shows HTML pages in windows and binds them to application objects.
  *
  * The engine belongs to the thread that calls engine_new; engine_run and engine_free must come
- * from that thread. engine_window_open, engine_window_close, engine_model_changed and
- * engine_wake only queue work and may come from any thread, also from inside a callback.
+ * from that thread. engine_window_open, engine_window_close, engine_model_changed, engine_wake
+ * and engine_quit only queue work and may come from any thread, also from inside a callback.
  *
  * Text is UTF-8 without a terminator. Objects are nonzero ids chosen by the application; the
  * engine counts its references to them with retain and release. */
 
-#define ENGINE_ABI_VERSION 4u
+#define ENGINE_ABI_VERSION 5u
 
 typedef uint32_t EngineStatus;
 
@@ -132,8 +132,10 @@ EngineStatus engine_window_open(
     const EngineWindowOptions *options,
     uint64_t *output);
 EngineStatus engine_window_close(Engine *engine, uint64_t window);
-/* Runs the event loop until every window is closed. It can run once. */
+/* Runs the event loop until every window is closed or engine_quit is called. It can run once. */
 EngineStatus engine_run(Engine *engine);
+/* Ends the event loop; the windows still open close without window_closed. */
+EngineStatus engine_quit(Engine *engine);
 
 /* Reports a changed property; an empty property means any property or the items of a
  * collection. */

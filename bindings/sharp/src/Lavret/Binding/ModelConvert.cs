@@ -1,4 +1,5 @@
 ﻿using System.Globalization;
+using System.Numerics;
 
 namespace Lavret.Binding;
 
@@ -7,6 +8,23 @@ namespace Lavret.Binding;
 /// </summary>
 public static class ModelConvert
 {
+    private static readonly Dictionary<Type, Func<string, object?>> s_parsers = new()
+    {
+        [typeof(string)] = text => text,
+        [typeof(int)] = text => Number<int>(text, NumberStyles.Integer),
+        [typeof(long)] = text => Number<long>(text, NumberStyles.Integer),
+        [typeof(double)] = text => Number<double>(text, NumberStyles.Float),
+        [typeof(float)] = text => Number<float>(text, NumberStyles.Float),
+        [typeof(decimal)] = text => Number<decimal>(text, NumberStyles.Float),
+        [typeof(bool)] = text => bool.TryParse(text, out bool parsed) ? parsed : null,
+        [typeof(DateTime)] = text => DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime parsed) ? parsed : null,
+        [typeof(DateTimeOffset)] = Parsable<DateTimeOffset>,
+        [typeof(DateOnly)] = Parsable<DateOnly>,
+        [typeof(TimeOnly)] = Parsable<TimeOnly>,
+        [typeof(TimeSpan)] = Parsable<TimeSpan>,
+        [typeof(Guid)] = Parsable<Guid>,
+    };
+
     public static bool TryConvert<T>(object? value, out T result)
     {
         if (value is T same)
@@ -27,44 +45,24 @@ public static class ModelConvert
             return false;
         }
 
-        if (typeof(T) == typeof(string))
-        {
-            result = (T)(object)text;
-            return true;
-        }
-
         Type target = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
-        if (target == typeof(int)) return int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) && Store(parsed, out result);
-        if (target == typeof(long)) return long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed) && Store(parsed, out result);
-        if (target == typeof(double)) return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed) && Store(parsed, out result);
-        if (target == typeof(float)) return float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed) && Store(parsed, out result);
-        if (target == typeof(decimal)) return decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal parsed) && Store(parsed, out result);
-        if (target == typeof(bool)) return bool.TryParse(text, out bool parsed) && Store(parsed, out result);
-        if (target == typeof(DateTime)) return DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime parsed) && Store(parsed, out result);
-        if (target == typeof(DateTimeOffset)) return TryParse<DateTimeOffset, T>(text, out result);
-        if (target == typeof(DateOnly)) return TryParse<DateOnly, T>(text, out result);
-        if (target == typeof(TimeOnly)) return TryParse<TimeOnly, T>(text, out result);
-        if (target == typeof(TimeSpan)) return TryParse<TimeSpan, T>(text, out result);
-        if (target == typeof(Guid)) return TryParse<Guid, T>(text, out result);
-
-        if (target.IsEnum && Enum.TryParse(target, text, true, out object? enumeration))
+        object? parsed = s_parsers.TryGetValue(target, out Func<string, object?>? parse)
+            ? parse(text)
+            : target.IsEnum && Enum.TryParse(target, text, true, out object? member) ? member : null;
+        if (parsed is null)
         {
-            result = (T)enumeration;
-            return true;
+            return false;
         }
 
-        return false;
-    }
-
-    private static bool TryParse<TParsed, T>(string text, out T result) where TParsed : IParsable<TParsed>
-    {
-        result = default!;
-        return TParsed.TryParse(text, CultureInfo.InvariantCulture, out TParsed? parsed) && Store(parsed, out result);
-    }
-
-    private static bool Store<TParsed, T>(TParsed parsed, out T result)
-    {
-        result = (T)(object)parsed!;
+        result = (T)parsed;
         return true;
     }
+
+    private static object? Number<TNumber>(string text, NumberStyles styles)
+        where TNumber : INumberBase<TNumber> =>
+        TNumber.TryParse(text, styles, CultureInfo.InvariantCulture, out TNumber? parsed) ? parsed : null;
+
+    private static object? Parsable<TParsed>(string text)
+        where TParsed : IParsable<TParsed> =>
+        TParsed.TryParse(text, CultureInfo.InvariantCulture, out TParsed? parsed) ? parsed : null;
 }

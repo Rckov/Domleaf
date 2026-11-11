@@ -19,7 +19,7 @@ pub use model::*;
 
 use app::{App, WindowOptions};
 
-pub const ENGINE_ABI_VERSION: u32 = 4;
+pub const ENGINE_ABI_VERSION: u32 = 5;
 
 pub const ENGINE_STATUS_OK: u32 = 0;
 pub const ENGINE_STATUS_INVALID_ARGUMENT: u32 = 1;
@@ -78,6 +78,7 @@ pub(crate) enum Request {
         property: Option<String>,
     },
     Posted,
+    Quit,
 }
 
 pub(crate) struct Shared {
@@ -345,6 +346,17 @@ pub unsafe extern "C" fn engine_model_changed(
 pub unsafe extern "C" fn engine_wake(engine: *mut Engine) -> u32 {
     call(|| {
         unsafe { shared(engine) }?.send(Request::Posted);
+        Ok(())
+    })
+}
+
+/// # Safety
+///
+/// `engine` must come from `engine_new`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_quit(engine: *mut Engine) -> u32 {
+    call(|| {
+        unsafe { shared(engine) }?.send(Request::Quit);
         Ok(())
     })
 }

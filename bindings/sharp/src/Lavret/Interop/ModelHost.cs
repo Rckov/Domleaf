@@ -1,8 +1,6 @@
-﻿using System.Buffers;
-using System.Collections;
+﻿using System.Collections;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Windows.Input;
 using Lavret.Binding;
 
@@ -22,9 +20,7 @@ internal sealed unsafe class ModelHost : IDisposable
     private readonly Dictionary<string, Func<object?, object?>> _converters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Func<ComponentContext, object>> _components =
         new(StringComparer.OrdinalIgnoreCase);
-    private byte* _scratch;
-    private int _scratchCapacity;
-    private MemoryHandle _pinned;
+    private readonly ValueMarshaller _values;
     private string _error = string.Empty;
 
     public ModelHost(Application application, IResourceProvider resources, Dispatcher dispatcher)
@@ -32,6 +28,7 @@ internal sealed unsafe class ModelHost : IDisposable
         _application = application;
         _resources = resources;
         Objects = new ObjectRegistry(dispatcher);
+        _values = new ValueMarshaller(Objects);
     }
 
     public ObjectRegistry Objects { get; }
@@ -62,19 +59,12 @@ internal sealed unsafe class ModelHost : IDisposable
         WindowClosed = &WindowClosed,
     };
 
-    public void Dispose()
-    {
-        _pinned.Dispose();
-        NativeMemory.Free(_scratch);
-        _scratch = null;
-        _scratchCapacity = 0;
-    }
+    public void Dispose() => _values.Dispose();
 
     private static ModelHost From(nint userData)
     {
         ModelHost host = (ModelHost)GCHandle.FromIntPtr(userData).Target!;
-        host._pinned.Dispose();
-        host._pinned = default;
+        host._values.BeginCallback();
         return host;
     }
 
@@ -85,13 +75,13 @@ internal sealed unsafe class ModelHost : IDisposable
         try
         {
             object model = host.Objects.Get(target);
-            string property = Decode(name);
+            string property = ValueMarshaller.Decode(name);
             if (!ModelAccessors.For(model).TryGet(property, out object? value))
             {
                 throw new InvalidOperationException($"'{model.GetType()}' has no readable property '{property}'.");
             }
 
-            *result = host.ToNative(value);
+            *result = host._values.ToNative(value);
             return Success;
         }
         catch (Exception exception)
@@ -107,8 +97,8 @@ internal sealed unsafe class ModelHost : IDisposable
         try
         {
             object model = host.Objects.Get(target);
-            string property = Decode(name);
-            if (!ModelAccessors.For(model).TrySet(property, host.FromNative(value)))
+            string property = ValueMarshaller.Decode(name);
+            if (!ModelAccessors.For(model).TrySet(property, host._values.FromNative(value)))
             {
                 throw new InvalidOperationException(
                     $"'{model.GetType()}' has no writable property '{property}' that accepts the value.");
@@ -128,7 +118,7 @@ internal sealed unsafe class ModelHost : IDisposable
         ModelHost host = From(userData);
         try
         {
-            *result = host.Command(command).CanExecute(host.FromNative(parameter)) ? (byte)1 : (byte)0;
+            *result = host.Command(command).CanExecute(host._values.FromNative(parameter)) ? (byte)1 : (byte)0;
             return Success;
         }
         catch (Exception exception)
@@ -143,7 +133,7 @@ internal sealed unsafe class ModelHost : IDisposable
         ModelHost host = From(userData);
         try
         {
-            host.Command(command).Execute(host.FromNative(parameter));
+            host.Command(command).Execute(host._values.FromNative(parameter));
         }
         catch (Exception exception)
         {
@@ -159,13 +149,13 @@ internal sealed unsafe class ModelHost : IDisposable
         ModelHost host = From(userData);
         try
         {
-            string name = Decode(converter);
+            string name = ValueMarshaller.Decode(converter);
             if (!host._converters.TryGetValue(name, out Func<object?, object?>? convert))
             {
                 throw new InvalidOperationException($"Value converter '{name}' is not registered.");
             }
 
-            *result = host.ToNative(convert(host.FromNative(value)));
+            *result = host._values.ToNative(convert(host._values.FromNative(value)));
             return Success;
         }
         catch (Exception exception)
@@ -196,7 +186,7 @@ internal sealed unsafe class ModelHost : IDisposable
         try
         {
             IList list = (IList)host.Objects.Get(target);
-            *result = host.ToNative(list[checked((int)index)]);
+            *result = host._values.ToNative(list[checked((int)index)]);
             return Success;
         }
         catch (Exception exception)
@@ -215,7 +205,7 @@ internal sealed unsafe class ModelHost : IDisposable
             string text = model is IFormattable formattable
                 ? formattable.ToString(null, CultureInfo.InvariantCulture)
                 : model.ToString() ?? string.Empty;
-            *result = host.Text(text);
+            *result = host._values.Text(text);
             return Success;
         }
         catch (Exception exception)
@@ -250,7 +240,7 @@ internal sealed unsafe class ModelHost : IDisposable
         ModelHost host = From(userData);
         try
         {
-            if (!host._components.TryGetValue(Decode(tag), out Func<ComponentContext, object>? factory))
+            if (!host._components.TryGetValue(ValueMarshaller.Decode(tag), out Func<ComponentContext, object>? factory))
             {
                 *result = default;
                 return Success;
@@ -259,10 +249,10 @@ internal sealed unsafe class ModelHost : IDisposable
             Dictionary<string, string> values = new((int)attributesLength, StringComparer.OrdinalIgnoreCase);
             for (nuint index = 0; index < attributesLength; index++)
             {
-                values[Decode(attributes[index].Name)] = Decode(attributes[index].Value);
+                values[ValueMarshaller.Decode(attributes[index].Name)] = ValueMarshaller.Decode(attributes[index].Value);
             }
 
-            *result = host.ToNative(factory(new ComponentContext(values)));
+            *result = host._values.ToNative(factory(new ComponentContext(values)));
             return Success;
         }
         catch (Exception exception)
@@ -282,7 +272,7 @@ internal sealed unsafe class ModelHost : IDisposable
     private static void ErrorMessage(nint userData, NativeStringView* message)
     {
         ModelHost host = From(userData);
-        *message = host.Text(host._error);
+        *message = host._values.Text(host._error);
     }
 
     [UnmanagedCallersOnly]
@@ -291,7 +281,7 @@ internal sealed unsafe class ModelHost : IDisposable
         ModelHost host = From(userData);
         try
         {
-            string address = Decode(uri);
+            string address = ValueMarshaller.Decode(uri);
             if (!address.StartsWith(ResourceScheme, StringComparison.Ordinal))
             {
                 throw new InvalidOperationException($"Resource '{address}' is not a memory: URI.");
@@ -304,8 +294,7 @@ internal sealed unsafe class ModelHost : IDisposable
                 return Success;
             }
 
-            host._pinned = content.Pin();
-            *bytes = new NativeStringView { Data = (byte*)host._pinned.Pointer, Length = (nuint)content.Length };
+            *bytes = host._values.Pin(content);
             *found = 1;
             return Success;
         }
@@ -349,16 +338,13 @@ internal sealed unsafe class ModelHost : IDisposable
         ModelHost host = From(userData);
         try
         {
-            host._application.Report(Decode(problem));
+            host._application.Report(ValueMarshaller.Decode(problem));
         }
         catch (Exception exception)
         {
             host._application.Fail(exception);
         }
     }
-
-    private static string Decode(NativeStringView view) =>
-        view.Data == null ? string.Empty : Encoding.UTF8.GetString(view.Data, checked((int)view.Length));
 
     private byte Fail(Exception exception)
     {
@@ -368,50 +354,4 @@ internal sealed unsafe class ModelHost : IDisposable
 
     private ICommand Command(ulong id) => Objects.Get(id) as ICommand
         ?? throw new InvalidOperationException($"'{Objects.Get(id).GetType()}' is not a command.");
-
-    /// <summary>
-    /// Converts a value for the engine; an object value carries one reference.
-    /// </summary>
-    private NativeValue ToNative(object? value) => value switch
-    {
-        null => default,
-        bool boolean => new NativeValue { Kind = NativeValueKind.Bool, Boolean = boolean ? (byte)1 : (byte)0 },
-        string text => new NativeValue { Kind = NativeValueKind.Text, Text = Text(text) },
-        char character => new NativeValue { Kind = NativeValueKind.Text, Text = Text(character.ToString()) },
-        sbyte or byte or short or ushort or int or uint or long =>
-            new NativeValue { Kind = NativeValueKind.Int, Integer = System.Convert.ToInt64(value, CultureInfo.InvariantCulture) },
-        ulong number => new NativeValue { Kind = NativeValueKind.Int, Integer = checked((long)number) },
-        float or double or decimal =>
-            new NativeValue { Kind = NativeValueKind.Float, Number = System.Convert.ToDouble(value, CultureInfo.InvariantCulture) },
-        _ => new NativeValue { Kind = NativeValueKind.Object, Object = Objects.Add(value) },
-    };
-
-    /// <summary>
-    /// Converts a value from the engine; an integer that fits is an <see cref="int"/>.
-    /// </summary>
-    private object? FromNative(NativeValue* value) => value->Kind switch
-    {
-        NativeValueKind.Null => null,
-        NativeValueKind.Bool => value->Boolean != 0,
-        NativeValueKind.Int => value->Integer is >= int.MinValue and <= int.MaxValue
-            ? (object)(int)value->Integer
-            : value->Integer,
-        NativeValueKind.Float => value->Number,
-        NativeValueKind.Text => Decode(value->Text),
-        NativeValueKind.Object => Objects.Get(value->Object),
-        _ => throw new InvalidOperationException($"The engine passed an unknown value kind {value->Kind}."),
-    };
-
-    private NativeStringView Text(string text)
-    {
-        int length = Encoding.UTF8.GetByteCount(text);
-        if (length > _scratchCapacity)
-        {
-            _scratch = (byte*)NativeMemory.Realloc(_scratch, (nuint)length);
-            _scratchCapacity = length;
-        }
-
-        Encoding.UTF8.GetBytes(text, new Span<byte>(_scratch, length));
-        return new NativeStringView { Data = _scratch, Length = (nuint)length };
-    }
 }

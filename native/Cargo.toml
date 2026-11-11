@@ -6,7 +6,7 @@ rust-version = "1.91"
 publish = false
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
 anyrender_vello_hybrid = { git = "https://www.github.com/DioxusLabs/anyrender", rev = "ccb524eac2d738ec56e33d40ff89f435a0ead16d" }

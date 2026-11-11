@@ -1,6 +1,5 @@
 use blitz_dom::{LocalName, Namespace, NodeData, NodeId, QualName};
 use blitz_html::HtmlDocument;
-use style::values::computed::Overflow;
 
 pub(crate) fn html_name(name: &str) -> QualName {
     QualName::new(
@@ -52,8 +51,8 @@ pub(crate) fn scrollport_extent(document: &HtmlDocument, node: NodeId) -> Option
     while let Some(id) = current {
         let entry = document.get_node(id)?;
         let scrolls = entry.primary_styles().is_some_and(|styles| {
-            is_scroll_overflow(styles.get_box().overflow_x)
-                || is_scroll_overflow(styles.get_box().overflow_y)
+            styles.get_box().overflow_x.is_scrollable()
+                || styles.get_box().overflow_y.is_scrollable()
         });
         if scrolls {
             let (top, _) = vertical_extent(document, id)?;
@@ -69,11 +68,4 @@ pub(crate) fn scrollport_extent(document: &HtmlDocument, node: NodeId) -> Option
         document.viewport_scroll().y,
         f64::from(viewport.window_size.1) / viewport.scale_f64(),
     ))
-}
-
-fn is_scroll_overflow(overflow: Overflow) -> bool {
-    matches!(
-        overflow,
-        Overflow::Auto | Overflow::Scroll | Overflow::Hidden
-    )
 }

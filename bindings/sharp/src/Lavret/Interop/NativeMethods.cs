@@ -39,6 +39,9 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "engine_run")]
     internal static partial uint Run(nint engine);
 
+    [LibraryImport(Library, EntryPoint = "engine_quit")]
+    internal static partial uint Quit(nint engine);
+
     [LibraryImport(Library, EntryPoint = "engine_model_changed")]
     internal static partial uint ModelChanged(nint engine, ulong target, NativeStringView property);
 
