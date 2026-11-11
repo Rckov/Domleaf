@@ -21,14 +21,18 @@
             <button class="infobar-close" onclick="{DismissError}" aria-label="{Strings.ActionCancel}"><span class="icon icon-Close"></span></button>
         </div>
         <section class="data-panel">
+            <table class="data-table services-table {Descending ? 'descending' : ''} table-head">
+                <colgroup><col><col><col><col></colgroup>
+                <thead><tr>
+                    <th><button class="sort-button {SortColumn == 'Name' ? 'sorted' : ''}" onclick="{Sort('Name')}">{Strings.ColumnName}</button></th>
+                    <th>{Strings.ColumnService}</th>
+                    <th class="numeric"><button class="sort-button {SortColumn == 'Pid' ? 'sorted' : ''}" onclick="{Sort('Pid')}">{Strings.ColumnPid}</button></th>
+                    <th><button class="sort-button {SortColumn == 'State' ? 'sorted' : ''}" onclick="{Sort('State')}">{Strings.ColumnState}</button></th>
+                </tr></thead>
+            </table>
             <div class="table-scroll">
-                <table class="data-table services-table {Descending ? 'descending' : ''}">
-                    <thead><tr>
-                        <th><button class="sort-button {SortColumn == 'Name' ? 'sorted' : ''}" onclick="{Sort('Name')}">{Strings.ColumnName}</button></th>
-                        <th>{Strings.ColumnService}</th>
-                        <th class="numeric"><button class="sort-button {SortColumn == 'Pid' ? 'sorted' : ''}" onclick="{Sort('Pid')}">{Strings.ColumnPid}</button></th>
-                        <th><button class="sort-button {SortColumn == 'State' ? 'sorted' : ''}" onclick="{Sort('State')}">{Strings.ColumnState}</button></th>
-                    </tr></thead>
+                <table class="data-table services-table">
+                    <colgroup><col><col><col><col></colgroup>
                     <tbody>
                         <template each="service in Services" virtualize item-height="40">
                             <tr class="data-row {Selected == service ? 'selected' : ''}" onclick="{Select(service)}">

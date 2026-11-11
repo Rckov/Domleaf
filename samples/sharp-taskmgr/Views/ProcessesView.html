@@ -20,20 +20,24 @@
             <button class="infobar-close" onclick="{DismissError}" aria-label="{Strings.ActionCancel}"><span class="icon icon-Close"></span></button>
         </div>
         <section class="data-panel">
+            <table class="data-table process-table {Descending ? 'descending' : ''} table-head">
+                <colgroup><col><col><col><col><col><col><col><col></colgroup>
+                <thead>
+                    <tr>
+                        <th><button class="sort-button {SortColumn == 'Name' ? 'sorted' : ''}" onclick="{Sort('Name')}">{Strings.ColumnName}</button></th>
+                        <th class="numeric"><button class="sort-button {SortColumn == 'Pid' ? 'sorted' : ''}" onclick="{Sort('Pid')}">{Strings.ColumnPid}</button></th>
+                        <th><button class="sort-button {SortColumn == 'Status' ? 'sorted' : ''}" onclick="{Sort('Status')}">{Strings.ColumnStatus}</button></th>
+                        <th><button class="sort-button {SortColumn == 'User' ? 'sorted' : ''}" onclick="{Sort('User')}">{Strings.ColumnUser}</button></th>
+                        <th class="numeric"><button class="sort-button {SortColumn == 'Threads' ? 'sorted' : ''}" onclick="{Sort('Threads')}">{Strings.ColumnThreads}</button></th>
+                        <th class="numeric metric"><span>{Latest.Cpu | percent}</span><button class="sort-button {SortColumn == 'Cpu' ? 'sorted' : ''}" onclick="{Sort('Cpu')}">{Strings.ColumnCpu}</button></th>
+                        <th class="numeric metric"><span>{Latest.Memory.Load | percent}</span><button class="sort-button {SortColumn == 'Memory' ? 'sorted' : ''}" onclick="{Sort('Memory')}">{Strings.ColumnMemory}</button></th>
+                        <th class="numeric metric"><span>{Latest.DiskActive | percent}</span><button class="sort-button {SortColumn == 'Disk' ? 'sorted' : ''}" onclick="{Sort('Disk')}">{Strings.ColumnDisk}</button></th>
+                    </tr>
+                </thead>
+            </table>
             <div class="table-scroll">
-                <table class="data-table process-table {Descending ? 'descending' : ''}">
-                    <thead>
-                        <tr>
-                            <th><button class="sort-button {SortColumn == 'Name' ? 'sorted' : ''}" onclick="{Sort('Name')}">{Strings.ColumnName}</button></th>
-                            <th class="numeric"><button class="sort-button {SortColumn == 'Pid' ? 'sorted' : ''}" onclick="{Sort('Pid')}">{Strings.ColumnPid}</button></th>
-                            <th><button class="sort-button {SortColumn == 'Status' ? 'sorted' : ''}" onclick="{Sort('Status')}">{Strings.ColumnStatus}</button></th>
-                            <th><button class="sort-button {SortColumn == 'User' ? 'sorted' : ''}" onclick="{Sort('User')}">{Strings.ColumnUser}</button></th>
-                            <th class="numeric"><button class="sort-button {SortColumn == 'Threads' ? 'sorted' : ''}" onclick="{Sort('Threads')}">{Strings.ColumnThreads}</button></th>
-                            <th class="numeric metric"><span>{Latest.Cpu | percent}</span><button class="sort-button {SortColumn == 'Cpu' ? 'sorted' : ''}" onclick="{Sort('Cpu')}">{Strings.ColumnCpu}</button></th>
-                            <th class="numeric metric"><span>{Latest.Memory.Load | percent}</span><button class="sort-button {SortColumn == 'Memory' ? 'sorted' : ''}" onclick="{Sort('Memory')}">{Strings.ColumnMemory}</button></th>
-                            <th class="numeric metric"><span>{Latest.DiskActive | percent}</span><button class="sort-button {SortColumn == 'Disk' ? 'sorted' : ''}" onclick="{Sort('Disk')}">{Strings.ColumnDisk}</button></th>
-                        </tr>
-                    </thead>
+                <table class="data-table process-table">
+                    <colgroup><col><col><col><col><col><col><col><col></colgroup>
                     <tbody>
                         <tr class="group-row" hidden="{UserProcesses.Count == 0}">
                             <th colspan="8"><button class="group-toggle {UserExpanded ? 'expanded' : ''}" onclick="{ToggleUser}"><span class="group-chevron"></span>{Strings.GroupUser}<span class="group-count">{UserProcesses.Count | count}</span></button></th>

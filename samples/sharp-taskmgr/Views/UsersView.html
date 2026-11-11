@@ -18,9 +18,13 @@
             <button class="infobar-close" onclick="{DismissError}" aria-label="{Strings.ActionCancel}"><span class="icon icon-Close"></span></button>
         </div>
         <section class="data-panel">
+            <table class="data-table users-table table-head">
+                <colgroup><col><col><col></colgroup>
+                <thead><tr><th>{Strings.ColumnUser}</th><th>{Strings.ColumnStation}</th><th>{Strings.ColumnState}</th></tr></thead>
+            </table>
             <div class="table-scroll">
                 <table class="data-table users-table">
-                    <thead><tr><th>{Strings.ColumnUser}</th><th>{Strings.ColumnStation}</th><th>{Strings.ColumnState}</th></tr></thead>
+                    <colgroup><col><col><col></colgroup>
                     <tbody>
                         <template each="session in Sessions" virtualize item-height="40">
                             <tr class="data-row {Selected == session ? 'selected' : ''}" onclick="{Select(session)}">

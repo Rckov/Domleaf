@@ -65,32 +65,34 @@
                     </nav>
                 </aside>
                 <main class="content">
-                    <taskmgr-processes class="page" hidden="{Page != 'Processes'}"></taskmgr-processes>
-                    <taskmgr-performance class="page" hidden="{Page != 'Performance'}"></taskmgr-performance>
-                    <taskmgr-history class="page" hidden="{Page != 'History'}"></taskmgr-history>
-                    <taskmgr-startup class="page" hidden="{Page != 'Startup'}"></taskmgr-startup>
-                    <taskmgr-users class="page" hidden="{Page != 'Users'}"></taskmgr-users>
-                    <taskmgr-services class="page" hidden="{Page != 'Services'}"></taskmgr-services>
-                    <taskmgr-settings class="page" hidden="{Page != 'Settings'}"></taskmgr-settings>
+                    <template if="{Page == 'Processes'}"><taskmgr-processes class="page"></taskmgr-processes></template>
+                    <template if="{Page == 'Performance'}"><taskmgr-performance class="page"></taskmgr-performance></template>
+                    <template if="{Page == 'History'}"><taskmgr-history class="page"></taskmgr-history></template>
+                    <template if="{Page == 'Startup'}"><taskmgr-startup class="page"></taskmgr-startup></template>
+                    <template if="{Page == 'Users'}"><taskmgr-users class="page"></taskmgr-users></template>
+                    <template if="{Page == 'Services'}"><taskmgr-services class="page"></taskmgr-services></template>
+                    <template if="{Page == 'Settings'}"><taskmgr-settings class="page"></taskmgr-settings></template>
                 </main>
             </div>
-            <div class="overlay" hidden="{!RunTask.IsOpen}">
-                <section class="dialog">
-                    <span class="dialog-icon icon icon-RunTask"></span>
-                    <h2>{Strings.DialogRunTitle}</h2>
-                    <p>{Strings.DialogRunHint}</p>
-                    <input class="field" type="text" placeholder="{Strings.DialogRunPlaceholder}" value="{RunTask.Target, mode=twoway}">
-                    <label class="check">
-                        <input type="checkbox" checked="{RunTask.Elevated, mode=twoway}">
-                        {Strings.DialogElevated}
-                    </label>
-                    <p class="error" hidden="{RunTask.Error == ''}">{RunTask.Error}</p>
-                    <div class="dialog-footer">
-                        <button class="button" onclick="{RunTask.Cancel}">{Strings.DialogCancel}</button>
-                        <button class="button primary" onclick="{RunTask.Run}">{Strings.DialogRun}</button>
-                    </div>
-                </section>
-            </div>
+            <template if="{RunTask.IsOpen}">
+                <div class="overlay">
+                    <section class="dialog">
+                        <span class="dialog-icon icon icon-RunTask"></span>
+                        <h2>{Strings.DialogRunTitle}</h2>
+                        <p>{Strings.DialogRunHint}</p>
+                        <input class="field" type="text" placeholder="{Strings.DialogRunPlaceholder}" value="{RunTask.Target, mode=twoway}">
+                        <label class="check">
+                            <input type="checkbox" checked="{RunTask.Elevated, mode=twoway}">
+                            {Strings.DialogElevated}
+                        </label>
+                        <p class="error" hidden="{RunTask.Error == ''}">{RunTask.Error}</p>
+                        <div class="dialog-footer">
+                            <button class="button" onclick="{RunTask.Cancel}">{Strings.DialogCancel}</button>
+                            <button class="button primary" onclick="{RunTask.Run}">{Strings.DialogRun}</button>
+                        </div>
+                    </section>
+                </div>
+            </template>
         </div>
     </body>
 </html>

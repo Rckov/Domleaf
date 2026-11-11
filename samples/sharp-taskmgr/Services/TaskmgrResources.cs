@@ -6,6 +6,8 @@ namespace Taskmgr.Services;
 
 internal sealed class TaskmgrResources(Assembly assembly) : IResourceProvider
 {
+    private const string Scheme = "memory:/";
+
     private readonly EmbeddedResourceProvider _embedded = new(assembly);
     private readonly ConcurrentDictionary<string, byte[]> _generated = new(StringComparer.Ordinal);
     private int _nextId;
@@ -25,6 +27,8 @@ internal sealed class TaskmgrResources(Assembly assembly) : IResourceProvider
     {
         string path = $"icons/{Interlocked.Increment(ref _nextId)}.png";
         _generated[path] = content;
-        return "memory:/" + path;
+        return Scheme + path;
     }
+
+    public void RemovePng(string uri) => _generated.TryRemove(uri[Scheme.Length..], out _);
 }
