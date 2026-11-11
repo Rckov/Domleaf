@@ -36,6 +36,10 @@ impl ObjectRef {
     pub fn id(&self) -> u64 {
         self.id
     }
+
+    pub(crate) fn host(&self) -> &dyn ModelHost {
+        &*self.host
+    }
 }
 
 impl Clone for ObjectRef {
