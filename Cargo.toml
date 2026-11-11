@@ -19,6 +19,9 @@ blitz-traits = { git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874f
 keyboard-types = "=0.8.3"
 style = { version = "0.23.0", git = "https://github.com/servo/stylo", rev = "2dca34592ced37c6aa01733e94206a767194cf9d", package = "stylo", default-features = false }
 
+[patch."https://github.com/DioxusLabs/blitz"]
+blitz-dom = { path = "third_party/blitz-dom" }
+
 [patch.crates-io]
 glifo = { git = "https://github.com/DioxusLabs/vello", rev = "ccdad69675882f5b75a2a365027c6febabacb5cc" }
 vello_common = { git = "https://github.com/DioxusLabs/vello", rev = "ccdad69675882f5b75a2a365027c6febabacb5cc" }

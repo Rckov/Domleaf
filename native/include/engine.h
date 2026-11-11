@@ -36,7 +36,8 @@ typedef uint32_t EngineStatus;
 
 #define ENGINE_CHROME_NATIVE 0u
 /* No system frame; the page draws the title bar. Elements with data-window-drag move the
- * window, and data-window-action="minimize|maximize|close" acts on it when clicked. */
+ * window and maximize or restore it on a double click, and
+ * data-window-action="minimize|maximize|close" acts on it when clicked. */
 #define ENGINE_CHROME_CUSTOM 1u
 
 typedef struct Engine Engine;

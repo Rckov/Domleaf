@@ -42,7 +42,7 @@
                     <tbody hidden="{!UserExpanded}">
                         <template each="process in UserProcesses" virtualize item-height="40">
                             <tr class="data-row {Selected == process ? 'selected' : ''}" onclick="{Select(process)}">
-                                <td class="identity"><img class="process-icon" src="{process.Path | icon}" alt=""><span>{process.Name}</span></td>
+                                <td><div class="identity"><img class="process-icon" src="{process.Path | icon}" alt=""><span>{process.Name}</span></div></td>
                                 <td class="numeric muted">{process.Id.Pid}</td>
                                 <td><span class="alert" hidden="{!process.Hung}">{Strings.StatusHung}</span></td>
                                 <td class="muted truncate">{process.Owner.User | text}</td>
@@ -61,7 +61,7 @@
                     <tbody hidden="{!SystemExpanded}">
                         <template each="process in SystemProcesses" virtualize item-height="40">
                             <tr class="data-row {Selected == process ? 'selected' : ''}" onclick="{Select(process)}">
-                                <td class="identity"><img class="process-icon" src="{process.Path | icon}" alt=""><span>{process.Name}</span></td>
+                                <td><div class="identity"><img class="process-icon" src="{process.Path | icon}" alt=""><span>{process.Name}</span></div></td>
                                 <td class="numeric muted">{process.Id.Pid}</td>
                                 <td><span class="alert" hidden="{!process.Hung}">{Strings.StatusHung}</span></td>
                                 <td class="muted truncate">{process.Owner.User | text}</td>
