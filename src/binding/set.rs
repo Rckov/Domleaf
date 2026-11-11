@@ -535,8 +535,10 @@ impl BindingSet {
         let Some(mut binding) = self.values.get_mut(id).and_then(Option::take) else {
             return;
         };
-        self.unindex(Target::Value(id), &binding.dependencies);
-        binding.dependencies.clear();
+        // The previous references are dropped after the new ones are taken, so an object read
+        // again is not released in between.
+        let previous = std::mem::take(&mut binding.dependencies);
+        self.unindex(Target::Value(id), &previous);
         let mut evaluator = Evaluator {
             host: &*self.host,
             dependencies: &mut binding.dependencies,
@@ -550,6 +552,7 @@ impl BindingSet {
                 .map(Some),
         };
         self.index(Target::Value(id), &binding.dependencies);
+        drop(previous);
         match result {
             Ok(value) if binding.applied.as_ref() != Some(&value) => {
                 apply(document, &binding, value.as_deref());
@@ -572,8 +575,8 @@ impl BindingSet {
         let Some(mut block) = self.blocks.get_mut(id).and_then(Option::take) else {
             return;
         };
-        self.unindex(Target::Block(id), &block.dependencies);
-        block.dependencies.clear();
+        let previous = std::mem::take(&mut block.dependencies);
+        self.unindex(Target::Block(id), &previous);
         let mut evaluator = Evaluator {
             host: &*self.host,
             dependencies: &mut block.dependencies,
@@ -582,6 +585,7 @@ impl BindingSet {
             .evaluate(&block.spec.collection, &block.context)
             .and_then(|collection| evaluator.items(&collection));
         self.index(Target::Block(id), &block.dependencies);
+        drop(previous);
         match items {
             Ok(items) => {
                 if block.virtualized.is_some() {
@@ -808,7 +812,7 @@ impl BindingSet {
     fn index(&mut self, target: Target, dependencies: &[Dependency]) {
         for (object, property) in dependencies {
             self.index
-                .entry(*object)
+                .entry(object.id())
                 .or_default()
                 .entry(Rc::clone(property))
                 .or_default()
@@ -818,7 +822,7 @@ impl BindingSet {
 
     fn unindex(&mut self, target: Target, dependencies: &[Dependency]) {
         for (object, property) in dependencies {
-            let Some(properties) = self.index.get_mut(object) else {
+            let Some(properties) = self.index.get_mut(&object.id()) else {
                 continue;
             };
             if let Some(targets) = properties.get_mut(property) {
@@ -828,7 +832,7 @@ impl BindingSet {
                 }
             }
             if properties.is_empty() {
-                self.index.remove(object);
+                self.index.remove(&object.id());
             }
         }
     }
@@ -974,7 +978,8 @@ fn measure_window(
             .map(|rect| (rect.origin.y, rect.size.height))
     };
     let item_height = virtualized.item_height;
-    let list_top = match (rect(spacers.top), rect(spacers.bottom)) {
+    // Table rows have no box of their own, so the cells are measured.
+    let list_top = match (rect(spacers.top_size), rect(spacers.bottom_size)) {
         (Some((top, _)), _) => top,
         (None, Some((bottom, height))) => bottom + height - count as f64 * item_height,
         (None, None) => return None,

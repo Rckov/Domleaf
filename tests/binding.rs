@@ -307,6 +307,24 @@ fn placeholders_render_and_only_dependent_bindings_are_evaluated_again() {
 }
 
 #[test]
+fn objects_a_binding_reads_stay_referenced() {
+    let host = FakeHost::new();
+    let child = host.model(&[("Name", Field::Text("ann".to_owned()))]);
+    let list = host.add(Object::List(vec![Field::Text("one".to_owned())]));
+    let root = host.model(&[
+        ("Child", Field::Object(child)),
+        ("Items", Field::Object(list)),
+    ]);
+    let html = "<p>{Child.Name}</p><template each='item in Items'><i>{item}</i></template>";
+    let (mut core, _document) = bound(html, &host, root);
+    assert!(binding_errors(&mut core).is_empty());
+    // A host reports changes only for referenced objects.
+    let references = host.references.borrow();
+    assert!(references[&child] > 0);
+    assert!(references[&list] > 0);
+}
+
+#[test]
 fn loops_follow_collection_changes_and_release_their_items() {
     let host = FakeHost::new();
     let first = host.model(&[("Name", Field::Text("one".to_owned()))]);

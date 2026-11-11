@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use super::expression::{Expr, Literal, Part, Template};
-use super::value::{ModelHost, Value};
+use super::value::{ModelHost, ObjectRef, Value};
 
 /// The property name recorded when a binding reads the items of a collection.
 pub(crate) const ITEMS: &str = "";
@@ -21,8 +21,9 @@ pub(crate) struct Context {
     pub(crate) scope: Option<Rc<ScopeNode>>,
 }
 
-/// A model read that makes a binding depend on an object property.
-pub(crate) type Dependency = (u64, Rc<str>);
+/// A model read that makes a binding depend on an object property. The reference keeps the
+/// object alive in the host, which reports changes only for objects the core holds.
+pub(crate) type Dependency = (ObjectRef, Rc<str>);
 
 /// Evaluates expressions and records the properties they read.
 pub(crate) struct Evaluator<'a> {
@@ -122,7 +123,7 @@ impl Evaluator<'_> {
         match owner {
             Value::Null => Ok(Value::Null),
             Value::Object(object) => {
-                self.dependencies.push((object.id(), Rc::clone(name)));
+                self.dependencies.push((object.clone(), Rc::clone(name)));
                 self.host
                     .get_property(object.id(), name)
                     .map_err(|reason| format!("cannot read '{name}': {reason}"))
@@ -138,7 +139,7 @@ impl Evaluator<'_> {
             Value::Object(object) => object,
             other => return Err(format!("{} is not a collection", kind(other))),
         };
-        self.dependencies.push((object.id(), Rc::from(ITEMS)));
+        self.dependencies.push((object.clone(), Rc::from(ITEMS)));
         let length = self
             .host
             .list_length(object.id())?
