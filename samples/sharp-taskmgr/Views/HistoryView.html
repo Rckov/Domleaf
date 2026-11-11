@@ -26,7 +26,7 @@
                     <tbody>
                         <template each="entry in Usage" virtualize item-height="40">
                             <tr class="data-row">
-                                <td class="identity"><span class="chip avatar-{entry.Name | avatar}">{entry.Name | initial}</span><span>{entry.Name}</span></td>
+                                <td><div class="identity"><span class="chip avatar-{entry.Name | avatar}">{entry.Name | initial}</span><span>{entry.Name}</span></div></td>
                                 <td class="muted"><span hidden="{entry.Running}">{Strings.StatusEnded}</span></td>
                                 <td class="numeric">{entry.Cpu | duration}</td>
                                 <td class="numeric">{entry.Read | size}</td>

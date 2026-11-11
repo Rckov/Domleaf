@@ -38,13 +38,15 @@ Invalid markup, failing callbacks, failing converters, and files that do not loa
 
 `engine_window_open` queues a window for a page and returns its id at once. The page loads its stylesheets, images, fonts, and component files through `load_resource`, with relative references resolved against the page URI.
 
-With `ENGINE_CHROME_CUSTOM` the window has no system frame. Elements with `data-window-drag` move the window. Clicking an element with `data-window-action` set to `minimize`, `maximize`, or `close` performs that action; an action inside a drag region stays clickable.
+With `ENGINE_CHROME_CUSTOM` the window has no system frame. Elements with `data-window-drag` move the window; a second press within 500 ms and 2 CSS pixels of the first maximizes or restores it, as on a system title bar. Clicking an element with `data-window-action` set to `minimize`, `maximize`, or `close` performs that action; an action inside a drag region stays clickable.
 
 While Control or Meta is held, a character key of a non-Latin layout is reported as the Latin letter of its physical key, so shortcuts such as Ctrl+C work in every keyboard layout.
 
 `window_closed` reports a window closed by the user, by the page, or by `engine_window_close`, and a window that could not be opened. `engine_run` returns when the last window closes.
 
 ## Known limitations
+
+Blitz is used with one change, kept in `third_party/blitz-dom`: a rebuilt style device keeps the record that styles use viewport units, so `vw` and `vh` follow every window resize even when the window reports an intermediate size before its first frame.
 
 Blitz is not a complete browser engine. Advanced CSS and SVG filters, some border effects, emoji presentation, bidi editing, and inheritance have known gaps. `position: sticky` behaves as `relative`.
 

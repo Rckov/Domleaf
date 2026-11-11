@@ -123,13 +123,17 @@
 }
 
 .identity {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
     color: var(--text);
 }
 
-.identity .process-icon,
-.identity .chip {
-    margin-right: 10px;
-    vertical-align: middle;
+.identity > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
 }
 
 .muted {

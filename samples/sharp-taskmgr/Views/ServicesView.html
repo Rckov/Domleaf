@@ -32,7 +32,7 @@
                     <tbody>
                         <template each="service in Services" virtualize item-height="40">
                             <tr class="data-row {Selected == service ? 'selected' : ''}" onclick="{Select(service)}">
-                                <td class="identity"><span class="chip avatar-{service.DisplayName | avatar}">{service.DisplayName | initial}</span><span>{service.DisplayName}</span></td>
+                                <td><div class="identity"><span class="chip avatar-{service.DisplayName | avatar}">{service.DisplayName | initial}</span><span>{service.DisplayName}</span></div></td>
                                 <td class="muted truncate">{service.Name}</td>
                                 <td class="numeric muted">{service.Pid | pid}</td>
                                 <td><span class="state {service.State | serviceTone}">{service.State | service}</span></td>

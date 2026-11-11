@@ -1,5 +1,6 @@
 use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use blitz_dom::{
     DocGuard, DocGuardMut, Document, DocumentConfig, EventDriver, EventHandler, NodeId,
@@ -13,6 +14,9 @@ use keyboard_types::{Key, Modifiers};
 
 use crate::binding::{BindingSet, EventKind, ModelHost, Problem, Value};
 use crate::dom;
+
+const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);
+const DOUBLE_CLICK_DISTANCE: f32 = 2.0;
 
 pub trait ResourceLoader: Send + Sync + 'static {
     fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String>;
@@ -81,6 +85,7 @@ pub struct Page {
     resources: Arc<Resources>,
     host: Rc<dyn ModelHost>,
     bindings: Option<BindingSet>,
+    drag_press: Option<(Instant, f32, f32)>,
 }
 
 impl Page {
@@ -130,6 +135,7 @@ impl Page {
             resources,
             host,
             bindings,
+            drag_press: None,
         }
     }
 
@@ -139,17 +145,15 @@ impl Page {
         }
     }
 
-    fn drags_window(&self, event: &UiEvent) -> bool {
+    fn handle_window_drag(&mut self, event: &UiEvent) -> bool {
         let UiEvent::PointerDown(pointer) = event else {
             return false;
         };
         if pointer.button != MouseEventButton::Main {
             return false;
         }
-        let Some(hit) = self
-            .html
-            .hit(pointer.coords.client_x, pointer.coords.client_y)
-        else {
+        let (x, y) = (pointer.coords.client_x, pointer.coords.client_y);
+        let Some(hit) = self.html.hit(x, y) else {
             return false;
         };
         if dom::closest_attribute(&self.html, hit.node_id, "data-window-action").is_some()
@@ -157,7 +161,21 @@ impl Page {
         {
             return false;
         }
-        self.html.shell_provider.drag_window();
+        let shell = &self.html.shell_provider;
+        let repeated = self
+            .drag_press
+            .take()
+            .is_some_and(|(time, last_x, last_y)| {
+                time.elapsed() < DOUBLE_CLICK_TIME
+                    && (last_x - x).abs() <= DOUBLE_CLICK_DISTANCE
+                    && (last_y - y).abs() <= DOUBLE_CLICK_DISTANCE
+            });
+        if repeated {
+            shell.set_window_maximized(!shell.is_window_maximized());
+        } else {
+            self.drag_press = Some((Instant::now(), x, y));
+            shell.drag_window();
+        }
         true
     }
 
@@ -196,7 +214,7 @@ impl Document for Page {
     }
 
     fn handle_ui_event(&mut self, mut event: UiEvent) {
-        if self.drags_window(&event) {
+        if self.handle_window_drag(&event) {
             return;
         }
         if let UiEvent::KeyDown(key) | UiEvent::KeyUp(key) = &mut event {

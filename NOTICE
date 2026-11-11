@@ -46,6 +46,11 @@ Unicode-3.0
   tinystr, writeable, yoke, yoke-derive, zerofrom, zerofrom-derive, zerotrie, zerovec,
   zerovec-derive; unicode-ident (MIT or Apache-2.0, and Unicode-3.0 for its data).
 
+Modified copies
+  third_party/blitz-dom is blitz-dom from Blitz revision 3a5fdb3 (MIT or Apache-2.0; the license
+  texts are kept in the directory). A rebuilt style device keeps the record that computed styles
+  use viewport units, so viewport units follow every window resize.
+
 Stylo and the other MPL-2.0 crates are used without modifying or vendoring their source.
 MPL-2.0 applies only to covered upstream files and does not apply to unrelated project files.
 

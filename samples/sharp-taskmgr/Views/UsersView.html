@@ -24,7 +24,7 @@
                     <tbody>
                         <template each="session in Sessions" virtualize item-height="40">
                             <tr class="data-row {Selected == session ? 'selected' : ''}" onclick="{Select(session)}">
-                                <td class="identity"><span class="chip avatar-{session.User | avatar}">{session.User | initial}</span><span>{session.User}</span></td>
+                                <td><div class="identity"><span class="chip avatar-{session.User | avatar}">{session.User | initial}</span><span>{session.User}</span></div></td>
                                 <td class="muted">{session.Station}</td>
                                 <td><span class="state {session.State | sessionTone}">{session.State | session}</span></td>
                             </tr>
