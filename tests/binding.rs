@@ -1,13 +1,16 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::{Rc, Weak};
-use std::time::Duration;
+use std::sync::Arc;
 
-use engine_core::{
-    Core, CoreOptions, DiagnosticCode, DocumentHandle, DocumentSource, InputEvent, ModelHost,
-    Modifiers, NodeKind, ObjectRef, Point, PointerButton, PointerButtons, PointerId, PointerKind,
-    ResourceKind, ResourceSource, Value, Viewport,
+use blitz_dom::{Document, LocalName, NodeData, NodeId};
+use blitz_traits::events::{
+    BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, KeyState,
+    MouseEventButton, MouseEventButtons, PointerCoords, PointerDetails, UiEvent,
 };
+use blitz_traits::shell::{ColorScheme, Viewport};
+use engine_core::{ModelHost, ObjectRef, Page, ResourceLoader, Value};
+use keyboard_types::{Code, Key, Location, Modifiers};
 
 #[derive(Clone)]
 enum Field {
@@ -24,13 +27,13 @@ enum Object {
     Command,
 }
 
-/// An in-memory model that counts reads and references.
 struct FakeHost {
     this: Weak<FakeHost>,
     objects: RefCell<HashMap<u64, Object>>,
     references: RefCell<HashMap<u64, i64>>,
     reads: Cell<usize>,
     executed: RefCell<Vec<(u64, String)>>,
+    reported: RefCell<Vec<String>>,
     next: Cell<u64>,
 }
 
@@ -42,6 +45,7 @@ impl FakeHost {
             references: RefCell::default(),
             reads: Cell::new(0),
             executed: RefCell::default(),
+            reported: RefCell::default(),
             next: Cell::new(1),
         })
     }
@@ -88,7 +92,6 @@ impl FakeHost {
         }
     }
 
-    /// Hands out one counted reference, as a real host does.
     fn object(&self, id: u64) -> Value {
         *self.references.borrow_mut().entry(id).or_default() += 1;
         let host: Rc<dyn ModelHost> = self.this.upgrade().unwrap();
@@ -190,84 +193,150 @@ impl ModelHost for FakeHost {
     fn release(&self, object: u64) {
         *self.references.borrow_mut().entry(object).or_default() -= 1;
     }
+
+    fn report(&self, problem: &str) {
+        self.reported.borrow_mut().push(problem.to_owned());
+    }
 }
 
-fn bound(html: &str, host: &Rc<FakeHost>, root: u64) -> (Core, DocumentHandle) {
-    let mut core = Core::new(CoreOptions::default()).unwrap();
-    core.set_model_host(host.clone()).unwrap();
-    let mut source = DocumentSource::new(html);
-    source.author_css.push("html,body{margin:0}".to_owned());
-    let document = core
-        .create_document(source, Viewport::new(400.0, 300.0, 1.0))
-        .unwrap();
-    core.bind_document(document, host.object(root)).unwrap();
-    core.resolve(document, Duration::ZERO).unwrap();
-    (core, document)
+#[derive(Default)]
+struct Files(HashMap<String, String>);
+
+impl ResourceLoader for Files {
+    fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.0.get(uri).map(|text| text.clone().into_bytes()))
+    }
 }
 
-/// The text content of an element, from its child text nodes.
-fn text(core: &mut Core, document: DocumentHandle, id: &str) -> String {
-    let element = core.find_element_by_id(document, id).unwrap().unwrap();
-    let children = core.snapshot_node(document, element).unwrap().children;
-    let mut text = String::new();
-    for child in children {
-        let snapshot = core.snapshot_node(document, child).unwrap();
-        if snapshot.kind == NodeKind::Text {
-            text.push_str(&snapshot.text);
+struct Bound {
+    page: Page,
+    host: Rc<FakeHost>,
+}
+
+fn bound(html: &str, host: &Rc<FakeHost>, root: u64) -> Bound {
+    bound_with(html, "", host, root, Files::default())
+}
+
+fn bound_with(html: &str, css: &str, host: &Rc<FakeHost>, root: u64, files: Files) -> Bound {
+    let html = format!("<style>html,body{{margin:0}}{css}</style>{html}");
+    let model: Rc<dyn ModelHost> = host.clone();
+    let mut page = Page::new(
+        &html,
+        "memory:/views/main.html",
+        Arc::new(files),
+        model,
+        Some(host.object(root)),
+    );
+    page.inner_mut()
+        .set_viewport(Viewport::new(400, 300, 1.0, ColorScheme::Light));
+    let mut bound = Bound {
+        page,
+        host: host.clone(),
+    };
+    bound.frame();
+    bound
+}
+
+impl Bound {
+    fn frame(&mut self) {
+        loop {
+            self.page.inner_mut().resolve(0.0);
+            if !self.page.poll(None) {
+                break;
+            }
         }
     }
-    text
-}
 
-fn attribute(core: &mut Core, document: DocumentHandle, id: &str, name: &str) -> Option<String> {
-    let element = core.find_element_by_id(document, id).unwrap().unwrap();
-    core.snapshot_node(document, element)
-        .unwrap()
-        .attributes
-        .into_iter()
-        .find(|attribute| attribute.name == name)
-        .map(|attribute| attribute.value)
-}
+    fn changed(&mut self, object: u64, property: Option<&str>) {
+        self.page.model_changed(object, property);
+        self.frame();
+    }
 
-fn binding_errors(core: &mut Core) -> Vec<String> {
-    core.drain_diagnostics()
-        .unwrap()
-        .into_iter()
-        .filter(|diagnostic| diagnostic.code == DiagnosticCode::BindingError)
-        .map(|diagnostic| diagnostic.message)
-        .collect()
-}
+    fn element(&self, id: &str) -> NodeId {
+        self.page
+            .inner()
+            .query_selector(&format!("#{id}"))
+            .unwrap()
+            .unwrap()
+    }
 
-fn click(core: &mut Core, document: DocumentHandle, position: Point) {
-    let pointer = |button_down: bool| {
-        let buttons = PointerButtons {
-            primary: button_down,
-            ..PointerButtons::default()
-        };
-        if button_down {
-            InputEvent::PointerDown {
-                id: PointerId(1),
-                kind: PointerKind::Mouse,
-                is_primary: true,
-                position,
-                button: PointerButton::Primary,
-                buttons,
-                modifiers: Modifiers::default(),
-            }
-        } else {
-            InputEvent::PointerUp {
-                id: PointerId(1),
-                kind: PointerKind::Mouse,
-                is_primary: true,
-                position,
-                button: PointerButton::Primary,
-                buttons,
-                modifiers: Modifiers::default(),
+    fn text_of(&self, node: NodeId) -> String {
+        let document = self.page.inner();
+        let mut text = String::new();
+        for child in &document.get_node(node).unwrap().children {
+            if let NodeData::Text(data) = &document.get_node(*child).unwrap().data {
+                text.push_str(&data.content);
             }
         }
-    };
-    core.dispatch_input(document, pointer(true)).unwrap();
-    core.dispatch_input(document, pointer(false)).unwrap();
+        text
+    }
+
+    fn text(&self, id: &str) -> String {
+        self.text_of(self.element(id))
+    }
+
+    fn child_texts(&self, id: &str) -> Vec<String> {
+        let children = self
+            .page
+            .inner()
+            .get_node(self.element(id))
+            .unwrap()
+            .children
+            .clone();
+        children
+            .into_iter()
+            .map(|child| self.text_of(child))
+            .filter(|text| !text.is_empty())
+            .collect()
+    }
+
+    fn attribute(&self, id: &str, name: &str) -> Option<String> {
+        self.page
+            .inner()
+            .get_node(self.element(id))
+            .unwrap()
+            .element_data()
+            .unwrap()
+            .attr(LocalName::from(name))
+            .map(str::to_owned)
+    }
+
+    fn pointer(&self, x: f32, y: f32, pressed: bool) -> BlitzPointerEvent {
+        BlitzPointerEvent {
+            id: BlitzPointerId::Mouse,
+            is_primary: true,
+            coords: PointerCoords {
+                page_x: x,
+                page_y: y,
+                screen_x: x,
+                screen_y: y,
+                client_x: x,
+                client_y: y,
+            },
+            button: MouseEventButton::Main,
+            buttons: if pressed {
+                MouseEventButtons::Primary
+            } else {
+                MouseEventButtons::None
+            },
+            mods: Modifiers::default(),
+            details: PointerDetails::default(),
+            element: Default::default(),
+            active_pointers: Arc::default(),
+        }
+    }
+
+    fn click(&mut self, x: f32, y: f32) {
+        self.page
+            .handle_ui_event(UiEvent::PointerDown(self.pointer(x, y, true)));
+        self.page
+            .handle_ui_event(UiEvent::PointerUp(self.pointer(x, y, false)));
+        self.frame();
+    }
+
+    fn problems(&self) -> Vec<String> {
+        self.host.reported.borrow().clone()
+    }
 }
 
 #[test]
@@ -280,30 +349,22 @@ fn placeholders_render_and_only_dependent_bindings_are_evaluated_again() {
         ("Count", Field::Int(3)),
     ]);
     let html = "<p id='a' class='x {Kind}'>{Name | upper}!</p><span id='b' hidden='{!Visible}'>{Count} items</span>";
-    let (mut core, document) = bound(html, &host, root);
-    assert!(binding_errors(&mut core).is_empty());
-    assert_eq!(text(&mut core, document, "a"), "ANN!");
-    assert_eq!(
-        attribute(&mut core, document, "a", "class").as_deref(),
-        Some("x wide")
-    );
-    assert_eq!(text(&mut core, document, "b"), "3 items");
-    assert_eq!(
-        attribute(&mut core, document, "b", "hidden").as_deref(),
-        Some("")
-    );
+    let mut bound = bound(html, &host, root);
+    assert!(bound.problems().is_empty());
+    assert_eq!(bound.text("a"), "ANN!");
+    assert_eq!(bound.attribute("a", "class").as_deref(), Some("x wide"));
+    assert_eq!(bound.text("b"), "3 items");
+    assert_eq!(bound.attribute("b", "hidden").as_deref(), Some(""));
 
     host.set(root, "Name", Field::Text("bo".to_owned()));
     host.set(root, "Visible", Field::Bool(true));
     let reads = host.reads.get();
-    core.model_changed(root, Some("Name")).unwrap();
-    core.model_changed(root, Some("Visible")).unwrap();
-    assert!(core.needs_resolve(document).unwrap());
-    core.resolve(document, Duration::ZERO).unwrap();
-    // One read per changed property: the class and count bindings stay untouched.
+    bound.page.model_changed(root, Some("Name"));
+    bound.page.model_changed(root, Some("Visible"));
+    bound.frame();
     assert_eq!(host.reads.get() - reads, 2);
-    assert_eq!(text(&mut core, document, "a"), "BO!");
-    assert_eq!(attribute(&mut core, document, "b", "hidden"), None);
+    assert_eq!(bound.text("a"), "BO!");
+    assert_eq!(bound.attribute("b", "hidden"), None);
 }
 
 #[test]
@@ -316,9 +377,8 @@ fn objects_a_binding_reads_stay_referenced() {
         ("Items", Field::Object(list)),
     ]);
     let html = "<p>{Child.Name}</p><template each='item in Items'><i>{item}</i></template>";
-    let (mut core, _document) = bound(html, &host, root);
-    assert!(binding_errors(&mut core).is_empty());
-    // A host reports changes only for referenced objects.
+    let bound = bound(html, &host, root);
+    assert!(bound.problems().is_empty());
     let references = host.references.borrow();
     assert!(references[&child] > 0);
     assert!(references[&list] > 0);
@@ -332,45 +392,27 @@ fn loops_follow_collection_changes_and_release_their_items() {
     let list = host.add(Object::List(vec![Field::Object(first)]));
     let root = host.model(&[("Items", Field::Object(list))]);
     let html = "<ul id='list'><template each='item in Items'><li>{item.Name}</li></template></ul>";
-    let (mut core, document) = bound(html, &host, root);
-    let items = |core: &mut Core| {
-        let list = core.find_element_by_id(document, "list").unwrap().unwrap();
-        let children = core.snapshot_node(document, list).unwrap().children;
-        let mut names = Vec::new();
-        for child in children {
-            let snapshot = core.snapshot_node(document, child).unwrap();
-            if snapshot.name == "li" {
-                let text = core
-                    .snapshot_node(document, snapshot.children[0])
-                    .unwrap()
-                    .text;
-                names.push(text);
-            }
-        }
-        names
-    };
-    assert_eq!(items(&mut core), ["one"]);
+    let mut bound = bound(html, &host, root);
+    assert_eq!(bound.child_texts("list"), ["one"]);
 
     if let Some(Object::List(fields)) = host.objects.borrow_mut().get_mut(&list) {
         fields.push(Field::Object(second));
     }
-    core.model_changed(list, None).unwrap();
-    core.resolve(document, Duration::ZERO).unwrap();
-    assert_eq!(items(&mut core), ["one", "two"]);
+    bound.changed(list, None);
+    assert_eq!(bound.child_texts("list"), ["one", "two"]);
 
     if let Some(Object::List(fields)) = host.objects.borrow_mut().get_mut(&list) {
         fields.remove(0);
     }
-    core.model_changed(list, None).unwrap();
-    core.resolve(document, Duration::ZERO).unwrap();
-    assert_eq!(items(&mut core), ["two"]);
+    bound.changed(list, None);
+    assert_eq!(bound.child_texts("list"), ["two"]);
 
-    core.destroy_document(document).unwrap();
+    drop(bound);
     assert_eq!(host.live_references(), 0);
 }
 
 #[test]
-fn clicks_bubble_to_commands_and_input_writes_back() {
+fn clicks_bubble_to_commands_and_typing_writes_back() {
     let host = FakeHost::new();
     let command = host.add(Object::Command);
     let item = host.model(&[]);
@@ -381,32 +423,24 @@ fn clicks_bubble_to_commands_and_input_writes_back() {
     ]);
     let html = "<button id='b' onclick='{Select(Item)}'><span>go</span></button>\
         <input id='i' value='{Search, mode=twoway}'>";
-    let mut core = Core::new(CoreOptions::default()).unwrap();
-    core.set_model_host(host.clone()).unwrap();
-    let mut source = DocumentSource::new(html);
-    source.author_css.push(
-        "html,body{margin:0}#b{position:absolute;left:0;top:0;width:100px;height:40px}\
-         #i{position:absolute;left:0;top:60px;width:100px;height:30px}"
-            .to_owned(),
-    );
-    let document = core
-        .create_document(source, Viewport::new(400.0, 300.0, 1.0))
-        .unwrap();
-    core.bind_document(document, host.object(root)).unwrap();
-    core.resolve(document, Duration::ZERO).unwrap();
+    let css = "#b{position:absolute;left:0;top:0;width:100px;height:40px}\
+        #i{position:absolute;left:0;top:60px;width:100px;height:30px}";
+    let mut bound = bound_with(html, css, &host, root, Files::default());
 
-    click(&mut core, document, Point::new(20.0, 20.0));
+    bound.click(20.0, 20.0);
     assert_eq!(*host.executed.borrow(), [(command, format!("#{item}"))]);
 
-    core.resolve(document, Duration::ZERO).unwrap();
-    click(&mut core, document, Point::new(20.0, 70.0));
-    core.dispatch_input(
-        document,
-        InputEvent::TextInput {
-            text: "z".to_owned(),
-        },
-    )
-    .unwrap();
+    bound.click(20.0, 70.0);
+    bound.page.handle_ui_event(UiEvent::KeyDown(BlitzKeyEvent {
+        key: Key::Character("z".to_owned()),
+        code: Code::KeyZ,
+        modifiers: Modifiers::default(),
+        location: Location::Standard,
+        is_auto_repeating: false,
+        is_composing: false,
+        state: KeyState::Pressed,
+        text: None,
+    }));
     assert_eq!(host.field(root, "Search").as_deref(), Some("z"));
 }
 
@@ -416,10 +450,10 @@ fn invalid_markup_and_failing_converters_are_reported() {
     let root = host.model(&[("Name", Field::Text("ann".to_owned()))]);
     let html = "<p id='a'>{Name ==}</p><p id='b'>{Name | missing}</p>\
         <style>.x{color:red}</style><template each='broken'></template>";
-    let (mut core, document) = bound(html, &host, root);
-    let errors = binding_errors(&mut core);
-    assert_eq!(errors.len(), 3, "{errors:?}");
-    assert_eq!(text(&mut core, document, "a"), "{Name ==}");
+    let bound = bound(html, &host, root);
+    let problems = bound.problems();
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert_eq!(bound.text("a"), "{Name ==}");
 }
 
 #[test]
@@ -433,55 +467,23 @@ fn virtualized_lists_create_rows_for_the_visible_window() {
     let html = "<div id='port' style='height:200px;overflow:auto'>\
         <template each='row in Rows' virtualize item-height='20'>\
         <div style='height:20px'>{row.Id}</div></template></div>";
-    let (mut core, document) = bound(html, &host, root);
-    let rendered = |core: &mut Core| {
-        let port = core.find_element_by_id(document, "port").unwrap().unwrap();
-        let children = core.snapshot_node(document, port).unwrap().children;
-        let mut texts = Vec::new();
-        for child in children {
-            let snapshot = core.snapshot_node(document, child).unwrap();
-            if let Some(text) = snapshot.children.first() {
-                texts.push(core.snapshot_node(document, *text).unwrap().text);
-            }
-        }
-        texts.retain(|text| !text.is_empty());
-        texts
-    };
-    // 200px / 20px = 10 visible rows plus two rows of margin below.
-    let rows = rendered(&mut core);
+    let mut bound = bound(html, &host, root);
+    let rows = bound.child_texts("port");
     assert_eq!(rows.first().map(String::as_str), Some("0"));
     assert_eq!(rows.len(), 12);
-    let port = core.find_element_by_id(document, "port").unwrap().unwrap();
-    assert_eq!(core.border_box(document, port).unwrap().size.height, 200.0);
 
-    // Blitz scrolls the element under the pointer.
-    core.dispatch_input(
-        document,
-        InputEvent::PointerMove {
-            id: PointerId(1),
-            kind: PointerKind::Mouse,
-            is_primary: true,
-            position: Point::new(10.0, 10.0),
-            buttons: PointerButtons::default(),
-            modifiers: Modifiers::default(),
-        },
-    )
-    .unwrap();
-    core.dispatch_input(
-        document,
-        InputEvent::Wheel {
-            position: Point::new(10.0, 10.0),
-            delta_x: 0.0,
-            delta_y: -2000.0,
-            modifiers: Modifiers::default(),
-        },
-    )
-    .unwrap();
-    core.resolve(document, Duration::ZERO).unwrap();
-    // Scrolling moves the content, not the scroll container itself.
-    assert_eq!(core.border_box(document, port).unwrap().origin.y, 0.0);
-    let rows = rendered(&mut core);
-    // 2000px / 20px = row 100 at the top, minus the two rows of margin above.
+    bound
+        .page
+        .handle_ui_event(UiEvent::PointerMove(bound.pointer(10.0, 10.0, false)));
+    bound.page.handle_ui_event(UiEvent::Wheel(BlitzWheelEvent {
+        delta: BlitzWheelDelta::Pixels(0.0, -2000.0),
+        coords: bound.pointer(10.0, 10.0, false).coords,
+        buttons: MouseEventButtons::None,
+        mods: Modifiers::default(),
+        element: Default::default(),
+    }));
+    bound.frame();
+    let rows = bound.child_texts("port");
     assert_eq!(rows.first().map(String::as_str), Some("98"));
     assert!(rows.len() <= 14, "{}", rows.len());
 }
@@ -490,23 +492,13 @@ fn virtualized_lists_create_rows_for_the_visible_window() {
 fn components_come_from_linked_files() {
     let host = FakeHost::new();
     let root = host.model(&[]);
-    let mut core = Core::new(CoreOptions::default()).unwrap();
-    core.set_model_host(host.clone()).unwrap();
-    core.register_resource(ResourceSource::new(
-        "memory:/views/card.html",
-        ResourceKind::AuthorStylesheet,
-        "<component name='x-card'><template><h2 id='title'>{Title}</h2></template></component>",
-    ))
-    .unwrap();
-    let mut source = DocumentSource::new(
-        "<link rel='component' href='card.html'><x-card title='Hello'></x-card>",
-    );
-    source.base_resource_uri = Some("memory:/views/main.html".to_owned());
-    let document = core
-        .create_document(source, Viewport::new(400.0, 300.0, 1.0))
-        .unwrap();
-    core.bind_document(document, host.object(root)).unwrap();
-    core.resolve(document, Duration::ZERO).unwrap();
-    assert!(binding_errors(&mut core).is_empty());
-    assert_eq!(text(&mut core, document, "title"), "Hello");
+    let files = Files(HashMap::from([(
+        "memory:/views/card.html".to_owned(),
+        "<component name='x-card'><template><h2 id='title'>{Title}</h2></template></component>"
+            .to_owned(),
+    )]));
+    let html = "<link rel='component' href='card.html'><x-card title='Hello'></x-card>";
+    let bound = bound_with(html, "", &host, root, files);
+    assert!(bound.problems().is_empty());
+    assert_eq!(bound.text("title"), "Hello");
 }

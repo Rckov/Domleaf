@@ -4,28 +4,22 @@ use std::rc::Rc;
 use super::expression::{Expr, Literal, Part, Template};
 use super::value::{ModelHost, ObjectRef, Value};
 
-/// The property name recorded when a binding reads the items of a collection.
 pub(crate) const ITEMS: &str = "";
 
-/// One loop variable, shared by every binding of one `each` entry.
 pub(crate) struct ScopeNode {
     pub(crate) name: Rc<str>,
     pub(crate) value: RefCell<Value>,
     pub(crate) parent: Option<Rc<ScopeNode>>,
 }
 
-/// What an expression resolves names against: loop variables first, then the root model.
 #[derive(Clone)]
 pub(crate) struct Context {
     pub(crate) root: Value,
     pub(crate) scope: Option<Rc<ScopeNode>>,
 }
 
-/// A model read that makes a binding depend on an object property. The reference keeps the
-/// object alive in the host, which reports changes only for objects the core holds.
 pub(crate) type Dependency = (ObjectRef, Rc<str>);
 
-/// Evaluates expressions and records the properties they read.
 pub(crate) struct Evaluator<'a> {
     pub(crate) host: &'a dyn ModelHost,
     pub(crate) dependencies: &'a mut Vec<Dependency>,
@@ -74,7 +68,6 @@ impl Evaluator<'_> {
         }
     }
 
-    /// Appends the display text of a template.
     pub(crate) fn render(
         &mut self,
         template: &Template,
@@ -92,10 +85,6 @@ impl Evaluator<'_> {
         Ok(text)
     }
 
-    /// Reads the first `length` segments of a path.
-    ///
-    /// The first segment names a loop variable when one with that name is in scope; otherwise
-    /// it is a property of the root model. A null object yields null for the rest of the path.
     pub(crate) fn path(
         &mut self,
         segments: &[Rc<str>],
@@ -132,7 +121,6 @@ impl Evaluator<'_> {
         }
     }
 
-    /// Reads every item of a collection; null is an empty collection.
     pub(crate) fn items(&mut self, collection: &Value) -> Result<Vec<Value>, String> {
         let object = match collection {
             Value::Null => return Ok(Vec::new()),

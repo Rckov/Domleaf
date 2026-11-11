@@ -5,13 +5,10 @@ use blitz_dom::{NodeData, NodeId};
 use blitz_html::HtmlDocument;
 
 use super::expression::{Expr, Placeholder, Template, parse_placeholder, parse_template};
-use crate::upstream;
+use crate::dom;
 
-/// A binding problem found while compiling or evaluating markup.
 pub(crate) struct Problem {
-    /// Where the problem is, for example `attribute class` or `text`.
     pub(crate) source: String,
-    /// The markup text that failed.
     pub(crate) markup: String,
     pub(crate) message: String,
 }
@@ -24,7 +21,6 @@ pub(crate) enum EventKind {
     Blur,
 }
 
-/// What one bound node does.
 pub(crate) enum SpecKind {
     Text {
         template: Rc<Template>,
@@ -45,14 +41,12 @@ pub(crate) enum SpecKind {
     Component(Rc<str>),
 }
 
-/// A bound node, addressed by the index of its root and the child indices below that root.
 pub(crate) struct Spec {
     pub(crate) root: usize,
     pub(crate) path: Vec<usize>,
     pub(crate) kind: SpecKind,
 }
 
-/// `<template each="item in Items">`, optionally virtualized with a fixed item height.
 pub(crate) struct EachSpec {
     pub(crate) variable: Rc<str>,
     pub(crate) collection: Expr,
@@ -61,13 +55,11 @@ pub(crate) struct EachSpec {
     pub(crate) item_height: Option<f64>,
 }
 
-/// Inert nodes that are cloned for every instance, with the bindings of the clones.
 pub(crate) struct Blueprint {
     pub(crate) roots: Vec<NodeId>,
     pub(crate) specs: Vec<Spec>,
 }
 
-/// HTML attributes whose presence is their value.
 const BOOLEAN_ATTRIBUTES: [&str; 6] = [
     "hidden", "checked", "disabled", "selected", "readonly", "multiple",
 ];
@@ -82,7 +74,6 @@ fn event_kind(attribute: &str) -> Option<EventKind> {
     }
 }
 
-/// Edits applied to the compiled nodes so clones never carry raw placeholders.
 enum Strip {
     Attribute(NodeId, Rc<str>),
     Text(NodeId),
@@ -90,13 +81,11 @@ enum Strip {
 
 pub(crate) struct Compiler<'a> {
     pub(crate) components: &'a HashMap<String, Rc<Blueprint>>,
-    /// Names of components whose blueprint is still being compiled.
     pub(crate) component_names: &'a [String],
     pub(crate) problems: &'a mut Vec<Problem>,
 }
 
 impl Compiler<'_> {
-    /// Compiles the bindings below `roots` and removes their placeholders from the nodes.
     pub(crate) fn compile(&mut self, document: &mut HtmlDocument, roots: Vec<NodeId>) -> Blueprint {
         let mut specs = Vec::new();
         let mut strips = Vec::new();
@@ -108,7 +97,7 @@ impl Compiler<'_> {
         for strip in strips {
             match strip {
                 Strip::Attribute(node, name) => {
-                    mutator.clear_attribute(node, upstream::attribute_name(&name));
+                    mutator.clear_attribute(node, dom::attribute_name(&name));
                 }
                 Strip::Text(node) => mutator.set_node_text(node, ""),
             }
@@ -200,7 +189,6 @@ impl Compiler<'_> {
             });
             return;
         }
-        // Raw text elements hold CSS or script, not templates.
         if tag == "style" || tag == "script" || tag == "template" {
             return;
         }
@@ -366,7 +354,6 @@ fn is_whitespace_text(document: &HtmlDocument, node: NodeId) -> bool {
     )
 }
 
-/// Follows child indices from a root.
 pub(crate) fn node_at(document: &HtmlDocument, root: NodeId, path: &[usize]) -> Option<NodeId> {
     let mut node = root;
     for &index in path {
