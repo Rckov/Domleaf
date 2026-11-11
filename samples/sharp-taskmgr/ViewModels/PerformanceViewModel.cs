@@ -1,5 +1,4 @@
-﻿using System.Collections.ObjectModel;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Lavret;
 using Taskmgr.Abstractions;
@@ -22,6 +21,10 @@ internal partial class PerformanceViewModel : ObservableObject
         Strings = strings;
         Show = new RelayCommand<string>(resource => Resource = resource!);
         Resource = "Cpu";
+        Cpu = new double?[Points];
+        Memory = new double?[Points];
+        Disk = new double?[Points];
+        Network = new double?[Points];
         TrafficScale = MinimumTraffic;
         loop.Updated += Update;
     }
@@ -30,13 +33,17 @@ internal partial class PerformanceViewModel : ObservableObject
 
     public string Host { get; } = Environment.MachineName;
 
-    public ObservableCollection<double?> Cpu { get; } = new(new double?[Points]);
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> Cpu { get; private set; }
 
-    public ObservableCollection<double?> Memory { get; } = new(new double?[Points]);
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> Memory { get; private set; }
 
-    public ObservableCollection<double?> Disk { get; } = new(new double?[Points]);
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> Disk { get; private set; }
 
-    public ObservableCollection<double?> Network { get; } = new(new double?[Points]);
+    [ObservableProperty]
+    public partial IReadOnlyList<double?> Network { get; private set; }
 
     [ObservableProperty]
     public partial Snapshot? Latest { get; private set; }
@@ -52,9 +59,9 @@ internal partial class PerformanceViewModel : ObservableObject
     private void Update(Snapshot snapshot)
     {
         Latest = snapshot;
-        Push(Cpu, snapshot.Cpu);
-        Push(Memory, snapshot.Memory.Load);
-        Push(Disk, snapshot.DiskActive);
+        Cpu = Push(Cpu, snapshot.Cpu);
+        Memory = Push(Memory, snapshot.Memory.Load);
+        Disk = Push(Disk, snapshot.DiskActive);
         Array.Copy(
             _traffic,
             1,
@@ -73,15 +80,24 @@ internal partial class PerformanceViewModel : ObservableObject
         }
 
         TrafficScale = scale;
+        double?[] network = new double?[Points];
         for (int index = 0; index < Points; index++)
         {
-            Network[index] = _traffic[index] / scale * 100;
+            network[index] = _traffic[index] / scale * 100;
         }
+
+        Network = network;
     }
 
-    private void Push(ObservableCollection<double?> series, double? value)
+    private static double?[] Push(IReadOnlyList<double?> series, double? value)
     {
-        series.RemoveAt(0);
-        series.Add(value);
+        double?[] next = new double?[Points];
+        for (int index = 1; index < Points; index++)
+        {
+            next[index - 1] = series[index];
+        }
+
+        next[^1] = value;
+        return next;
     }
 }

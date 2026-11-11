@@ -88,38 +88,15 @@
     font-variant-numeric: tabular-nums;
 }
 
-.spark,
-.bars {
-    display: flex;
+.plot {
+    display: block;
+    width: 100%;
+    color: var(--tone);
 }
 
 .spark {
-    gap: 2px;
     height: 32px;
     opacity: 0.72;
-}
-
-.bars {
-    position: absolute;
-    inset: 0;
-    gap: 2px;
-    padding: 2px;
-}
-
-.bar {
-    display: flex;
-    flex: 1;
-    flex-direction: column-reverse;
-}
-
-.bar span,
-.bar i {
-    flex-basis: 0;
-}
-
-.bar i {
-    min-height: 2px;
-    background: var(--tone);
 }
 
 .performance-detail {
@@ -177,10 +154,13 @@
     background: var(--border);
 }
 
-.chart .bar i {
+.chart .plot {
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: calc(100% - 4px);
+    height: calc(100% - 4px);
     opacity: 0.82;
-    transform-origin: bottom;
-    animation: chart-enter 420ms var(--ease) both;
 }
 
 .stats {
@@ -289,15 +269,4 @@
 .gauges-Cpu .gauge-text {
     color: var(--text-muted);
     font-size: 11px;
-}
-
-@keyframes chart-enter {
-    from { opacity: 0; transform: scaleY(0.4); }
-    to { opacity: 1; transform: none; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .chart .bar i {
-        animation: none;
-    }
 }

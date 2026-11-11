@@ -1,18 +1,29 @@
 ﻿using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Taskmgr.Abstractions;
+using Taskmgr.Models;
+using Taskmgr.Models.Processes;
 using Taskmgr.Services.Native;
 
 namespace Taskmgr.Services;
 
-internal unsafe class ProcessIcons(IPngWriter png, TaskmgrResources resources) : IProcessIcons
+internal unsafe class ProcessIcons : IProcessIcons
 {
     private const uint SmallIcon = 0x101;
     private const uint UseAttributes = 0x10;
     private const uint NormalFile = 0x80;
 
+    private readonly IPngWriter _png;
+    private readonly TaskmgrResources _resources;
     private readonly Dictionary<string, string> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private string? _generic;
+
+    public ProcessIcons(IPngWriter png, TaskmgrResources resources, ISnapshotLoop loop)
+    {
+        _png = png;
+        _resources = resources;
+        loop.Updated += Forget;
+    }
 
     public string Find(string? path)
     {
@@ -28,6 +39,33 @@ internal unsafe class ProcessIcons(IPngWriter png, TaskmgrResources resources) :
         }
 
         return icon;
+    }
+
+    // An icon lives while a process runs from its file.
+    private void Forget(Snapshot snapshot)
+    {
+        HashSet<string> running = new(StringComparer.OrdinalIgnoreCase);
+        foreach (ProcessReading process in snapshot.Processes)
+        {
+            if (process.Path is not null)
+            {
+                running.Add(process.Path);
+            }
+        }
+
+        foreach ((string path, string icon) in _byPath.ToArray())
+        {
+            if (running.Contains(path))
+            {
+                continue;
+            }
+
+            _byPath.Remove(path);
+            if (icon != _generic)
+            {
+                _resources.RemovePng(icon);
+            }
+        }
     }
 
     // Like Windows, a process whose file cannot be read gets the icon of a plain program.
@@ -84,7 +122,7 @@ internal unsafe class ProcessIcons(IPngWriter png, TaskmgrResources resources) :
                 ApplyMask(pixels, Pixels(dc, icon.Mask, width, height));
             }
 
-            return resources.AddPng(png.Write(width, height, pixels));
+            return _resources.AddPng(_png.Write(width, height, pixels));
         }
         finally
         {
