@@ -182,9 +182,6 @@ public sealed class Application : IDisposable
     internal void Fail(Exception exception)
     {
         _failure ??= ExceptionDispatchInfo.Capture(exception);
-        foreach (Window window in _windows.Values)
-        {
-            _core.CloseWindow(window.Id);
-        }
+        _core.Quit();
     }
 }

@@ -834,7 +834,6 @@ dependencies = [
  "blitz-html",
  "blitz-traits",
  "keyboard-types",
- "stylo",
 ]
 
 [[package]]

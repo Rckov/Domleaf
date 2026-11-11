@@ -7,7 +7,7 @@ namespace Lavret.Interop;
 /// </summary>
 internal sealed unsafe class NativeCore : IDisposable
 {
-    private const uint AbiVersion = 4;
+    private const uint AbiVersion = 5;
     private const uint OkStatus = 0;
     private const int StackNameLength = 256;
 
@@ -56,6 +56,11 @@ internal sealed unsafe class NativeCore : IDisposable
     public void CloseWindow(ulong window) => Check(NativeMethods.CloseWindow(_handle, window));
 
     public void Run() => Check(NativeMethods.Run(_handle));
+
+    /// <summary>
+    /// Ends the message loop; any thread may call it.
+    /// </summary>
+    public void Quit() => Check(NativeMethods.Quit(_handle));
 
     /// <summary>
     /// Reports a changed property; any thread may call it.

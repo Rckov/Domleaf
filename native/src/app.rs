@@ -127,6 +127,7 @@ impl App {
                             event_loop,
                             BlitzShellEvent::CloseWindow { window_id },
                         );
+                        self.forget(window_id);
                     }
                 }
                 Request::Changed { object, property } => {
@@ -140,6 +141,7 @@ impl App {
                     let callbacks = &self.host.callbacks;
                     unsafe { (callbacks.dispatch_posted)(callbacks.user_data) };
                 }
+                Request::Quit => event_loop.exit(),
             }
         }
         if changed {
@@ -147,7 +149,6 @@ impl App {
                 view.poll();
             }
         }
-        self.report_closed(event_loop);
     }
 
     fn open(
@@ -166,6 +167,9 @@ impl App {
             Err(problem) => {
                 self.host.report(&problem);
                 self.closed(id);
+                if self.windows.is_empty() {
+                    event_loop.exit();
+                }
                 return;
             }
         };
@@ -230,24 +234,10 @@ impl App {
         unsafe { (callbacks.window_closed)(callbacks.user_data, id) };
     }
 
-    fn report_closed(&mut self, event_loop: &dyn ActiveEventLoop) {
-        if self.windows.len() == self.shell.windows.len() && !self.windows.is_empty() {
-            return;
-        }
-        let gone: Vec<WindowId> = self
-            .windows
-            .keys()
-            .filter(|window| !self.shell.windows.contains_key(window))
-            .copied()
-            .collect();
-        for window in gone {
-            self.frameless.remove(&window);
-            if let Some(id) = self.windows.remove(&window) {
-                self.closed(id);
-            }
-        }
-        if self.windows.is_empty() {
-            event_loop.exit();
+    fn forget(&mut self, window: WindowId) {
+        self.frameless.remove(&window);
+        if let Some(id) = self.windows.remove(&window) {
+            self.closed(id);
         }
     }
 }
@@ -272,12 +262,24 @@ impl ApplicationHandler for App {
         if self.resizes(window, &event) {
             return;
         }
+        let close = matches!(event, WindowEvent::CloseRequested);
         self.shell.window_event(event_loop, window, event);
-        self.report_closed(event_loop);
+        if close {
+            self.forget(window);
+        }
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
-        self.shell.proxy_wake_up(event_loop);
+        while let Ok(event) = self.shell.event_queue.try_recv() {
+            let closed = match event {
+                BlitzShellEvent::CloseWindow { window_id } => Some(window_id),
+                _ => None,
+            };
+            self.shell.handle_blitz_shell_event(event_loop, event);
+            if let Some(window) = closed {
+                self.forget(window);
+            }
+        }
         self.process(event_loop);
     }
 }
