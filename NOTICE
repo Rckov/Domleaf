@@ -50,6 +50,9 @@ Modified copies
   third_party/blitz-dom is blitz-dom from Blitz revision 3a5fdb3 (MIT or Apache-2.0; the license
   texts are kept in the directory). A rebuilt style device keeps the record that computed styles
   use viewport units, so viewport units follow every window resize.
+  third_party/wgpu_context is wgpu_context from AnyRender revision ccb524e (MIT or Apache-2.0;
+  the license texts are kept in the directory). Its instance uses only the GPU backend native to
+  the system (DX12, Metal, or Vulkan) unless WGPU_BACKEND names others.
 
 Stylo and the other MPL-2.0 crates are used without modifying or vendoring their source.
 MPL-2.0 applies only to covered upstream files and does not apply to unrelated project files.

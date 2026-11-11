@@ -3,9 +3,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
-use anyrender_vello_hybrid::VelloHybridWindowRenderer;
+use anyrender_vello_hybrid::{VelloHybridRendererOptions, VelloHybridWindowRenderer};
 use blitz_shell::{BlitzApplication, BlitzShellEvent, BlitzShellProxy, View, WindowConfig};
 use engine_core::{ModelHost, Page};
+use vello_gpu::{AtlasConfig, MemorySettings, RenderSettings};
 use winit::application::ApplicationHandler;
 use winit::cursor::{Cursor, CursorIcon};
 use winit::dpi::{LogicalSize, PhysicalPosition};
@@ -21,6 +22,8 @@ use crate::{
 };
 
 const RESIZE_BORDER: f64 = 6.0;
+const IMAGE_ATLAS_SIZE: u16 = 2048;
+const IMAGE_ATLASES: usize = 32;
 
 pub(crate) struct WindowOptions {
     title: String,
@@ -173,11 +176,7 @@ impl App {
             host,
             root,
         );
-        let config = WindowConfig::with_attributes(
-            Box::new(page),
-            VelloHybridWindowRenderer::new(),
-            attributes,
-        );
+        let config = WindowConfig::with_attributes(Box::new(page), renderer(), attributes);
         let mut view = View::init(config, event_loop, &self.shell.proxy);
         view.resume();
         self.windows.insert(view.window_id(), id);
@@ -281,6 +280,23 @@ impl ApplicationHandler for App {
         self.shell.proxy_wake_up(event_loop);
         self.process(event_loop);
     }
+}
+
+fn renderer() -> VelloHybridWindowRenderer {
+    let render_settings = RenderSettings {
+        memory_settings: MemorySettings {
+            image_atlas_config: AtlasConfig {
+                atlas_size: (IMAGE_ATLAS_SIZE, IMAGE_ATLAS_SIZE),
+                max_atlases: IMAGE_ATLASES,
+                ..AtlasConfig::default()
+            },
+            ..MemorySettings::default()
+        },
+        ..RenderSettings::default()
+    };
+    VelloHybridWindowRenderer::with_options(
+        VelloHybridRendererOptions::new().render_settings(render_settings),
+    )
 }
 
 fn edge(window: &dyn Window, position: PhysicalPosition<f64>) -> Option<ResizeDirection> {
