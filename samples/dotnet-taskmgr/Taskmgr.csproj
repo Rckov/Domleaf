@@ -31,8 +31,8 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../bindings/sharp/src/Lavret/Lavret.csproj" />
-    <ProjectReference Include="../../bindings/sharp/src/Lavret.Generators/Lavret.Generators.csproj"
+    <ProjectReference Include="../../hosts/dotnet/src/Lavret/Lavret.csproj" />
+    <ProjectReference Include="../../hosts/dotnet/src/Lavret.Generators/Lavret.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
