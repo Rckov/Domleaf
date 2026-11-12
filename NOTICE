@@ -47,10 +47,10 @@ Unicode-3.0
   zerovec-derive; unicode-ident (MIT or Apache-2.0, and Unicode-3.0 for its data).
 
 Modified copies
-  third_party/blitz-dom is blitz-dom from Blitz revision 3a5fdb3 (MIT or Apache-2.0; the license
+  vendor/blitz-dom is blitz-dom from Blitz revision 3a5fdb3 (MIT or Apache-2.0; the license
   texts are kept in the directory). A rebuilt style device keeps the record that computed styles
   use viewport units, so viewport units follow every window resize.
-  third_party/wgpu_context is wgpu_context from AnyRender revision ccb524e (MIT or Apache-2.0;
+  vendor/wgpu_context is wgpu_context from AnyRender revision ccb524e (MIT or Apache-2.0;
   the license texts are kept in the directory). Its instance uses only the GPU backend native to
   the system (DX12, Metal, or Vulkan) unless WGPU_BACKEND names others, and its device
   sub-allocates resources from fixed 8 MiB memory blocks.

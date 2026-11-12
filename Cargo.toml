@@ -16,7 +16,7 @@ blitz-traits = { git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874f
 keyboard-types = "=0.8.3"
 
 [patch."https://github.com/DioxusLabs/blitz"]
-blitz-dom = { path = "third_party/blitz-dom" }
+blitz-dom = { path = "vendor/blitz-dom" }
 
 [patch.crates-io]
 glifo = { git = "https://github.com/DioxusLabs/vello", rev = "ccdad69675882f5b75a2a365027c6febabacb5cc" }
@@ -30,7 +30,7 @@ anyrender_svg = { git = "https://www.github.com/DioxusLabs/anyrender", rev = "cc
 anyrender_vello_hybrid = { git = "https://www.github.com/DioxusLabs/anyrender", rev = "ccb524eac2d738ec56e33d40ff89f435a0ead16d" }
 
 [patch."https://www.github.com/DioxusLabs/anyrender"]
-wgpu_context = { path = "third_party/wgpu_context" }
+wgpu_context = { path = "vendor/wgpu_context" }
 
 [profile.release]
 lto = "fat"
