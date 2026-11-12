@@ -2,7 +2,7 @@
 
 namespace Taskmgr.Models.Processes;
 
-[GenerateAccessor]
+[BindableModel]
 internal record ProcessReading(
     ProcessId Id,
     string Name,

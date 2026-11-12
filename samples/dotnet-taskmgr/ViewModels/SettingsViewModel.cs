@@ -7,7 +7,7 @@ using Taskmgr.Models;
 
 namespace Taskmgr.ViewModels;
 
-[GenerateAccessor]
+[BindableModel]
 internal partial class SettingsViewModel : ObservableObject
 {
     private readonly IFormatter _format;

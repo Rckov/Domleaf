@@ -10,12 +10,12 @@ using Microsoft.CodeAnalysis.Text;
 namespace Lavret.Generators;
 
 /// <summary>
-/// Generates the model accessor of every class marked with <c>[GenerateAccessor]</c>.
+/// Generates the model accessor of every class marked with <c>[BindableModel]</c>.
 /// </summary>
 [Generator]
 public sealed class ModelAccessorGenerator : IIncrementalGenerator
 {
-    private const string AttributeName = "Lavret.GenerateAccessorAttribute";
+    private const string AttributeName = "Lavret.BindableModelAttribute";
 
     private static readonly DiagnosticDescriptor s_unsupportedType = new(
         "LAVRET001",

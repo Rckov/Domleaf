@@ -8,7 +8,7 @@ using Taskmgr.Models.Sessions;
 
 namespace Taskmgr.ViewModels;
 
-[GenerateAccessor]
+[BindableModel]
 internal partial class UsersViewModel : ObservableObject
 {
     private readonly ISessionService _sessions;

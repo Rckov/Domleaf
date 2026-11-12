@@ -8,7 +8,7 @@ using Taskmgr.Models.Services;
 
 namespace Taskmgr.ViewModels;
 
-[GenerateAccessor]
+[BindableModel]
 internal partial class ServicesViewModel : ObservableObject
 {
     private readonly IServiceController _services;

@@ -2,7 +2,7 @@
 
 namespace Taskmgr.Models;
 
-[GenerateAccessor]
+[BindableModel]
 internal record AppSettings(
     string Language,
     string Theme,

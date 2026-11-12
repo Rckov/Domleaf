@@ -2,7 +2,7 @@
 
 namespace Taskmgr.Models.Processes;
 
-[GenerateAccessor]
+[BindableModel]
 internal record ProcessUsage(
     string Name,
     bool Running,

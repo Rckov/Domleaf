@@ -6,7 +6,7 @@ using Taskmgr.Models.Startup;
 
 namespace Taskmgr.ViewModels;
 
-[GenerateAccessor]
+[BindableModel]
 internal partial class StartupViewModel : ObservableObject
 {
     private readonly IStartupService _startup;
