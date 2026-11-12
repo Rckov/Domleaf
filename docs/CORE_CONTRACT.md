@@ -48,10 +48,10 @@ While Control or Meta is held, a character key of a non-Latin layout is reported
 
 ## Known limitations
 
-Blitz is used with one change, kept in `third_party/blitz-dom`: a rebuilt style device keeps the record that styles use viewport units, so `vw` and `vh` follow every window resize even when the window reports an intermediate size before its first frame.
+Blitz is used with one change, kept in `vendor/blitz-dom`: a rebuilt style device keeps the record that styles use viewport units, so `vw` and `vh` follow every window resize even when the window reports an intermediate size before its first frame.
 
 Blitz is not a complete browser engine. Advanced CSS and SVG filters, some border effects, emoji presentation, bidi editing, and inheritance have known gaps. `position: sticky` behaves as `relative`.
 
-The renderer uses only the GPU backend native to the system: DX12 on Windows, Metal on macOS, Vulkan elsewhere; the `WGPU_BACKEND` environment variable overrides it. This change is kept in `third_party/wgpu_context`; without it wgpu also starts its OpenGL backend, whose hidden window thread never processes messages, so a keyboard layout switch blocks the engine thread. The same copy sub-allocates GPU resources from fixed 8 MiB blocks, because the default growing blocks leave tens of megabytes of video memory unused. Images wider or taller than 2048 device pixels are not drawn. A lost surface is reconfigured; a lost GPU device is not recreated.
+The renderer uses only the GPU backend native to the system: DX12 on Windows, Metal on macOS, Vulkan elsewhere; the `WGPU_BACKEND` environment variable overrides it. This change is kept in `vendor/wgpu_context`; without it wgpu also starts its OpenGL backend, whose hidden window thread never processes messages, so a keyboard layout switch blocks the engine thread. The same copy sub-allocates GPU resources from fixed 8 MiB blocks, because the default growing blocks leave tens of megabytes of video memory unused. Images wider or taller than 2048 device pixels are not drawn. A lost surface is reconfigured; a lost GPU device is not recreated.
 
 winit is pinned to the beta release that the Blitz shell uses.
