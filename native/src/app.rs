@@ -71,9 +71,11 @@ impl WindowOptions {
             .with_decorations(!self.custom_chrome)
             .with_resizable(self.resizable)
             .with_maximized(self.maximized)
-            .with_window_icon(icon)
+            .with_window_icon(icon.clone())
             .with_platform_attributes(Box::new(
-                WindowAttributesWindows::default().with_undecorated_shadow(self.custom_chrome),
+                WindowAttributesWindows::default()
+                    .with_undecorated_shadow(self.custom_chrome)
+                    .with_taskbar_icon(icon),
             )))
     }
 }
@@ -183,6 +185,7 @@ impl App {
         let config = WindowConfig::with_attributes(Box::new(page), renderer(), attributes);
         let mut view = View::init(config, event_loop, &self.shell.proxy);
         view.resume();
+        view.window.set_title(&options.title);
         self.windows.insert(view.window_id(), id);
         if options.custom_chrome && options.resizable {
             self.frameless.insert(view.window_id());
