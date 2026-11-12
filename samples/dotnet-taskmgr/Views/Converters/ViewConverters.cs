@@ -28,8 +28,6 @@ internal class ViewConverters(
         application.AddConverter("duration", value => format.Duration((TimeSpan?)value));
         application.AddConverter("uptime", value => value is TimeSpan time ? format.Uptime(time) : string.Empty);
         application.AddConverter("text", value => format.Text((string?)value));
-        application.AddConverter("fill", value => Double(value) ?? 0);
-        application.AddConverter("rest", value => 100 - (Double(value) ?? 0));
         application.AddConverter("plot", value => Plot((IReadOnlyList<double?>)value!));
         application.AddConverter("pid", value => value is int pid && pid > 0 ? format.Count(pid) : string.Empty);
         application.AddConverter("initial", value => value is string { Length: > 0 } name ? name[..1].ToUpperInvariant() : string.Empty);
