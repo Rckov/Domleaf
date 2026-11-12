@@ -6,7 +6,7 @@ using Taskmgr.Models;
 
 namespace Taskmgr.ViewModels;
 
-[GenerateAccessor]
+[BindableModel]
 internal partial class PerformanceViewModel : ObservableObject
 {
     private const int Points = 60;

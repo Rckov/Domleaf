@@ -7,7 +7,7 @@ using Taskmgr.Models.Processes;
 
 namespace Taskmgr.ViewModels;
 
-[GenerateAccessor]
+[BindableModel]
 internal partial class HistoryViewModel : ObservableObject
 {
     private readonly IUsageHistory _history;

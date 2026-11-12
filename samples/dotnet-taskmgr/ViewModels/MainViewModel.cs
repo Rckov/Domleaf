@@ -5,7 +5,7 @@ using Taskmgr.Abstractions;
 
 namespace Taskmgr.ViewModels;
 
-[GenerateAccessor]
+[BindableModel]
 internal partial class MainViewModel : ObservableObject
 {
     public MainViewModel(

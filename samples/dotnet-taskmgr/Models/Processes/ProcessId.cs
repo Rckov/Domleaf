@@ -2,5 +2,5 @@
 
 namespace Taskmgr.Models.Processes;
 
-[GenerateAccessor]
+[BindableModel]
 internal record ProcessId(int Pid, long? Created);

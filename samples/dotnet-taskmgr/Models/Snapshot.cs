@@ -6,7 +6,7 @@ using Taskmgr.Models.Sessions;
 
 namespace Taskmgr.Models;
 
-[GenerateAccessor]
+[BindableModel]
 internal record Snapshot(
     TimeSpan Time,
     string Processor,

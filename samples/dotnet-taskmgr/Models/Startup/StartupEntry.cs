@@ -2,7 +2,7 @@
 
 namespace Taskmgr.Models.Startup;
 
-[GenerateAccessor]
+[BindableModel]
 internal record StartupEntry(
     string Name,
     string Command,

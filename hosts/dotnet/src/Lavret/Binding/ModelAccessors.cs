@@ -46,6 +46,6 @@ public static class ModelAccessors
         }
 
         throw new InvalidOperationException(
-            $"Type '{model.GetType()}' has no generated model accessor. Add [GenerateAccessor].");
+            $"Type '{model.GetType()}' has no generated model accessor. Add [BindableModel].");
     }
 }

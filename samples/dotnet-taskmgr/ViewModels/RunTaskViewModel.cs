@@ -6,7 +6,7 @@ using Taskmgr.Abstractions;
 
 namespace Taskmgr.ViewModels;
 
-[GenerateAccessor]
+[BindableModel]
 internal partial class RunTaskViewModel : ObservableObject
 {
     private readonly IProcessService _processes;
