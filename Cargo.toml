@@ -6,7 +6,7 @@ rust-version = "1.91"
 publish = false
 
 [workspace]
-members = ["native"]
+members = ["native", "xtask"]
 resolver = "3"
 
 [dependencies]
