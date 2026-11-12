@@ -1,0 +1,86 @@
+﻿<component name="taskmgr-processes">
+    <template>
+        <header class="header">
+            <div class="heading">
+                <h1>{Strings.NavProcesses}</h1>
+                <p>{Latest.Processes.Count | count} {Strings.CountProcesses} · {Latest.Memory.Threads | count} {Strings.CountThreads}</p>
+            </div>
+            <div class="toolbar">
+                <label class="search">
+                    <span class="icon icon-Search"></span>
+                    <input type="search" placeholder="{Strings.SearchPlaceholder}" value="{Search, mode=twoway}">
+                </label>
+                <button class="command primary" onclick="{RunTask.Open}"><span class="icon icon-ActionRunTask"></span>{Strings.ActionRunTask}</button>
+                <button class="command danger" onclick="{End}"><span class="icon icon-ActionEndTask"></span>{Strings.ActionEndTask}</button>
+            </div>
+        </header>
+        <div class="infobar" hidden="{Error == ''}">
+            <span class="icon icon-Warning"></span>
+            <span class="infobar-text">{Error}</span>
+            <button class="infobar-close" onclick="{DismissError}" aria-label="{Strings.ActionCancel}"><span class="icon icon-Close"></span></button>
+        </div>
+        <section class="data-panel">
+            <table class="data-table process-table {Descending ? 'descending' : ''} table-head">
+                <colgroup><col><col><col><col><col><col><col><col></colgroup>
+                <thead>
+                    <tr>
+                        <th><button class="sort-button {SortColumn == 'Name' ? 'sorted' : ''}" onclick="{Sort('Name')}">{Strings.ColumnName}</button></th>
+                        <th class="numeric"><button class="sort-button {SortColumn == 'Pid' ? 'sorted' : ''}" onclick="{Sort('Pid')}">{Strings.ColumnPid}</button></th>
+                        <th><button class="sort-button {SortColumn == 'Status' ? 'sorted' : ''}" onclick="{Sort('Status')}">{Strings.ColumnStatus}</button></th>
+                        <th><button class="sort-button {SortColumn == 'User' ? 'sorted' : ''}" onclick="{Sort('User')}">{Strings.ColumnUser}</button></th>
+                        <th class="numeric"><button class="sort-button {SortColumn == 'Threads' ? 'sorted' : ''}" onclick="{Sort('Threads')}">{Strings.ColumnThreads}</button></th>
+                        <th class="numeric metric"><span>{Latest.Cpu | percent}</span><button class="sort-button {SortColumn == 'Cpu' ? 'sorted' : ''}" onclick="{Sort('Cpu')}">{Strings.ColumnCpu}</button></th>
+                        <th class="numeric metric"><span>{Latest.Memory.Load | percent}</span><button class="sort-button {SortColumn == 'Memory' ? 'sorted' : ''}" onclick="{Sort('Memory')}">{Strings.ColumnMemory}</button></th>
+                        <th class="numeric metric"><span>{Latest.DiskActive | percent}</span><button class="sort-button {SortColumn == 'Disk' ? 'sorted' : ''}" onclick="{Sort('Disk')}">{Strings.ColumnDisk}</button></th>
+                    </tr>
+                </thead>
+            </table>
+            <div class="table-scroll">
+                <table class="data-table process-table">
+                    <colgroup><col><col><col><col><col><col><col><col></colgroup>
+                    <tbody>
+                        <tr class="group-row" hidden="{UserProcesses.Count == 0}">
+                            <th colspan="8"><button class="group-toggle {UserExpanded ? 'expanded' : ''}" onclick="{ToggleUser}"><span class="group-chevron"></span>{Strings.GroupUser}<span class="group-count">{UserProcesses.Count | count}</span></button></th>
+                        </tr>
+                    </tbody>
+                    <tbody hidden="{!UserExpanded}">
+                        <template each="process in UserProcesses" virtualize item-height="40">
+                            <tr class="data-row {Selected == process ? 'selected' : ''}" onclick="{Select(process)}">
+                                <td><div class="identity"><img class="process-icon" src="{process.Path | icon}" alt=""><span>{process.Name}</span></div></td>
+                                <td class="numeric muted">{process.Id.Pid}</td>
+                                <td><span class="alert" hidden="{!process.Hung}">{Strings.StatusHung}</span></td>
+                                <td class="muted truncate">{process.Owner.User | text}</td>
+                                <td class="numeric muted">{process.Threads | count}</td>
+                                <td class="numeric heat heat-{process.Cpu | cpuHeat}">{process.Cpu | percent}</td>
+                                <td class="numeric heat heat-{process.WorkingSet | memoryHeat}">{process.WorkingSet | size}</td>
+                                <td class="numeric heat heat-{process.IoRate | diskHeat}">{process.IoRate | rate}</td>
+                            </tr>
+                        </template>
+                    </tbody>
+                    <tbody>
+                        <tr class="group-row" hidden="{SystemProcesses.Count == 0}">
+                            <th colspan="8"><button class="group-toggle {SystemExpanded ? 'expanded' : ''}" onclick="{ToggleSystem}"><span class="group-chevron"></span>{Strings.GroupSystem}<span class="group-count">{SystemProcesses.Count | count}</span></button></th>
+                        </tr>
+                    </tbody>
+                    <tbody hidden="{!SystemExpanded}">
+                        <template each="process in SystemProcesses" virtualize item-height="40">
+                            <tr class="data-row {Selected == process ? 'selected' : ''}" onclick="{Select(process)}">
+                                <td><div class="identity"><img class="process-icon" src="{process.Path | icon}" alt=""><span>{process.Name}</span></div></td>
+                                <td class="numeric muted">{process.Id.Pid}</td>
+                                <td><span class="alert" hidden="{!process.Hung}">{Strings.StatusHung}</span></td>
+                                <td class="muted truncate">{process.Owner.User | text}</td>
+                                <td class="numeric muted">{process.Threads | count}</td>
+                                <td class="numeric heat heat-{process.Cpu | cpuHeat}">{process.Cpu | percent}</td>
+                                <td class="numeric heat heat-{process.WorkingSet | memoryHeat}">{process.WorkingSet | size}</td>
+                                <td class="numeric heat heat-{process.IoRate | diskHeat}">{process.IoRate | rate}</td>
+                            </tr>
+                        </template>
+                    </tbody>
+                    <tbody>
+                        <tr class="empty-row" hidden="{UserProcesses.Count != 0 || SystemProcesses.Count != 0}"><td colspan="8">{Strings.EmptyRows}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </template>
+</component>

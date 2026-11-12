@@ -4,157 +4,41 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/*
- * Document engine C ABI version 1.
- *
- * A Engine pointer and all handles created through it belong to the thread
- * that created the core. String views contain borrowed UTF-8 bytes and remain
- * valid only for the call. Other input pointers must reference aligned storage
- * for the declared element count. Output pointers must reference writable
- * storage for one declared value.
- *
- * Zero is not a valid handle. Functions use it only for absent optional
- * handles. A nonzero status leaves a UTF-8 message in thread-local storage;
- * engine_last_error_message returns an owned copy. The next
- * status-returning call on that thread replaces or clears the stored message.
- * Status functions leave output storage unchanged on failure. A panic status
- * poisons the engine; only engine_free may be called afterward. On the owning
- * thread, engine_free consumes its non-null pointer regardless of status.
- *
- * EngineBytes and returned arrays remain owned by the native library.
- * Release them with the matching free function exactly once. Unused
- * EngineInputEvent fields are ignored and should be zero-initialized by
- * the caller.
- */
-
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#define ENGINE_ABI_VERSION 1u
+/* Shows HTML pages in windows and binds them to application objects.
+ *
+ * The engine belongs to the thread that calls engine_new; engine_run and engine_free must come
+ * from that thread. engine_window_open, engine_window_close, engine_model_changed, engine_wake
+ * and engine_quit only queue work and may come from any thread, also from inside a callback.
+ *
+ * Text is UTF-8 without a terminator. Objects are nonzero ids chosen by the application; the
+ * engine counts its references to them with retain and release. */
+
+#define ENGINE_ABI_VERSION 5u
 
 typedef uint32_t EngineStatus;
 
 #define ENGINE_STATUS_OK 0u
 #define ENGINE_STATUS_INVALID_ARGUMENT 1u
 #define ENGINE_STATUS_WRONG_THREAD 2u
-#define ENGINE_STATUS_INVALID_HANDLE 3u
-#define ENGINE_STATUS_STALE_HANDLE 4u
-#define ENGINE_STATUS_FOREIGN_HANDLE 5u
-#define ENGINE_STATUS_CROSS_DOCUMENT_HANDLE 6u
-#define ENGINE_STATUS_DESTROYED_HANDLE 7u
-#define ENGINE_STATUS_INVALID_MUTATION 8u
-#define ENGINE_STATUS_UNSUPPORTED_RESOURCE_SCHEME 9u
-#define ENGINE_STATUS_RESOURCE_LIMIT 10u
-#define ENGINE_STATUS_RESOURCE_DECODE 11u
-#define ENGINE_STATUS_UNRESOLVED_DOCUMENT 12u
-#define ENGINE_STATUS_DOCUMENT_FAILURE 13u
-#define ENGINE_STATUS_ADAPTER_UNAVAILABLE 14u
-#define ENGINE_STATUS_DEVICE_CREATION 15u
-#define ENGINE_STATUS_GPU_EXECUTION 16u
-#define ENGINE_STATUS_GPU_READBACK 17u
-#define ENGINE_STATUS_DEVICE_LOST 18u
-#define ENGINE_STATUS_UNSUPPORTED_OPERATION 19u
-#define ENGINE_STATUS_PANIC 20u
+#define ENGINE_STATUS_FAILURE 3u
+#define ENGINE_STATUS_PANIC 4u
 
-#define ENGINE_POWER_LOW 0u
-#define ENGINE_POWER_HIGH 1u
+#define ENGINE_VALUE_NULL 0u
+#define ENGINE_VALUE_BOOL 1u
+#define ENGINE_VALUE_INT 2u
+#define ENGINE_VALUE_FLOAT 3u
+#define ENGINE_VALUE_TEXT 4u
+#define ENGINE_VALUE_OBJECT 5u
 
-#define ENGINE_COLOR_LIGHT 0u
-#define ENGINE_COLOR_DARK 1u
-
-#define ENGINE_RESOURCE_AUTHOR_STYLESHEET 0u
-#define ENGINE_RESOURCE_RASTER_IMAGE 1u
-#define ENGINE_RESOURCE_SVG_DOCUMENT 2u
-#define ENGINE_RESOURCE_FONT 3u
-
-#define ENGINE_INPUT_POINTER_MOVE 0u
-#define ENGINE_INPUT_POINTER_DOWN 1u
-#define ENGINE_INPUT_POINTER_UP 2u
-#define ENGINE_INPUT_POINTER_CANCEL 3u
-#define ENGINE_INPUT_POINTER_LEAVE 4u
-#define ENGINE_INPUT_WHEEL 5u
-#define ENGINE_INPUT_KEY_DOWN 6u
-#define ENGINE_INPUT_KEY_UP 7u
-#define ENGINE_INPUT_TEXT 8u
-#define ENGINE_INPUT_IME_PREEDIT 9u
-#define ENGINE_INPUT_IME_COMMIT 10u
-#define ENGINE_INPUT_IME_CANCEL 11u
-#define ENGINE_INPUT_FOCUS_GAINED 12u
-#define ENGINE_INPUT_FOCUS_LOST 13u
-
-#define ENGINE_POINTER_MOUSE 0u
-#define ENGINE_POINTER_TOUCH 1u
-#define ENGINE_POINTER_PEN 2u
-
-#define ENGINE_POINTER_BUTTON_PRIMARY 0u
-#define ENGINE_POINTER_BUTTON_SECONDARY 1u
-#define ENGINE_POINTER_BUTTON_AUXILIARY 2u
-#define ENGINE_POINTER_BUTTON_BACK 3u
-#define ENGINE_POINTER_BUTTON_FORWARD 4u
-
-#define ENGINE_POINTER_BUTTONS_PRIMARY (1u << 0)
-#define ENGINE_POINTER_BUTTONS_SECONDARY (1u << 1)
-#define ENGINE_POINTER_BUTTONS_AUXILIARY (1u << 2)
-#define ENGINE_POINTER_BUTTONS_BACK (1u << 3)
-#define ENGINE_POINTER_BUTTONS_FORWARD (1u << 4)
-
-#define ENGINE_MODIFIER_SHIFT (1u << 0)
-#define ENGINE_MODIFIER_CONTROL (1u << 1)
-#define ENGINE_MODIFIER_ALT (1u << 2)
-#define ENGINE_MODIFIER_META (1u << 3)
-
-#define ENGINE_KEY_UNIDENTIFIED 0u
-#define ENGINE_KEY_NAMED 1u
-#define ENGINE_KEY_CHARACTER 2u
-
-#define ENGINE_NAMED_KEY_ALT 0u
-#define ENGINE_NAMED_KEY_ARROW_DOWN 1u
-#define ENGINE_NAMED_KEY_ARROW_LEFT 2u
-#define ENGINE_NAMED_KEY_ARROW_RIGHT 3u
-#define ENGINE_NAMED_KEY_ARROW_UP 4u
-#define ENGINE_NAMED_KEY_BACKSPACE 5u
-#define ENGINE_NAMED_KEY_CONTROL 6u
-#define ENGINE_NAMED_KEY_DELETE 7u
-#define ENGINE_NAMED_KEY_END 8u
-#define ENGINE_NAMED_KEY_ENTER 9u
-#define ENGINE_NAMED_KEY_ESCAPE 10u
-#define ENGINE_NAMED_KEY_HOME 11u
-#define ENGINE_NAMED_KEY_INSERT 12u
-#define ENGINE_NAMED_KEY_META 13u
-#define ENGINE_NAMED_KEY_PAGE_DOWN 14u
-#define ENGINE_NAMED_KEY_PAGE_UP 15u
-#define ENGINE_NAMED_KEY_SHIFT 16u
-#define ENGINE_NAMED_KEY_SPACE 17u
-#define ENGINE_NAMED_KEY_TAB 18u
-
-#define ENGINE_KEY_LOCATION_STANDARD 0u
-#define ENGINE_KEY_LOCATION_LEFT 1u
-#define ENGINE_KEY_LOCATION_RIGHT 2u
-#define ENGINE_KEY_LOCATION_NUMPAD 3u
-
-#define ENGINE_UI_EVENT_CLICK 0u
-#define ENGINE_UI_EVENT_INPUT 1u
-#define ENGINE_UI_EVENT_CHANGE 2u
-#define ENGINE_UI_EVENT_SUBMIT 3u
-#define ENGINE_UI_EVENT_FOCUS 4u
-#define ENGINE_UI_EVENT_BLUR 5u
-
-#define ENGINE_UI_DATA_NONE 0u
-#define ENGINE_UI_DATA_TEXT 1u
-
-#define ENGINE_DIAGNOSTIC_INFORMATION 0u
-#define ENGINE_DIAGNOSTIC_WARNING 1u
-#define ENGINE_DIAGNOSTIC_ERROR 2u
-
-#define ENGINE_DIAGNOSTIC_RENDERER_INITIALIZED 0u
-#define ENGINE_DIAGNOSTIC_MISSING_RESOURCE 1u
-#define ENGINE_DIAGNOSTIC_RESOURCE_DECODE_FAILED 2u
-#define ENGINE_DIAGNOSTIC_RESOURCE_LIMIT_EXCEEDED 3u
-#define ENGINE_DIAGNOSTIC_UNSUPPORTED_PAINT 4u
-#define ENGINE_DIAGNOSTIC_UNSUPPORTED_OPERATION 5u
-#define ENGINE_DIAGNOSTIC_CAPABILITY_UNAVAILABLE 6u
-#define ENGINE_DIAGNOSTIC_DEVICE_LOST 7u
+#define ENGINE_CHROME_NATIVE 0u
+/* No system frame; the page draws the title bar. Elements with data-window-drag move the
+ * window and maximize or restore it on a double click, and
+ * data-window-action="minimize|maximize|close" acts on it when clicked. */
+#define ENGINE_CHROME_CUSTOM 1u
 
 typedef struct Engine Engine;
 
@@ -163,242 +47,102 @@ typedef struct EngineBytes {
     size_t length;
 } EngineBytes;
 
-typedef struct EngineOptions {
-    uint32_t power_preference;
-} EngineOptions;
-
 typedef struct EngineStringView {
     const uint8_t *data;
     size_t length;
 } EngineStringView;
 
-typedef struct EngineDocumentSource {
-    EngineStringView html;
-    const EngineStringView *author_css;
-    size_t author_css_length;
-    EngineStringView base_resource_uri;
-} EngineDocumentSource;
-
-typedef struct EngineViewport {
-    double width;
-    double height;
-    double scale_factor;
-    uint32_t color_scheme;
-} EngineViewport;
-
-typedef struct EnginePoint {
-    double x;
-    double y;
-} EnginePoint;
-
-typedef struct EngineRect {
-    double x;
-    double y;
-    double width;
-    double height;
-} EngineRect;
-
-typedef struct EngineHandleArray {
-    uint64_t *data;
-    size_t length;
-} EngineHandleArray;
-
-typedef struct EngineResourceSource {
-    EngineStringView uri;
-    EngineStringView media_type;
+/* Only the field selected by kind is meaningful. An object value carries one reference. */
+typedef struct EngineValue {
     uint32_t kind;
-    const uint8_t *data;
-    size_t length;
-} EngineResourceSource;
-
-typedef struct EngineRenderResult {
-    uint32_t width;
-    uint32_t height;
-} EngineRenderResult;
-
-typedef struct EngineReadback {
-    uint32_t width;
-    uint32_t height;
-    EngineBytes pixels;
-} EngineReadback;
-
-typedef struct EngineInputEvent {
-    uint32_t kind;
-    uint64_t pointer_id;
-    uint32_t pointer_kind;
-    uint8_t is_primary;
-    EnginePoint position;
-    uint32_t button;
-    uint32_t buttons;
-    uint32_t modifiers;
-    double delta_x;
-    double delta_y;
-    uint32_t key_kind;
-    uint32_t named_key;
-    EngineStringView key_text;
-    EngineStringView physical_key;
-    uint32_t key_location;
-    uint8_t repeat;
+    uint8_t boolean;
+    int64_t integer;
+    double number;
     EngineStringView text;
-    uint8_t has_ime_selection;
-    size_t ime_selection_start;
-    size_t ime_selection_end;
-} EngineInputEvent;
+    uint64_t object;
+} EngineValue;
 
-typedef struct EngineUiEvent {
-    uint64_t target;
-    uint32_t kind;
-    uint32_t data_kind;
-    EngineBytes text;
-} EngineUiEvent;
+typedef struct EngineAttribute {
+    EngineStringView name;
+    EngineStringView value;
+} EngineAttribute;
 
-typedef struct EngineUiEventArray {
-    EngineUiEvent *data;
-    size_t length;
-} EngineUiEventArray;
+/* Functions through which the engine reaches the application; every one is required. They run
+ * on the engine thread during engine_run and never nest. Functions returning uint8_t return 1
+ * on success and 0 on failure, after which the engine calls error_message. Text and bytes a
+ * callback returns stay valid until the next callback. */
+typedef struct EngineHostCallbacks {
+    void *user_data;
+    uint8_t (*get_property)(void *user_data, uint64_t object, EngineStringView name, EngineValue *result);
+    uint8_t (*set_property)(void *user_data, uint64_t object, EngineStringView name, const EngineValue *value);
+    uint8_t (*can_execute)(void *user_data, uint64_t command, const EngineValue *parameter, uint8_t *result);
+    uint8_t (*execute)(void *user_data, uint64_t command, const EngineValue *parameter);
+    uint8_t (*convert)(void *user_data, EngineStringView converter, const EngineValue *value, EngineValue *result);
+    /* Writes the item count, or -1 when the object is not a collection. */
+    uint8_t (*list_length)(void *user_data, uint64_t object, int64_t *result);
+    uint8_t (*list_item)(void *user_data, uint64_t object, uint64_t index, EngineValue *result);
+    uint8_t (*display)(void *user_data, uint64_t object, EngineStringView *result);
+    uint8_t (*equals)(void *user_data, uint64_t left, uint64_t right, uint8_t *result);
+    /* Writes the component model, or a null value when no factory exists for the tag. */
+    uint8_t (*create_component)(void *user_data, EngineStringView tag, const EngineAttribute *attributes, size_t attributes_length, EngineValue *result);
+    void (*retain)(void *user_data, uint64_t object);
+    void (*release)(void *user_data, uint64_t object);
+    void (*error_message)(void *user_data, EngineStringView *message);
+    /* Supplies a file a page refers to; found = 0 when the application has none. */
+    uint8_t (*load_resource)(void *user_data, EngineStringView uri, EngineStringView *bytes, uint8_t *found);
+    /* Reports a problem of a page: a binding that failed or a file that did not load. */
+    void (*report)(void *user_data, EngineStringView problem);
+    /* Runs on the engine thread after engine_wake. */
+    void (*dispatch_posted)(void *user_data);
+    /* Reports a window that was closed by the user, the page or engine_window_close, or that
+     * could not be opened. */
+    void (*window_closed)(void *user_data, uint64_t window);
+} EngineHostCallbacks;
 
-typedef struct EngineDiagnosticContext {
-    EngineBytes key;
-    EngineBytes value;
-} EngineDiagnosticContext;
-
-typedef struct EngineDiagnostic {
-    uint32_t code;
-    uint32_t severity;
-    uint64_t document;
-    uint64_t node;
-    EngineBytes message;
-    EngineDiagnosticContext *context;
-    size_t context_length;
-} EngineDiagnostic;
-
-typedef struct EngineDiagnosticArray {
-    EngineDiagnostic *data;
-    size_t length;
-} EngineDiagnosticArray;
+/* Sizes are CSS pixels. icon_path names an .ico file or is empty. */
+typedef struct EngineWindowOptions {
+    EngineStringView title;
+    int32_t width;
+    int32_t height;
+    int32_t min_width;
+    int32_t min_height;
+    uint32_t chrome;
+    uint8_t resizable;
+    uint8_t maximized;
+    EngineStringView icon_path;
+} EngineWindowOptions;
 
 uint32_t engine_abi_version(void);
+/* Returns the message of the last failed call on this thread; free with engine_bytes_free. */
 EngineBytes engine_last_error_message(void);
 void engine_bytes_free(EngineBytes bytes);
-void engine_handles_free(EngineHandleArray handles);
-EngineStatus engine_new(EngineOptions options, Engine **output);
-EngineStatus engine_free(Engine *core);
-EngineStatus engine_document_create(
-    Engine *core,
-    EngineDocumentSource source,
-    EngineViewport viewport,
+
+/* A process can create one engine. */
+EngineStatus engine_new(const EngineHostCallbacks *callbacks, Engine **output);
+EngineStatus engine_free(Engine *engine);
+
+/* Opens a window that shows the page bound to root; root = 0 shows the page unbound. uri is the
+ * address of the page, against which its references resolve. A successful call takes over one
+ * reference to root; after a failure the caller keeps it. The window appears once engine_run
+ * processes the request. */
+EngineStatus engine_window_open(
+    Engine *engine,
+    EngineStringView html,
+    EngineStringView uri,
+    uint64_t root,
+    const EngineWindowOptions *options,
     uint64_t *output);
-EngineStatus engine_document_destroy(Engine *core, uint64_t document);
-EngineStatus engine_document_replace_source(
-    Engine *core,
-    uint64_t document,
-    EngineDocumentSource source);
-EngineStatus engine_document_find_element_by_id(
-    Engine *core,
-    uint64_t document,
-    EngineStringView id,
-    uint64_t *output);
-EngineStatus engine_node_create_element(
-    Engine *core,
-    uint64_t document,
-    EngineStringView name,
-    uint64_t *output);
-EngineStatus engine_node_create_text(
-    Engine *core,
-    uint64_t document,
-    EngineStringView text,
-    uint64_t *output);
-EngineStatus engine_node_append(
-    Engine *core,
-    uint64_t document,
-    uint64_t parent,
-    uint64_t child);
-EngineStatus engine_node_insert_before(
-    Engine *core,
-    uint64_t document,
-    uint64_t anchor,
-    uint64_t node);
-EngineStatus engine_node_move(
-    Engine *core,
-    uint64_t document,
-    uint64_t node,
-    uint64_t new_parent,
-    uint64_t before);
-EngineStatus engine_node_remove(Engine *core, uint64_t document, uint64_t node);
-EngineStatus engine_node_set_attribute(
-    Engine *core,
-    uint64_t document,
-    uint64_t node,
-    EngineStringView name,
-    EngineStringView value);
-EngineStatus engine_node_remove_attribute(
-    Engine *core,
-    uint64_t document,
-    uint64_t node,
-    EngineStringView name);
-EngineStatus engine_node_replace_text(
-    Engine *core,
-    uint64_t document,
-    uint64_t node,
-    EngineStringView text);
-EngineStatus engine_document_set_viewport(
-    Engine *core,
-    uint64_t document,
-    EngineViewport viewport);
-EngineStatus engine_document_resolve(
-    Engine *core,
-    uint64_t document,
-    uint64_t animation_time_nanoseconds);
-EngineStatus engine_node_border_box(
-    Engine *core,
-    uint64_t document,
-    uint64_t node,
-    EngineRect *output);
-EngineStatus engine_document_hit_test(
-    Engine *core,
-    uint64_t document,
-    EnginePoint point,
-    EngineHandleArray *output);
-EngineStatus engine_resource_register(
-    Engine *core,
-    EngineResourceSource source,
-    uint64_t *output);
-EngineStatus engine_resource_replace(
-    Engine *core,
-    uint64_t resource,
-    EngineResourceSource source);
-EngineStatus engine_resource_remove(Engine *core, uint64_t resource);
-EngineStatus engine_render_target_create(
-    Engine *core,
-    uint32_t width,
-    uint32_t height,
-    uint64_t *output);
-EngineStatus engine_render_target_resize(
-    Engine *core,
-    uint64_t target,
-    uint32_t width,
-    uint32_t height);
-EngineStatus engine_render_target_destroy(Engine *core, uint64_t target);
-EngineStatus engine_render(
-    Engine *core,
-    uint64_t document,
-    uint64_t target,
-    EngineRenderResult *output);
-EngineStatus engine_render_target_readback_rgba8(
-    Engine *core,
-    uint64_t target,
-    EngineReadback *output);
-void engine_readback_free(EngineReadback readback);
-EngineStatus engine_input_dispatch(
-    Engine *core,
-    uint64_t document,
-    EngineInputEvent event);
-EngineStatus engine_ui_events_drain(Engine *core, EngineUiEventArray *output);
-void engine_ui_events_free(EngineUiEventArray events);
-EngineStatus engine_diagnostics_drain(
-    Engine *core,
-    EngineDiagnosticArray *output);
-void engine_diagnostics_free(EngineDiagnosticArray diagnostics);
+EngineStatus engine_window_close(Engine *engine, uint64_t window);
+/* Runs the event loop until every window is closed or engine_quit is called. It can run once. */
+EngineStatus engine_run(Engine *engine);
+/* Ends the event loop; the windows still open close without window_closed. */
+EngineStatus engine_quit(Engine *engine);
+
+/* Reports a changed property; an empty property means any property or the items of a
+ * collection. */
+EngineStatus engine_model_changed(Engine *engine, uint64_t object, EngineStringView property);
+/* Asks the engine thread to call dispatch_posted. */
+EngineStatus engine_wake(Engine *engine);
 
 #ifdef __cplusplus
 }

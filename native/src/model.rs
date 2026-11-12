@@ -1,0 +1,317 @@
+use std::ffi::c_void;
+use std::ptr;
+use std::rc::{Rc, Weak};
+
+use engine_core::{ModelHost, ObjectRef, ResourceLoader, Value};
+
+use crate::{EngineStringView, read_slice, read_text};
+
+pub const ENGINE_VALUE_NULL: u32 = 0;
+pub const ENGINE_VALUE_BOOL: u32 = 1;
+pub const ENGINE_VALUE_INT: u32 = 2;
+pub const ENGINE_VALUE_FLOAT: u32 = 3;
+pub const ENGINE_VALUE_TEXT: u32 = 4;
+pub const ENGINE_VALUE_OBJECT: u32 = 5;
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct EngineValue {
+    pub kind: u32,
+    pub boolean: u8,
+    pub integer: i64,
+    pub number: f64,
+    pub text: EngineStringView,
+    pub object: u64,
+}
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct EngineAttribute {
+    pub name: EngineStringView,
+    pub value: EngineStringView,
+}
+
+type UserData = *mut c_void;
+
+#[derive(Clone, Copy)]
+#[repr(C)]
+pub struct EngineHostCallbacks {
+    pub user_data: UserData,
+    pub get_property: unsafe extern "C" fn(UserData, u64, EngineStringView, *mut EngineValue) -> u8,
+    pub set_property:
+        unsafe extern "C" fn(UserData, u64, EngineStringView, *const EngineValue) -> u8,
+    pub can_execute: unsafe extern "C" fn(UserData, u64, *const EngineValue, *mut u8) -> u8,
+    pub execute: unsafe extern "C" fn(UserData, u64, *const EngineValue) -> u8,
+    pub convert: unsafe extern "C" fn(
+        UserData,
+        EngineStringView,
+        *const EngineValue,
+        *mut EngineValue,
+    ) -> u8,
+    pub list_length: unsafe extern "C" fn(UserData, u64, *mut i64) -> u8,
+    pub list_item: unsafe extern "C" fn(UserData, u64, u64, *mut EngineValue) -> u8,
+    pub display: unsafe extern "C" fn(UserData, u64, *mut EngineStringView) -> u8,
+    pub equals: unsafe extern "C" fn(UserData, u64, u64, *mut u8) -> u8,
+    pub create_component: unsafe extern "C" fn(
+        UserData,
+        EngineStringView,
+        *const EngineAttribute,
+        usize,
+        *mut EngineValue,
+    ) -> u8,
+    pub retain: unsafe extern "C" fn(UserData, u64),
+    pub release: unsafe extern "C" fn(UserData, u64),
+    pub error_message: unsafe extern "C" fn(UserData, *mut EngineStringView),
+    pub load_resource:
+        unsafe extern "C" fn(UserData, EngineStringView, *mut EngineStringView, *mut u8) -> u8,
+    pub report: unsafe extern "C" fn(UserData, EngineStringView),
+    pub dispatch_posted: unsafe extern "C" fn(UserData),
+    pub window_closed: unsafe extern "C" fn(UserData, u64),
+}
+
+const EMPTY: EngineStringView = EngineStringView {
+    data: ptr::null(),
+    length: 0,
+};
+
+const NULL: EngineValue = EngineValue {
+    kind: ENGINE_VALUE_NULL,
+    boolean: 0,
+    integer: 0,
+    number: 0.0,
+    text: EMPTY,
+    object: 0,
+};
+
+fn view(text: &str) -> EngineStringView {
+    EngineStringView {
+        data: text.as_ptr(),
+        length: text.len(),
+    }
+}
+
+fn copy(view: EngineStringView) -> Result<String, String> {
+    unsafe { read_text(view) }.map_err(|error| error.message)
+}
+
+fn check(callbacks: &EngineHostCallbacks, status: u8) -> Result<(), String> {
+    if status == 1 {
+        return Ok(());
+    }
+    let mut message = EMPTY;
+    unsafe { (callbacks.error_message)(callbacks.user_data, &mut message) };
+    match copy(message) {
+        Ok(text) if !text.is_empty() => Err(text),
+        _ => Err("the application callback failed".to_owned()),
+    }
+}
+
+pub(crate) struct NativeModelHost {
+    this: Weak<NativeModelHost>,
+    pub(crate) callbacks: EngineHostCallbacks,
+}
+
+impl NativeModelHost {
+    pub(crate) fn new(callbacks: EngineHostCallbacks) -> Rc<Self> {
+        Rc::new_cyclic(|this| Self {
+            this: this.clone(),
+            callbacks,
+        })
+    }
+
+    pub(crate) fn object(&self, id: u64) -> Value {
+        let host: Rc<dyn ModelHost> = self.this.upgrade().expect("the host is alive");
+        Value::Object(ObjectRef::adopt(id, host))
+    }
+
+    fn input(value: &Value) -> EngineValue {
+        match value {
+            Value::Null => NULL,
+            Value::Bool(value) => EngineValue {
+                kind: ENGINE_VALUE_BOOL,
+                boolean: u8::from(*value),
+                ..NULL
+            },
+            Value::Int(value) => EngineValue {
+                kind: ENGINE_VALUE_INT,
+                integer: *value,
+                ..NULL
+            },
+            Value::Float(value) => EngineValue {
+                kind: ENGINE_VALUE_FLOAT,
+                number: *value,
+                ..NULL
+            },
+            Value::Text(text) => EngineValue {
+                kind: ENGINE_VALUE_TEXT,
+                text: view(text),
+                ..NULL
+            },
+            Value::Object(object) => EngineValue {
+                kind: ENGINE_VALUE_OBJECT,
+                object: object.id(),
+                ..NULL
+            },
+        }
+    }
+
+    fn output(&self, value: EngineValue) -> Result<Value, String> {
+        Ok(match value.kind {
+            ENGINE_VALUE_NULL => Value::Null,
+            ENGINE_VALUE_BOOL => Value::Bool(value.boolean != 0),
+            ENGINE_VALUE_INT => Value::Int(value.integer),
+            ENGINE_VALUE_FLOAT => Value::Float(value.number),
+            ENGINE_VALUE_TEXT => Value::Text(copy(value.text)?),
+            ENGINE_VALUE_OBJECT if value.object != 0 => self.object(value.object),
+            kind => return Err(format!("the application returned value kind {kind}")),
+        })
+    }
+}
+
+impl ModelHost for NativeModelHost {
+    fn get_property(&self, object: u64, name: &str) -> Result<Value, String> {
+        let callbacks = &self.callbacks;
+        let mut result = NULL;
+        let status = unsafe {
+            (callbacks.get_property)(callbacks.user_data, object, view(name), &mut result)
+        };
+        check(callbacks, status)?;
+        self.output(result)
+    }
+
+    fn set_property(&self, object: u64, name: &str, value: &Value) -> Result<(), String> {
+        let callbacks = &self.callbacks;
+        let value = Self::input(value);
+        let status =
+            unsafe { (callbacks.set_property)(callbacks.user_data, object, view(name), &value) };
+        check(callbacks, status)
+    }
+
+    fn can_execute(&self, command: u64, parameter: &Value) -> Result<bool, String> {
+        let callbacks = &self.callbacks;
+        let parameter = Self::input(parameter);
+        let mut result = 0;
+        let status = unsafe {
+            (callbacks.can_execute)(callbacks.user_data, command, &parameter, &mut result)
+        };
+        check(callbacks, status)?;
+        Ok(result != 0)
+    }
+
+    fn execute(&self, command: u64, parameter: &Value) -> Result<(), String> {
+        let callbacks = &self.callbacks;
+        let parameter = Self::input(parameter);
+        let status = unsafe { (callbacks.execute)(callbacks.user_data, command, &parameter) };
+        check(callbacks, status)
+    }
+
+    fn convert(&self, converter: &str, value: &Value) -> Result<Value, String> {
+        let callbacks = &self.callbacks;
+        let value = Self::input(value);
+        let mut result = NULL;
+        let status = unsafe {
+            (callbacks.convert)(callbacks.user_data, view(converter), &value, &mut result)
+        };
+        check(callbacks, status)?;
+        self.output(result)
+    }
+
+    fn list_length(&self, object: u64) -> Result<Option<usize>, String> {
+        let callbacks = &self.callbacks;
+        let mut result = -1;
+        let status = unsafe { (callbacks.list_length)(callbacks.user_data, object, &mut result) };
+        check(callbacks, status)?;
+        Ok(usize::try_from(result).ok())
+    }
+
+    fn list_item(&self, object: u64, index: usize) -> Result<Value, String> {
+        let callbacks = &self.callbacks;
+        let mut result = NULL;
+        let status = unsafe {
+            (callbacks.list_item)(callbacks.user_data, object, index as u64, &mut result)
+        };
+        check(callbacks, status)?;
+        self.output(result)
+    }
+
+    fn display(&self, object: u64) -> Result<String, String> {
+        let callbacks = &self.callbacks;
+        let mut result = EMPTY;
+        let status = unsafe { (callbacks.display)(callbacks.user_data, object, &mut result) };
+        check(callbacks, status)?;
+        copy(result)
+    }
+
+    fn equals(&self, left: u64, right: u64) -> Result<bool, String> {
+        let callbacks = &self.callbacks;
+        let mut result = 0;
+        let status = unsafe { (callbacks.equals)(callbacks.user_data, left, right, &mut result) };
+        check(callbacks, status)?;
+        Ok(result != 0)
+    }
+
+    fn create_component(
+        &self,
+        tag: &str,
+        attributes: &[(String, String)],
+    ) -> Result<Option<Value>, String> {
+        let callbacks = &self.callbacks;
+        let attributes: Vec<EngineAttribute> = attributes
+            .iter()
+            .map(|(name, value)| EngineAttribute {
+                name: view(name),
+                value: view(value),
+            })
+            .collect();
+        let mut result = NULL;
+        let status = unsafe {
+            (callbacks.create_component)(
+                callbacks.user_data,
+                view(tag),
+                attributes.as_ptr(),
+                attributes.len(),
+                &mut result,
+            )
+        };
+        check(callbacks, status)?;
+        match self.output(result)? {
+            Value::Null => Ok(None),
+            value => Ok(Some(value)),
+        }
+    }
+
+    fn retain(&self, object: u64) {
+        unsafe { (self.callbacks.retain)(self.callbacks.user_data, object) };
+    }
+
+    fn release(&self, object: u64) {
+        unsafe { (self.callbacks.release)(self.callbacks.user_data, object) };
+    }
+
+    fn report(&self, problem: &str) {
+        unsafe { (self.callbacks.report)(self.callbacks.user_data, view(problem)) };
+    }
+}
+
+pub(crate) struct NativeLoader(pub(crate) EngineHostCallbacks);
+
+unsafe impl Send for NativeLoader {}
+unsafe impl Sync for NativeLoader {}
+
+impl ResourceLoader for NativeLoader {
+    fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String> {
+        let callbacks = &self.0;
+        let mut bytes = EMPTY;
+        let mut found = 0;
+        let status = unsafe {
+            (callbacks.load_resource)(callbacks.user_data, view(uri), &mut bytes, &mut found)
+        };
+        check(callbacks, status)?;
+        if found == 0 {
+            return Ok(None);
+        }
+        let data =
+            unsafe { read_slice(bytes.data, bytes.length) }.map_err(|error| error.message)?;
+        Ok(Some(data.to_vec()))
+    }
+}

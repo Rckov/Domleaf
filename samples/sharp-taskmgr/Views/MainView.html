@@ -1,0 +1,98 @@
+﻿<!DOCTYPE html>
+<html model="Taskmgr.ViewModels.MainViewModel">
+    <head>
+        <title>Taskmgr</title>
+        <link rel="stylesheet" href="Theme.css">
+        <link rel="stylesheet" href="Icons.css">
+        <link rel="stylesheet" href="Shell.css">
+        <link rel="stylesheet" href="Controls.css">
+        <link rel="stylesheet" href="Table.css">
+        <link rel="stylesheet" href="Performance.css">
+        <link rel="stylesheet" href="Settings.css">
+        <link rel="component" href="ProcessesView.html">
+        <link rel="component" href="PerformanceView.html">
+        <link rel="component" href="HistoryView.html">
+        <link rel="component" href="StartupView.html">
+        <link rel="component" href="UsersView.html">
+        <link rel="component" href="ServicesView.html">
+        <link rel="component" href="SettingsView.html">
+    </head>
+    <body>
+        <div class="app {Settings.Preferences.Theme}">
+            <header class="titlebar" data-window-drag>
+                <div class="brand">
+                    <img class="brand-mark" src="Taskmgr.png" alt="">
+                    <span>Taskmgr</span>
+                </div>
+                <div class="window-actions">
+                    <button class="window-button icon icon-Minimize" data-window-action="minimize" aria-label="{Strings.WindowMinimize}"></button>
+                    <button class="window-button icon icon-Maximize" data-window-action="maximize" aria-label="{Strings.WindowMaximize}"></button>
+                    <button class="window-button close icon icon-Close" data-window-action="close" aria-label="{Strings.WindowClose}"></button>
+                </div>
+            </header>
+            <div class="workspace">
+                <aside class="sidebar">
+                    <nav class="navigation" aria-label="Primary">
+                        <button class="nav-item {Page == 'Processes' ? 'active' : ''}" onclick="{Navigate('Processes')}">
+                            <span class="icon icon-Processes"></span>
+                            <span class="nav-label">{Strings.NavProcesses}</span>
+                            <span class="badge">{ProcessCount | count}</span>
+                        </button>
+                        <button class="nav-item {Page == 'Performance' ? 'active' : ''}" onclick="{Navigate('Performance')}">
+                            <span class="icon icon-Performance"></span>
+                            <span class="nav-label">{Strings.NavPerformance}</span>
+                        </button>
+                        <button class="nav-item {Page == 'History' ? 'active' : ''}" onclick="{Navigate('History')}">
+                            <span class="icon icon-History"></span>
+                            <span class="nav-label">{Strings.NavHistory}</span>
+                        </button>
+                        <button class="nav-item {Page == 'Startup' ? 'active' : ''}" onclick="{Navigate('Startup')}">
+                            <span class="icon icon-Startup"></span>
+                            <span class="nav-label">{Strings.NavStartup}</span>
+                        </button>
+                        <button class="nav-item {Page == 'Users' ? 'active' : ''}" onclick="{Navigate('Users')}">
+                            <span class="icon icon-Users"></span>
+                            <span class="nav-label">{Strings.NavUsers}</span>
+                        </button>
+                        <button class="nav-item {Page == 'Services' ? 'active' : ''}" onclick="{Navigate('Services')}">
+                            <span class="icon icon-Services"></span>
+                            <span class="nav-label">{Strings.NavServices}</span>
+                        </button>
+                        <button class="nav-item settings-link {Page == 'Settings' ? 'active' : ''}" onclick="{Navigate('Settings')}">
+                            <span class="icon icon-Settings"></span>
+                            <span class="nav-label">{Strings.NavSettings}</span>
+                        </button>
+                    </nav>
+                </aside>
+                <main class="content">
+                    <template if="{Page == 'Processes'}"><taskmgr-processes class="page"></taskmgr-processes></template>
+                    <template if="{Page == 'Performance'}"><taskmgr-performance class="page"></taskmgr-performance></template>
+                    <template if="{Page == 'History'}"><taskmgr-history class="page"></taskmgr-history></template>
+                    <template if="{Page == 'Startup'}"><taskmgr-startup class="page"></taskmgr-startup></template>
+                    <template if="{Page == 'Users'}"><taskmgr-users class="page"></taskmgr-users></template>
+                    <template if="{Page == 'Services'}"><taskmgr-services class="page"></taskmgr-services></template>
+                    <template if="{Page == 'Settings'}"><taskmgr-settings class="page"></taskmgr-settings></template>
+                </main>
+            </div>
+            <template if="{RunTask.IsOpen}">
+                <div class="overlay">
+                    <section class="dialog">
+                        <span class="dialog-icon icon icon-RunTask"></span>
+                        <h2>{Strings.DialogRunTitle}</h2>
+                        <p>{Strings.DialogRunHint}</p>
+                        <input class="field" type="text" placeholder="{Strings.DialogRunPlaceholder}" value="{RunTask.Target, mode=twoway}">
+                        <label class="check">
+                            <input type="checkbox" checked="{RunTask.Elevated, mode=twoway}">
+                            {Strings.DialogElevated}
+                        </label>
+                        <p class="error" hidden="{RunTask.Error == ''}">{RunTask.Error}</p>
+                        <div class="dialog-footer">
+                            <button class="button" onclick="{RunTask.Cancel}">{Strings.DialogCancel}</button>
+                            <button class="button primary" onclick="{RunTask.Run}">{Strings.DialogRun}</button>
+                        </div>
+                    </section>
+                </div>
+            </template>
+        </div>
+    </body>
+</html>

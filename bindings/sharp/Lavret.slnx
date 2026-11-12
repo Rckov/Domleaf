@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="../../samples/sharp-taskmgr/Taskmgr.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Lavret/Lavret.csproj" />
+    <Project Path="src/Lavret.Generators/Lavret.Generators.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,370 @@
+html,
+body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+h1,
+h2,
+h3,
+p {
+    margin: 0;
+}
+
+button,
+input {
+    color: inherit;
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+.app {
+    display: flex;
+    flex-direction: column;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--canvas);
+    color: var(--text);
+    font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.app [hidden] {
+    display: none;
+}
+
+.titlebar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    height: 40px;
+    padding-left: 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--sidebar);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.brand-mark {
+    width: 18px;
+    height: 18px;
+}
+
+.window-actions {
+    display: flex;
+    align-self: stretch;
+}
+
+.window-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: "Segoe MDL2 Assets";
+    font-size: 10px;
+    transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+
+.window-button:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.window-button:active {
+    background: var(--pressed);
+}
+
+.window-button.close:hover,
+.window-button.close:active {
+    background: #c42b1c;
+    color: #ffffff;
+}
+
+.workspace {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+}
+
+.sidebar {
+    flex-shrink: 0;
+    width: 216px;
+    padding: 16px 12px;
+    border-right: 1px solid var(--border);
+    background: var(--sidebar);
+}
+
+.navigation {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    gap: 4px;
+}
+
+.nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 36px;
+    padding: 0 10px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    text-align: left;
+    transition: background var(--fast) var(--ease), border-color var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease);
+}
+
+.nav-item .icon {
+    width: 18px;
+    color: var(--text-muted);
+    font-size: 16px;
+    text-align: center;
+}
+
+.nav-item:hover {
+    background: var(--hover);
+    color: var(--text);
+}
+
+.nav-item:active {
+    transform: scale(0.98);
+}
+
+.nav-item.active {
+    border-color: var(--border);
+    background: var(--surface-active);
+    color: var(--text);
+    font-weight: 500;
+}
+
+.nav-item.active::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    width: 3px;
+    height: 20px;
+    border-radius: 2px;
+    background: var(--accent);
+}
+
+.nav-item.active .icon {
+    color: var(--accent);
+}
+
+.settings-link {
+    margin-top: auto;
+}
+
+.nav-label {
+    flex: 1;
+}
+
+.badge {
+    color: var(--text-muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding: 0 24px 24px;
+}
+
+.page {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+    min-height: 0;
+    animation: page-enter var(--enter) var(--ease) both;
+}
+
+.header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    flex-shrink: 0;
+    gap: 24px;
+    min-height: 80px;
+    padding: 16px 0 12px;
+}
+
+.heading {
+    min-width: 180px;
+}
+
+.heading h1 {
+    font-size: 28px;
+    font-weight: 500;
+    line-height: 32px;
+}
+
+.heading p {
+    margin-top: 4px;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.infobar {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 12px;
+    min-height: 40px;
+    padding: 4px 8px 4px 14px;
+    border: 1px solid var(--danger-soft);
+    border-radius: 10px;
+    background: var(--danger-soft);
+    color: var(--danger);
+    animation: notice-enter 220ms var(--ease) both;
+}
+
+.infobar-text {
+    flex: 1;
+}
+
+.infobar-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+}
+
+.infobar-close:hover {
+    background: var(--danger-hover);
+}
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--overlay);
+    animation: overlay-enter 180ms var(--ease) both;
+}
+
+.dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    width: 440px;
+    padding: 24px;
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    background: var(--surface);
+    box-shadow: var(--shadow-float);
+    animation: dialog-enter 220ms var(--ease) both;
+}
+
+.dialog-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 18px;
+}
+
+.dialog h2 {
+    font-size: 21px;
+    font-weight: 500;
+}
+
+.dialog p {
+    color: var(--text-secondary);
+}
+
+.dialog .error {
+    color: var(--danger);
+}
+
+.dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+@keyframes page-enter {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes notice-enter {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes overlay-enter {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes dialog-enter {
+    from { opacity: 0; transform: translateY(8px) scale(0.98); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .page,
+    .infobar,
+    .overlay,
+    .dialog {
+        animation: none;
+    }
+
+    .app *,
+    .app *::before,
+    .app *::after {
+        transition: none;
+    }
+}

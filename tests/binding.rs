@@ -1,0 +1,530 @@
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::{Rc, Weak};
+use std::sync::Arc;
+
+use blitz_dom::{Document, LocalName, NodeData, NodeId};
+use blitz_traits::events::{
+    BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, KeyState,
+    MouseEventButton, MouseEventButtons, PointerCoords, PointerDetails, UiEvent,
+};
+use blitz_traits::shell::{ColorScheme, Viewport};
+use engine_core::{ModelHost, ObjectRef, Page, ResourceLoader, Value};
+use keyboard_types::{Code, Key, Location, Modifiers};
+
+#[derive(Clone)]
+enum Field {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Text(String),
+    Object(u64),
+}
+
+enum Object {
+    Model(HashMap<String, Field>),
+    List(Vec<Field>),
+    Command,
+}
+
+struct FakeHost {
+    this: Weak<FakeHost>,
+    objects: RefCell<HashMap<u64, Object>>,
+    references: RefCell<HashMap<u64, i64>>,
+    reads: Cell<usize>,
+    executed: RefCell<Vec<(u64, String)>>,
+    reported: RefCell<Vec<String>>,
+    next: Cell<u64>,
+}
+
+impl FakeHost {
+    fn new() -> Rc<Self> {
+        Rc::new_cyclic(|this| Self {
+            this: this.clone(),
+            objects: RefCell::default(),
+            references: RefCell::default(),
+            reads: Cell::new(0),
+            executed: RefCell::default(),
+            reported: RefCell::default(),
+            next: Cell::new(1),
+        })
+    }
+
+    fn add(&self, object: Object) -> u64 {
+        let id = self.next.get();
+        self.next.set(id + 1);
+        self.objects.borrow_mut().insert(id, object);
+        id
+    }
+
+    fn model(&self, fields: &[(&str, Field)]) -> u64 {
+        self.add(Object::Model(
+            fields
+                .iter()
+                .map(|(name, field)| ((*name).to_owned(), field.clone()))
+                .collect(),
+        ))
+    }
+
+    fn set(&self, object: u64, name: &str, field: Field) {
+        if let Some(Object::Model(fields)) = self.objects.borrow_mut().get_mut(&object) {
+            fields.insert(name.to_owned(), field);
+        }
+    }
+
+    fn field(&self, object: u64, name: &str) -> Option<String> {
+        match self.objects.borrow().get(&object) {
+            Some(Object::Model(fields)) => match fields.get(name) {
+                Some(Field::Text(text)) => Some(text.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn value(&self, field: &Field) -> Value {
+        match field {
+            Field::Null => Value::Null,
+            Field::Bool(value) => Value::Bool(*value),
+            Field::Int(value) => Value::Int(*value),
+            Field::Text(value) => Value::Text(value.clone()),
+            Field::Object(id) => self.object(*id),
+        }
+    }
+
+    fn object(&self, id: u64) -> Value {
+        *self.references.borrow_mut().entry(id).or_default() += 1;
+        let host: Rc<dyn ModelHost> = self.this.upgrade().unwrap();
+        Value::Object(ObjectRef::adopt(id, host))
+    }
+
+    fn live_references(&self) -> i64 {
+        self.references.borrow().values().sum()
+    }
+}
+
+impl ModelHost for FakeHost {
+    fn get_property(&self, object: u64, name: &str) -> Result<Value, String> {
+        self.reads.set(self.reads.get() + 1);
+        let field = match self.objects.borrow().get(&object) {
+            Some(Object::Model(fields)) => fields.get(name).cloned().unwrap_or(Field::Null),
+            Some(Object::List(items)) if name == "Count" => Field::Int(items.len() as i64),
+            _ => return Err(format!("no property {name}")),
+        };
+        Ok(self.value(&field))
+    }
+
+    fn set_property(&self, object: u64, name: &str, value: &Value) -> Result<(), String> {
+        let Value::Text(text) = value else {
+            return Err("expected text".to_owned());
+        };
+        self.set(object, name, Field::Text(text.clone()));
+        Ok(())
+    }
+
+    fn can_execute(&self, command: u64, _parameter: &Value) -> Result<bool, String> {
+        Ok(matches!(
+            self.objects.borrow().get(&command),
+            Some(Object::Command)
+        ))
+    }
+
+    fn execute(&self, command: u64, parameter: &Value) -> Result<(), String> {
+        let parameter = match parameter {
+            Value::Object(object) => format!("#{}", object.id()),
+            Value::Text(text) => text.clone(),
+            _ => String::new(),
+        };
+        self.executed.borrow_mut().push((command, parameter));
+        Ok(())
+    }
+
+    fn convert(&self, converter: &str, value: &Value) -> Result<Value, String> {
+        match (converter, value) {
+            ("upper", Value::Text(text)) => Ok(Value::Text(text.to_uppercase())),
+            _ => Err(format!("cannot convert with {converter}")),
+        }
+    }
+
+    fn list_length(&self, object: u64) -> Result<Option<usize>, String> {
+        Ok(match self.objects.borrow().get(&object) {
+            Some(Object::List(items)) => Some(items.len()),
+            _ => None,
+        })
+    }
+
+    fn list_item(&self, object: u64, index: usize) -> Result<Value, String> {
+        let field = match self.objects.borrow().get(&object) {
+            Some(Object::List(items)) => items[index].clone(),
+            _ => return Err("not a list".to_owned()),
+        };
+        Ok(self.value(&field))
+    }
+
+    fn display(&self, object: u64) -> Result<String, String> {
+        Ok(format!("#{object}"))
+    }
+
+    fn equals(&self, _left: u64, _right: u64) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    fn create_component(
+        &self,
+        tag: &str,
+        attributes: &[(String, String)],
+    ) -> Result<Option<Value>, String> {
+        if tag != "x-card" {
+            return Ok(None);
+        }
+        let title = attributes
+            .iter()
+            .find(|(name, _)| name == "title")
+            .map(|(_, value)| value.clone())
+            .unwrap_or_default();
+        let model = self.model(&[("Title", Field::Text(title))]);
+        Ok(Some(self.object(model)))
+    }
+
+    fn retain(&self, object: u64) {
+        *self.references.borrow_mut().entry(object).or_default() += 1;
+    }
+
+    fn release(&self, object: u64) {
+        *self.references.borrow_mut().entry(object).or_default() -= 1;
+    }
+
+    fn report(&self, problem: &str) {
+        self.reported.borrow_mut().push(problem.to_owned());
+    }
+}
+
+#[derive(Default)]
+struct Files(HashMap<String, String>);
+
+impl ResourceLoader for Files {
+    fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String> {
+        Ok(self.0.get(uri).map(|text| text.clone().into_bytes()))
+    }
+}
+
+struct Bound {
+    page: Page,
+    host: Rc<FakeHost>,
+}
+
+fn bound(html: &str, host: &Rc<FakeHost>, root: u64) -> Bound {
+    bound_with(html, "", host, root, Files::default())
+}
+
+fn bound_with(html: &str, css: &str, host: &Rc<FakeHost>, root: u64, files: Files) -> Bound {
+    let html = format!("<style>html,body{{margin:0}}{css}</style>{html}");
+    let model: Rc<dyn ModelHost> = host.clone();
+    let mut page = Page::new(
+        &html,
+        "memory:/views/main.html",
+        Arc::new(files),
+        model,
+        Some(host.object(root)),
+    );
+    page.inner_mut()
+        .set_viewport(Viewport::new(400, 300, 1.0, ColorScheme::Light));
+    let mut bound = Bound {
+        page,
+        host: host.clone(),
+    };
+    bound.frame();
+    bound
+}
+
+impl Bound {
+    fn frame(&mut self) {
+        loop {
+            self.page.inner_mut().resolve(0.0);
+            if !self.page.poll(None) {
+                break;
+            }
+        }
+    }
+
+    fn changed(&mut self, object: u64, property: Option<&str>) {
+        self.page.model_changed(object, property);
+        self.frame();
+    }
+
+    fn element(&self, id: &str) -> NodeId {
+        self.page
+            .inner()
+            .query_selector(&format!("#{id}"))
+            .unwrap()
+            .unwrap()
+    }
+
+    fn text_of(&self, node: NodeId) -> String {
+        let document = self.page.inner();
+        let mut text = String::new();
+        for child in &document.get_node(node).unwrap().children {
+            if let NodeData::Text(data) = &document.get_node(*child).unwrap().data {
+                text.push_str(&data.content);
+            }
+        }
+        text
+    }
+
+    fn text(&self, id: &str) -> String {
+        self.text_of(self.element(id))
+    }
+
+    fn child_texts(&self, id: &str) -> Vec<String> {
+        let children = self
+            .page
+            .inner()
+            .get_node(self.element(id))
+            .unwrap()
+            .children
+            .clone();
+        children
+            .into_iter()
+            .map(|child| self.text_of(child))
+            .filter(|text| !text.is_empty())
+            .collect()
+    }
+
+    fn attribute(&self, id: &str, name: &str) -> Option<String> {
+        self.page
+            .inner()
+            .get_node(self.element(id))
+            .unwrap()
+            .element_data()
+            .unwrap()
+            .attr(LocalName::from(name))
+            .map(str::to_owned)
+    }
+
+    fn pointer(&self, x: f32, y: f32, pressed: bool) -> BlitzPointerEvent {
+        BlitzPointerEvent {
+            id: BlitzPointerId::Mouse,
+            is_primary: true,
+            coords: PointerCoords {
+                page_x: x,
+                page_y: y,
+                screen_x: x,
+                screen_y: y,
+                client_x: x,
+                client_y: y,
+            },
+            button: MouseEventButton::Main,
+            buttons: if pressed {
+                MouseEventButtons::Primary
+            } else {
+                MouseEventButtons::None
+            },
+            mods: Modifiers::default(),
+            details: PointerDetails::default(),
+            element: Default::default(),
+            active_pointers: Arc::default(),
+        }
+    }
+
+    fn click(&mut self, x: f32, y: f32) {
+        self.page
+            .handle_ui_event(UiEvent::PointerDown(self.pointer(x, y, true)));
+        self.page
+            .handle_ui_event(UiEvent::PointerUp(self.pointer(x, y, false)));
+        self.frame();
+    }
+
+    fn problems(&self) -> Vec<String> {
+        self.host.reported.borrow().clone()
+    }
+}
+
+#[test]
+fn placeholders_render_and_only_dependent_bindings_are_evaluated_again() {
+    let host = FakeHost::new();
+    let root = host.model(&[
+        ("Name", Field::Text("ann".to_owned())),
+        ("Kind", Field::Text("wide".to_owned())),
+        ("Visible", Field::Bool(false)),
+        ("Count", Field::Int(3)),
+    ]);
+    let html = "<p id='a' class='x {Kind}'>{Name | upper}!</p><span id='b' hidden='{!Visible}'>{Count} items</span>";
+    let mut bound = bound(html, &host, root);
+    assert!(bound.problems().is_empty());
+    assert_eq!(bound.text("a"), "ANN!");
+    assert_eq!(bound.attribute("a", "class").as_deref(), Some("x wide"));
+    assert_eq!(bound.text("b"), "3 items");
+    assert_eq!(bound.attribute("b", "hidden").as_deref(), Some(""));
+
+    host.set(root, "Name", Field::Text("bo".to_owned()));
+    host.set(root, "Visible", Field::Bool(true));
+    let reads = host.reads.get();
+    bound.page.model_changed(root, Some("Name"));
+    bound.page.model_changed(root, Some("Visible"));
+    bound.frame();
+    assert_eq!(host.reads.get() - reads, 2);
+    assert_eq!(bound.text("a"), "BO!");
+    assert_eq!(bound.attribute("b", "hidden"), None);
+}
+
+#[test]
+fn objects_a_binding_reads_stay_referenced() {
+    let host = FakeHost::new();
+    let child = host.model(&[("Name", Field::Text("ann".to_owned()))]);
+    let list = host.add(Object::List(vec![Field::Text("one".to_owned())]));
+    let root = host.model(&[
+        ("Child", Field::Object(child)),
+        ("Items", Field::Object(list)),
+    ]);
+    let html = "<p>{Child.Name}</p><template each='item in Items'><i>{item}</i></template>";
+    let bound = bound(html, &host, root);
+    assert!(bound.problems().is_empty());
+    let references = host.references.borrow();
+    assert!(references[&child] > 0);
+    assert!(references[&list] > 0);
+}
+
+#[test]
+fn loops_follow_collection_changes_and_release_their_items() {
+    let host = FakeHost::new();
+    let first = host.model(&[("Name", Field::Text("one".to_owned()))]);
+    let second = host.model(&[("Name", Field::Text("two".to_owned()))]);
+    let list = host.add(Object::List(vec![Field::Object(first)]));
+    let root = host.model(&[("Items", Field::Object(list))]);
+    let html = "<ul id='list'><template each='item in Items'><li>{item.Name}</li></template></ul>";
+    let mut bound = bound(html, &host, root);
+    assert_eq!(bound.child_texts("list"), ["one"]);
+
+    if let Some(Object::List(fields)) = host.objects.borrow_mut().get_mut(&list) {
+        fields.push(Field::Object(second));
+    }
+    bound.changed(list, None);
+    assert_eq!(bound.child_texts("list"), ["one", "two"]);
+
+    if let Some(Object::List(fields)) = host.objects.borrow_mut().get_mut(&list) {
+        fields.remove(0);
+    }
+    bound.changed(list, None);
+    assert_eq!(bound.child_texts("list"), ["two"]);
+
+    drop(bound);
+    assert_eq!(host.live_references(), 0);
+}
+
+#[test]
+fn nested_blocks_follow_the_item_of_their_entry() {
+    let host = FakeHost::new();
+    let first = host.model(&[
+        ("Name", Field::Text("one".to_owned())),
+        ("Shown", Field::Bool(true)),
+    ]);
+    let second = host.model(&[
+        ("Name", Field::Text("two".to_owned())),
+        ("Shown", Field::Bool(true)),
+    ]);
+    let list = host.add(Object::List(vec![Field::Object(first)]));
+    let root = host.model(&[("Items", Field::Object(list))]);
+    let html = "<ul id='list'><template each='item in Items'>\
+        <li><template if='{item.Shown}'>{item.Name}</template></li></template></ul>";
+    let mut bound = bound(html, &host, root);
+    assert_eq!(bound.child_texts("list"), ["one"]);
+
+    if let Some(Object::List(fields)) = host.objects.borrow_mut().get_mut(&list) {
+        fields[0] = Field::Object(second);
+    }
+    bound.changed(list, None);
+    assert_eq!(bound.child_texts("list"), ["two"]);
+    assert_eq!(host.references.borrow()[&first], 0);
+}
+
+#[test]
+fn clicks_bubble_to_commands_and_typing_writes_back() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let item = host.model(&[]);
+    let root = host.model(&[
+        ("Select", Field::Object(command)),
+        ("Item", Field::Object(item)),
+        ("Search", Field::Text(String::new())),
+    ]);
+    let html = "<button id='b' onclick='{Select(Item)}'><span>go</span></button>\
+        <input id='i' value='{Search, mode=twoway}'>";
+    let css = "#b{position:absolute;left:0;top:0;width:100px;height:40px}\
+        #i{position:absolute;left:0;top:60px;width:100px;height:30px}";
+    let mut bound = bound_with(html, css, &host, root, Files::default());
+
+    bound.click(20.0, 20.0);
+    assert_eq!(*host.executed.borrow(), [(command, format!("#{item}"))]);
+
+    bound.click(20.0, 70.0);
+    bound.page.handle_ui_event(UiEvent::KeyDown(BlitzKeyEvent {
+        key: Key::Character("z".to_owned()),
+        code: Code::KeyZ,
+        modifiers: Modifiers::default(),
+        location: Location::Standard,
+        is_auto_repeating: false,
+        is_composing: false,
+        state: KeyState::Pressed,
+        text: None,
+    }));
+    assert_eq!(host.field(root, "Search").as_deref(), Some("z"));
+}
+
+#[test]
+fn invalid_markup_and_failing_converters_are_reported() {
+    let host = FakeHost::new();
+    let root = host.model(&[("Name", Field::Text("ann".to_owned()))]);
+    let html = "<p id='a'>{Name ==}</p><p id='b'>{Name | missing}</p>\
+        <style>.x{color:red}</style><template each='broken'></template>";
+    let bound = bound(html, &host, root);
+    let problems = bound.problems();
+    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert_eq!(bound.text("a"), "{Name ==}");
+}
+
+#[test]
+fn virtualized_lists_create_rows_for_the_visible_window() {
+    let host = FakeHost::new();
+    let rows: Vec<Field> = (0..1000)
+        .map(|index| Field::Object(host.model(&[("Id", Field::Int(index))])))
+        .collect();
+    let list = host.add(Object::List(rows));
+    let root = host.model(&[("Rows", Field::Object(list))]);
+    let html = "<div id='port' style='height:200px;overflow:auto'>\
+        <template each='row in Rows' virtualize item-height='20'>\
+        <div style='height:20px'>{row.Id}</div></template></div>";
+    let mut bound = bound(html, &host, root);
+    let rows = bound.child_texts("port");
+    assert_eq!(rows.first().map(String::as_str), Some("0"));
+    assert_eq!(rows.len(), 12);
+
+    bound
+        .page
+        .handle_ui_event(UiEvent::PointerMove(bound.pointer(10.0, 10.0, false)));
+    bound.page.handle_ui_event(UiEvent::Wheel(BlitzWheelEvent {
+        delta: BlitzWheelDelta::Pixels(0.0, -2000.0),
+        coords: bound.pointer(10.0, 10.0, false).coords,
+        buttons: MouseEventButtons::None,
+        mods: Modifiers::default(),
+        element: Default::default(),
+    }));
+    bound.frame();
+    let rows = bound.child_texts("port");
+    assert_eq!(rows.first().map(String::as_str), Some("98"));
+    assert!(rows.len() <= 14, "{}", rows.len());
+}
+
+#[test]
+fn components_come_from_linked_files() {
+    let host = FakeHost::new();
+    let root = host.model(&[]);
+    let files = Files(HashMap::from([(
+        "memory:/views/card.html".to_owned(),
+        "<component name='x-card'><template><h2 id='title'>{Title}</h2></template></component>"
+            .to_owned(),
+    )]));
+    let html = "<link rel='component' href='card.html'><x-card title='Hello'></x-card>";
+    let bound = bound_with(html, "", &host, root, files);
+    assert!(bound.problems().is_empty());
+    assert_eq!(bound.text("title"), "Hello");
+}

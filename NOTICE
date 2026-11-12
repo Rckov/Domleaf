@@ -1,31 +1,65 @@
 THIRD-PARTY NOTICES
 
 This project uses third-party software. Exact versions and sources are recorded in Cargo.lock.
+The lists below cover every crate built into engine_native for x86_64-pc-windows-msvc. A crate
+offered under a choice of licenses is listed under MIT or Apache-2.0 when that choice exists.
 
-MIT or Apache-2.0
-  Blitz, html5ever, AnyRender, wgpu, Parley, Fontique, Fontations, Vello,
-  Glifo, Peniko, Kurbo, color, usvg, image, and Windows Rust projections.
+MIT or Apache-2.0 (chosen from the offered licenses)
+  Every crate not named below, including Blitz, html5ever, AnyRender, wgpu, Parley, Fontique,
+  Fontations, Vello, Glifo, Peniko, Kurbo, color, usvg, image, stylo_taffy, and the Windows Rust
+  projections; aho-corasick, byteorder, byteorder-lite, memchr, same-file, walkdir, and
+  winapi-util (Unlicense or MIT); moxcms and pxfm (BSD-3-Clause or Apache-2.0).
 
 MIT
-  Taffy, HarfRust, and wuff.
+  bytes, cfg_aliases, color_quant, convert_case, core_maths, darling, darling_core,
+  darling_macro, derive_more, derive_more-impl, float-cmp, fontdb, generic-array, harfrust,
+  html-escape, imagesize, libm, new_debug_unreachable, ordered-float, parley_emoji, phf,
+  phf_codegen, phf_generator, phf_macros, phf_shared, pico-args, precomputed-hash,
+  simd-adler32, slab, strict-num, strum, strum_macros, synstructure, taffy, tracing,
+  tracing-core, void, winnow, wuff, xml-rs, xmlwriter.
+
+Apache-2.0
+  codespan-reporting, gl_generator, glutin_wgl_sys, khronos_api, spirv, winit, winit-common,
+  winit-core, winit-win32.
 
 MPL-2.0
-  Stylo, selectors, Stylo DOM, Stylo traits, and Stylo atoms.
+  app_units, cssparser, cssparser-macros, dtoa-short, selectors, stylo, stylo_atoms,
+  stylo_derive, stylo_dom, stylo_static_prefs, stylo_traits, to_shmem, to_shmem_derive, uluru.
 
-MIT or Apache-2.0 or MPL-2.0
-  stylo_taffy.
+BSD-2-Clause
+  arrayref.
+
+BSD-3-Clause
+  alloc-no-stdlib, tiny-skia-path; brotli-decompressor (BSD-3-Clause or MIT); encoding_rs
+  (MIT or Apache-2.0, and BSD-3-Clause for its index data).
+
+ISC
+  libloading.
+
+Zlib
+  foldhash, slotmap.
 
 Unicode-3.0
-  ICU4X libraries and compiled Unicode data.
+  icu_casemap, icu_casemap_data, icu_collections, icu_locale_core, icu_locale_fallback,
+  icu_locale_fallback_data, icu_normalizer, icu_normalizer_data, icu_properties,
+  icu_properties_data, icu_provider, icu_segmenter, icu_segmenter_data, litemap, potential_utf,
+  tinystr, writeable, yoke, yoke-derive, zerofrom, zerofrom-derive, zerotrie, zerovec,
+  zerovec-derive; unicode-ident (MIT or Apache-2.0, and Unicode-3.0 for its data).
 
-Bitstream Vera font license
-  tests/fixtures/DejaVuSans.woff2, including the public-domain Arev changes.
+Modified copies
+  third_party/blitz-dom is blitz-dom from Blitz revision 3a5fdb3 (MIT or Apache-2.0; the license
+  texts are kept in the directory). A rebuilt style device keeps the record that computed styles
+  use viewport units, so viewport units follow every window resize.
+  third_party/wgpu_context is wgpu_context from AnyRender revision ccb524e (MIT or Apache-2.0;
+  the license texts are kept in the directory). Its instance uses only the GPU backend native to
+  the system (DX12, Metal, or Vulkan) unless WGPU_BACKEND names others, and its device
+  sub-allocates resources from fixed 8 MiB memory blocks.
 
-Stylo is used without modifying or vendoring its source. MPL-2.0 applies only
-to covered upstream files and does not apply to unrelated project files.
+Stylo and the other MPL-2.0 crates are used without modifying or vendoring their source.
+MPL-2.0 applies only to covered upstream files and does not apply to unrelated project files.
 
-The DejaVu Sans file is used only by the font-loading integration test and is
-not included in the library artifact.
+The library exports five Stylo functions named Servo_NumericType_*. They come from the Stylo
+crate, are not part of engine.h, and must not be called.
 
-Binary distributions must include the applicable upstream license texts,
-copyright notices, and the Unicode permission notice.
+Binary distributions must include the applicable upstream license texts, copyright notices, and
+the Unicode permission notice.

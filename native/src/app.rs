@@ -1,0 +1,325 @@
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
+
+use anyrender_vello_hybrid::{VelloHybridRendererOptions, VelloHybridWindowRenderer};
+use blitz_shell::{BlitzApplication, BlitzShellEvent, BlitzShellProxy, View, WindowConfig};
+use engine_core::{ModelHost, Page};
+use vello_gpu::{AtlasConfig, MemorySettings, RenderSettings};
+use winit::application::ApplicationHandler;
+use winit::cursor::{Cursor, CursorIcon};
+use winit::dpi::{LogicalSize, PhysicalPosition};
+use winit::event::{ButtonSource, ElementState, MouseButton, WindowEvent};
+use winit::event_loop::ActiveEventLoop;
+use winit::icon::Icon;
+use winit::platform::windows::{WinIcon, WindowAttributesWindows};
+use winit::window::{ResizeDirection, Window, WindowAttributes, WindowId};
+
+use crate::{
+    CallError, ENGINE_CHROME_CUSTOM, ENGINE_CHROME_NATIVE, EngineWindowOptions, NativeLoader,
+    NativeModelHost, Request, Shared, read_text,
+};
+
+const RESIZE_BORDER: f64 = 6.0;
+const IMAGE_ATLAS_SIZE: u16 = 2048;
+const IMAGE_ATLASES: usize = 32;
+
+pub(crate) struct WindowOptions {
+    title: String,
+    size: LogicalSize<i32>,
+    min_size: LogicalSize<i32>,
+    custom_chrome: bool,
+    resizable: bool,
+    maximized: bool,
+    icon_path: String,
+}
+
+impl WindowOptions {
+    pub(crate) unsafe fn read(options: EngineWindowOptions) -> Result<Self, CallError> {
+        if options.width <= 0 || options.height <= 0 {
+            return Err(CallError::invalid(
+                "window width and height must be positive",
+            ));
+        }
+        if options.chrome != ENGINE_CHROME_NATIVE && options.chrome != ENGINE_CHROME_CUSTOM {
+            return Err(CallError::invalid("unknown window chrome"));
+        }
+        Ok(Self {
+            title: unsafe { read_text(options.title) }?,
+            size: LogicalSize::new(options.width, options.height),
+            min_size: LogicalSize::new(options.min_width.max(0), options.min_height.max(0)),
+            custom_chrome: options.chrome == ENGINE_CHROME_CUSTOM,
+            resizable: options.resizable != 0,
+            maximized: options.maximized != 0,
+            icon_path: unsafe { read_text(options.icon_path) }?,
+        })
+    }
+
+    fn attributes(&self) -> Result<WindowAttributes, String> {
+        let icon = if self.icon_path.is_empty() {
+            None
+        } else {
+            let icon = WinIcon::from_path(&self.icon_path, None)
+                .map_err(|error| format!("icon '{}' failed to load: {error}", self.icon_path))?;
+            Some(Icon::from(icon))
+        };
+        Ok(WindowAttributes::default()
+            .with_title(self.title.clone())
+            .with_surface_size(self.size)
+            .with_min_surface_size(self.min_size)
+            .with_decorations(!self.custom_chrome)
+            .with_resizable(self.resizable)
+            .with_maximized(self.maximized)
+            .with_window_icon(icon)
+            .with_platform_attributes(Box::new(
+                WindowAttributesWindows::default().with_undecorated_shadow(self.custom_chrome),
+            )))
+    }
+}
+
+pub(crate) struct App {
+    shell: BlitzApplication<VelloHybridWindowRenderer>,
+    host: Rc<NativeModelHost>,
+    shared: Arc<Shared>,
+    windows: HashMap<WindowId, u64>,
+    frameless: HashSet<WindowId>,
+    edge: Option<ResizeDirection>,
+    ready: bool,
+}
+
+impl App {
+    pub(crate) fn new(
+        host: Rc<NativeModelHost>,
+        shared: Arc<Shared>,
+        proxy: BlitzShellProxy,
+        events: Receiver<BlitzShellEvent>,
+    ) -> Self {
+        Self {
+            shell: BlitzApplication::new(proxy, events),
+            host,
+            shared,
+            windows: HashMap::new(),
+            frameless: HashSet::new(),
+            edge: None,
+            ready: false,
+        }
+    }
+
+    fn process(&mut self, event_loop: &dyn ActiveEventLoop) {
+        if !self.ready {
+            return;
+        }
+        let mut changed = false;
+        for request in self.shared.take() {
+            match request {
+                Request::Open {
+                    id,
+                    html,
+                    uri,
+                    root,
+                    options,
+                } => self.open(event_loop, id, &html, &uri, root, &options),
+                Request::Close { id } => {
+                    let window = self.windows.iter().find(|(_, open)| **open == id);
+                    if let Some((&window_id, _)) = window {
+                        self.shell.handle_blitz_shell_event(
+                            event_loop,
+                            BlitzShellEvent::CloseWindow { window_id },
+                        );
+                        self.forget(window_id);
+                    }
+                }
+                Request::Changed { object, property } => {
+                    for view in self.shell.windows.values_mut() {
+                        view.downcast_doc_mut::<Page>()
+                            .model_changed(object, property.as_deref());
+                    }
+                    changed = true;
+                }
+                Request::Posted => {
+                    let callbacks = &self.host.callbacks;
+                    unsafe { (callbacks.dispatch_posted)(callbacks.user_data) };
+                }
+                Request::Quit => event_loop.exit(),
+            }
+        }
+        if changed {
+            for view in self.shell.windows.values_mut() {
+                view.poll();
+            }
+        }
+    }
+
+    fn open(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        id: u64,
+        html: &str,
+        uri: &str,
+        root: u64,
+        options: &WindowOptions,
+    ) {
+        let root = (root != 0).then(|| self.host.object(root));
+        let host: Rc<dyn ModelHost> = self.host.clone();
+        let attributes = match options.attributes() {
+            Ok(attributes) => attributes,
+            Err(problem) => {
+                self.host.report(&problem);
+                self.closed(id);
+                if self.windows.is_empty() {
+                    event_loop.exit();
+                }
+                return;
+            }
+        };
+        let page = Page::new(
+            html,
+            uri,
+            Arc::new(NativeLoader(self.host.callbacks)),
+            host,
+            root,
+        );
+        let config = WindowConfig::with_attributes(Box::new(page), renderer(), attributes);
+        let mut view = View::init(config, event_loop, &self.shell.proxy);
+        view.resume();
+        self.windows.insert(view.window_id(), id);
+        if options.custom_chrome && options.resizable {
+            self.frameless.insert(view.window_id());
+        }
+        self.shell.windows.insert(view.window_id(), view);
+    }
+
+    fn resizes(&mut self, window: WindowId, event: &WindowEvent) -> bool {
+        if !self.frameless.contains(&window) {
+            return false;
+        }
+        let Some(view) = self.shell.windows.get(&window) else {
+            return false;
+        };
+        match event {
+            WindowEvent::PointerMoved { position, .. } => {
+                let edge = edge(&*view.window, *position);
+                if edge != self.edge {
+                    self.edge = edge;
+                    let icon = edge.map_or(CursorIcon::Default, CursorIcon::from);
+                    view.window.set_cursor(Cursor::Icon(icon));
+                }
+                edge.is_some()
+            }
+            WindowEvent::PointerButton {
+                state: ElementState::Pressed,
+                button: ButtonSource::Mouse(MouseButton::Left),
+                ..
+            } => {
+                let Some(edge) = self.edge else {
+                    return false;
+                };
+                if let Err(error) = view.window.drag_resize_window(edge) {
+                    self.host
+                        .report(&format!("the window cannot be resized: {error}"));
+                }
+                true
+            }
+            WindowEvent::PointerLeft { .. } => {
+                self.edge = None;
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn closed(&self, id: u64) {
+        let callbacks = &self.host.callbacks;
+        unsafe { (callbacks.window_closed)(callbacks.user_data, id) };
+    }
+
+    fn forget(&mut self, window: WindowId) {
+        self.frameless.remove(&window);
+        if let Some(id) = self.windows.remove(&window) {
+            self.closed(id);
+        }
+    }
+}
+
+impl ApplicationHandler for App {
+    fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.shell.can_create_surfaces(event_loop);
+        self.ready = true;
+        self.process(event_loop);
+    }
+
+    fn destroy_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
+        self.shell.destroy_surfaces(event_loop);
+    }
+
+    fn window_event(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        window: WindowId,
+        event: WindowEvent,
+    ) {
+        if self.resizes(window, &event) {
+            return;
+        }
+        let close = matches!(event, WindowEvent::CloseRequested);
+        self.shell.window_event(event_loop, window, event);
+        if close {
+            self.forget(window);
+        }
+    }
+
+    fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
+        while let Ok(event) = self.shell.event_queue.try_recv() {
+            let closed = match event {
+                BlitzShellEvent::CloseWindow { window_id } => Some(window_id),
+                _ => None,
+            };
+            self.shell.handle_blitz_shell_event(event_loop, event);
+            if let Some(window) = closed {
+                self.forget(window);
+            }
+        }
+        self.process(event_loop);
+    }
+}
+
+fn renderer() -> VelloHybridWindowRenderer {
+    let render_settings = RenderSettings {
+        memory_settings: MemorySettings {
+            image_atlas_config: AtlasConfig {
+                atlas_size: (IMAGE_ATLAS_SIZE, IMAGE_ATLAS_SIZE),
+                max_atlases: IMAGE_ATLASES,
+                ..AtlasConfig::default()
+            },
+            ..MemorySettings::default()
+        },
+        ..RenderSettings::default()
+    };
+    VelloHybridWindowRenderer::with_options(
+        VelloHybridRendererOptions::new().render_settings(render_settings),
+    )
+}
+
+fn edge(window: &dyn Window, position: PhysicalPosition<f64>) -> Option<ResizeDirection> {
+    if window.is_maximized() {
+        return None;
+    }
+    let size = window.surface_size();
+    let border = RESIZE_BORDER * window.scale_factor();
+    let west = position.x < border;
+    let east = position.x >= f64::from(size.width) - border;
+    let north = position.y < border;
+    let south = position.y >= f64::from(size.height) - border;
+    Some(match (north, south, west, east) {
+        (true, _, true, _) => ResizeDirection::NorthWest,
+        (true, _, _, true) => ResizeDirection::NorthEast,
+        (_, true, true, _) => ResizeDirection::SouthWest,
+        (_, true, _, true) => ResizeDirection::SouthEast,
+        (true, ..) => ResizeDirection::North,
+        (_, true, ..) => ResizeDirection::South,
+        (_, _, true, _) => ResizeDirection::West,
+        (_, _, _, true) => ResizeDirection::East,
+        _ => return None,
+    })
+}

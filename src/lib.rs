@@ -1,27 +1,6 @@
-//! In-memory document and offscreen rendering core.
+mod binding;
+mod dom;
+mod page;
 
-#![forbid(unsafe_code)]
-
-mod core;
-mod diagnostics;
-mod document;
-mod error;
-mod geometry;
-mod handles;
-mod input;
-mod renderer;
-mod resources;
-mod upstream;
-
-pub use core::Core;
-pub use diagnostics::{Diagnostic, DiagnosticCode, DiagnosticContext, DiagnosticSeverity};
-pub use document::{ColorScheme, CoreOptions, DocumentSource, PowerPreference, Viewport};
-pub use error::{CoreError, HandleError};
-pub use geometry::{Point, Rect, Size};
-pub use handles::{DocumentHandle, NodeHandle, RenderTargetHandle, ResourceHandle};
-pub use input::{
-    InputEvent, Key, KeyLocation, Modifiers, NamedKey, PhysicalKey, PointerButton, PointerButtons,
-    PointerId, PointerKind, UiEvent, UiEventData, UiEventKind,
-};
-pub use renderer::{RenderResult, Rgba8Readback};
-pub use resources::{ResourceKind, ResourceSource};
+pub use binding::{ModelHost, ObjectRef, Value};
+pub use page::{Page, ResourceLoader};
