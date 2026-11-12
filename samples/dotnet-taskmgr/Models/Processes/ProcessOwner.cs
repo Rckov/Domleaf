@@ -2,5 +2,5 @@
 
 namespace Taskmgr.Models.Processes;
 
-[GenerateAccessor]
+[BindableModel]
 internal record ProcessOwner(int SessionId, string User);

@@ -2,7 +2,7 @@
 
 namespace Taskmgr.Models.Sessions;
 
-[GenerateAccessor]
+[BindableModel]
 internal record SessionReading(
     int Id,
     string User,

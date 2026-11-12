@@ -2,7 +2,7 @@
 
 namespace Taskmgr.Models.Services;
 
-[GenerateAccessor]
+[BindableModel]
 internal record ServiceReading(
     string Name,
     string DisplayName,

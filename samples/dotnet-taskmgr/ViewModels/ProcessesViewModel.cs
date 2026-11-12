@@ -8,7 +8,7 @@ using Taskmgr.Models.Processes;
 
 namespace Taskmgr.ViewModels;
 
-[GenerateAccessor]
+[BindableModel]
 internal partial class ProcessesViewModel : ObservableObject
 {
     private readonly IProcessService _processes;

@@ -11,7 +11,7 @@
         public string Name { get; set; } = string.Empty;
     }
 
-    [GenerateAccessor]
+    [BindableModel]
     public sealed class Order : Entity
     {
         public static int Shared { get; set; }
@@ -32,7 +32,7 @@
 
 namespace Lavret.Tests.Models.Archive
 {
-    [GenerateAccessor]
+    [BindableModel]
     public sealed class Order
     {
         public string Note { get; set; } = string.Empty;

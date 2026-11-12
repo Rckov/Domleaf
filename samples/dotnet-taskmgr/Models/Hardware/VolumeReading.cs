@@ -2,7 +2,7 @@
 
 namespace Taskmgr.Models.Hardware;
 
-[GenerateAccessor]
+[BindableModel]
 internal record VolumeReading(
     string Name,
     string Label,
