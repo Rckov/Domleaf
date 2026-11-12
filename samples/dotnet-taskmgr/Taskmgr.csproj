@@ -11,7 +11,7 @@
     <OS Condition="'$(OS)' == ''">Windows_NT</OS>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Resources\Taskmgr.ico</ApplicationIcon>
-    <NativeLibrary>$(MSBuildProjectDirectory)\..\..\target\release\engine_native.dll</NativeLibrary>
+    <NativeLibrary>$(MSBuildProjectDirectory)\..\..\target\release\domleafnative.dll</NativeLibrary>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <OptimizationPreference>Size</OptimizationPreference>
@@ -28,8 +28,8 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../hosts/dotnet/src/Lavret/Lavret.csproj" />
-    <ProjectReference Include="../../hosts/dotnet/src/Lavret.Generators/Lavret.Generators.csproj"
+    <ProjectReference Include="../../hosts/dotnet/src/Domleaf/Domleaf.csproj" />
+    <ProjectReference Include="../../hosts/dotnet/src/Domleaf.Generators/Domleaf.Generators.csproj"
                       OutputItemType="Analyzer"
                       ReferenceOutputAssembly="false" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
@@ -44,7 +44,7 @@
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(NativeLibrary)"
-             Link="engine_native.dll"
+             Link="domleafnative.dll"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

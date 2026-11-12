@@ -6,21 +6,24 @@ use blitz_dom::NodeId;
 use blitz_html::HtmlDocument;
 
 use super::blueprint::{
-    Blueprint, Compiler, EachSpec, EventKind, IfSpec, Problem, SpecKind, node_at,
+    Blueprint, Compiler, EachSpec, EventKind, IfSpec, MENU_TARGET, Problem, SpecKind, node_at,
 };
 use super::eval::{Context, Dependency, Evaluator, List, ScopeNode, same_dependencies};
 use super::expression::{Expr, Placeholder, Template};
 use super::value::{ModelHost, Value};
 use crate::dom;
 
+mod tree;
 mod virtualize;
 
+use tree::{Tree, TreeRow};
 use virtualize::Virtual;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Target {
     Value(usize),
     Block(usize),
+    Property(usize),
 }
 
 struct ValueBinding {
@@ -33,9 +36,18 @@ struct ValueBinding {
     applied: Option<Option<String>>,
 }
 
+struct PropertyBinding {
+    node: NodeId,
+    placeholder: Rc<Placeholder>,
+    markup: Rc<str>,
+    context: Context,
+    dependencies: Vec<Dependency>,
+    value: Value,
+}
+
 enum EventAction {
     Command(Rc<Placeholder>),
-    Write(Vec<Rc<str>>),
+    Write(Vec<Rc<str>>, usize),
 }
 
 struct EventBinding {
@@ -63,6 +75,7 @@ struct Block {
     dependencies: Vec<Dependency>,
     entries: Vec<Entry>,
     virtualized: Option<Virtual>,
+    tree: Option<Tree>,
 }
 
 impl Block {
@@ -81,6 +94,7 @@ impl Block {
 
 enum Content {
     List(Rc<EachSpec>, Option<List>),
+    Tree(Rc<EachSpec>, Vec<TreeRow>),
     Shown(bool),
 }
 
@@ -90,12 +104,19 @@ pub(crate) struct BindingSet {
     free_values: Vec<usize>,
     blocks: Vec<Option<Block>>,
     free_blocks: Vec<usize>,
+    properties: Vec<Option<PropertyBinding>>,
+    free_properties: Vec<usize>,
     index: HashMap<u64, HashMap<Rc<str>, HashSet<Target>>>,
     scopes: HashMap<u64, HashSet<Target>>,
     next_scope: u64,
     dirty: Vec<Target>,
     events: HashMap<NodeId, Vec<EventBinding>>,
     components: HashMap<String, Rc<Blueprint>>,
+    selections: HashMap<NodeId, usize>,
+    items: HashMap<NodeId, Rc<ScopeNode>>,
+    menus: HashMap<NodeId, Rc<ScopeNode>>,
+    rows: HashMap<NodeId, usize>,
+    changed: bool,
     pub(crate) problems: Vec<Problem>,
 }
 
@@ -112,12 +133,19 @@ impl BindingSet {
             free_values: Vec::new(),
             blocks: Vec::new(),
             free_blocks: Vec::new(),
+            properties: Vec::new(),
+            free_properties: Vec::new(),
             index: HashMap::new(),
             scopes: HashMap::new(),
             next_scope: 0,
             dirty: Vec::new(),
             events: HashMap::new(),
             components: HashMap::new(),
+            selections: HashMap::new(),
+            items: HashMap::new(),
+            menus: HashMap::new(),
+            rows: HashMap::new(),
+            changed: true,
             problems: Vec::new(),
         };
         set.load_components(document, components);
@@ -210,8 +238,13 @@ impl BindingSet {
         !self.dirty.is_empty()
     }
 
+    pub(crate) fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.changed)
+    }
+
     pub(crate) fn refresh(&mut self, document: &mut HtmlDocument) {
         while !self.dirty.is_empty() {
+            self.changed = true;
             let mut seen = HashSet::new();
             let batch: Vec<Target> = std::mem::take(&mut self.dirty)
                 .into_iter()
@@ -223,8 +256,10 @@ impl BindingSet {
                 }
             }
             for target in &batch {
-                if let Target::Value(id) = target {
-                    self.refresh_value(document, *id);
+                match target {
+                    Target::Value(id) => self.refresh_value(document, *id),
+                    Target::Property(id) => self.refresh_property(*id),
+                    Target::Block(_) => {}
                 }
             }
         }
@@ -239,11 +274,7 @@ impl BindingSet {
     ) {
         let mut node = Some(target);
         while let Some(id) = node {
-            if let Some(index) = self
-                .events
-                .get(&id)
-                .and_then(|events| events.iter().position(|event| event.kind == kind))
-            {
+            if let Some(index) = self.event_index(id, kind) {
                 if let Err(message) = self.run_event(id, index, text) {
                     let markup = self.events[&id][index].markup.to_string();
                     self.problems.push(Problem {
@@ -261,6 +292,30 @@ impl BindingSet {
         }
     }
 
+    pub(crate) fn focus_changed(
+        &mut self,
+        document: &HtmlDocument,
+        before: Option<NodeId>,
+        after: Option<NodeId>,
+    ) {
+        if before == after {
+            return;
+        }
+        if let Some(node) = before {
+            self.handle_event(document, node, EventKind::Blur, None);
+        }
+        if let Some(node) = after {
+            self.handle_event(document, node, EventKind::Focus, None);
+        }
+    }
+
+    fn event_index(&self, node: NodeId, kind: EventKind) -> Option<usize> {
+        self.events
+            .get(&node)?
+            .iter()
+            .position(|event| event.kind == kind)
+    }
+
     fn run_event(&mut self, node: NodeId, index: usize, text: Option<&str>) -> Result<(), String> {
         let event = &self.events[&node][index];
         let mut dependencies = Vec::new();
@@ -269,37 +324,146 @@ impl BindingSet {
             dependencies: &mut dependencies,
         };
         match &event.action {
-            EventAction::Write(path) => {
+            EventAction::Write(path, binding) => {
                 let owner = evaluator.path(path, path.len() - 1, &event.context)?;
                 let Some(object) = owner.object_id() else {
                     return Err("the property owner is not an object".to_owned());
                 };
-                let value = Value::Text(text.unwrap_or_default().to_owned());
+                let text = text.unwrap_or_default();
+                let binding = *binding;
                 self.host
-                    .set_property(object, &path[path.len() - 1], &value)
+                    .set_property(object, &path[path.len() - 1], &Value::Text(text.to_owned()))?;
+                if let Some(binding) = self.values.get_mut(binding).and_then(Option::as_mut) {
+                    binding.applied = Some(match binding.attribute {
+                        Some((_, true)) => (text == "true").then(String::new),
+                        _ => Some(text.to_owned()),
+                    });
+                }
+                self.dirty.push(Target::Value(binding));
+                Ok(())
             }
             EventAction::Command(placeholder) => {
-                let (command, parameter) = match &placeholder.expr {
-                    Expr::Call { command, argument } => {
-                        let parameter = match argument {
-                            Some(argument) => evaluator.evaluate(argument, &event.context)?,
-                            None => Value::Null,
-                        };
-                        (
-                            evaluator.path(command, command.len(), &event.context)?,
-                            parameter,
-                        )
-                    }
-                    expr => (evaluator.evaluate(expr, &event.context)?, Value::Null),
-                };
-                let Some(command) = command.object_id() else {
-                    return Err("the expression does not evaluate to a command".to_owned());
-                };
-                if self.host.can_execute(command, &parameter)? {
-                    self.host.execute(command, &parameter)?;
+                let (command, parameter) = command(&mut evaluator, placeholder, &event.context)?;
+                let id = command_id(&command)?;
+                if self.host.can_execute(id, &parameter)? {
+                    self.host.execute(id, &parameter)?;
                 }
                 Ok(())
             }
+        }
+    }
+
+    pub(crate) fn can_click(&mut self, node: NodeId) -> Option<bool> {
+        let index = self.event_index(node, EventKind::Click)?;
+        let event = &self.events[&node][index];
+        let EventAction::Command(placeholder) = &event.action else {
+            return None;
+        };
+        let mut dependencies = Vec::new();
+        let mut evaluator = Evaluator {
+            host: &*self.host,
+            dependencies: &mut dependencies,
+        };
+        let result = command(&mut evaluator, placeholder, &event.context).and_then(
+            |(command, parameter)| self.host.can_execute(command_id(&command)?, &parameter),
+        );
+        match result {
+            Ok(enabled) => Some(enabled),
+            Err(message) => {
+                let markup = event.markup.to_string();
+                self.problems.push(Problem {
+                    source: "event Click".to_owned(),
+                    markup,
+                    message,
+                });
+                Some(false)
+            }
+        }
+    }
+
+    pub(crate) fn selection(&self, node: NodeId) -> Option<Value> {
+        let id = *self.selections.get(&node)?;
+        self.properties[id]
+            .as_ref()
+            .map(|binding| binding.value.clone())
+    }
+
+    pub(crate) fn select(&mut self, node: NodeId, value: Value) {
+        let Some(&id) = self.selections.get(&node) else {
+            return;
+        };
+        let Some(binding) = self.properties[id].as_mut() else {
+            return;
+        };
+        binding.value = value.clone();
+        self.changed = true;
+        let Expr::Path(path) = &binding.placeholder.expr else {
+            return;
+        };
+        if !binding.placeholder.two_way {
+            return;
+        }
+        let mut dependencies = Vec::new();
+        let mut evaluator = Evaluator {
+            host: &*self.host,
+            dependencies: &mut dependencies,
+        };
+        let result = evaluator
+            .path(path, path.len() - 1, &binding.context)
+            .and_then(|owner| {
+                owner
+                    .object_id()
+                    .ok_or_else(|| "the property owner is not an object".to_owned())
+            })
+            .and_then(|object| {
+                self.host
+                    .set_property(object, &path[path.len() - 1], &value)
+            });
+        if let Err(message) = result {
+            self.problems.push(Problem {
+                source: "attribute value".to_owned(),
+                markup: binding.markup.to_string(),
+                message,
+            });
+        }
+        self.dirty.push(Target::Property(id));
+    }
+
+    pub(crate) fn item_value(&self, document: &HtmlDocument, item: NodeId, until: NodeId) -> Value {
+        let mut node = Some(item);
+        while let Some(id) = node {
+            if let Some(scope) = self.items.get(&id) {
+                return scope.value.borrow().clone();
+            }
+            if id == until {
+                break;
+            }
+            node = document.get_node(id).and_then(|node| node.parent);
+        }
+        dom::value(document, item)
+    }
+
+    pub(crate) fn entry_value(&self, document: &HtmlDocument, node: NodeId) -> Value {
+        let mut current = Some(node);
+        while let Some(id) = current {
+            if let Some(scope) = self.items.get(&id) {
+                return scope.value.borrow().clone();
+            }
+            current = document.get_node(id).and_then(|node| node.parent);
+        }
+        Value::Null
+    }
+
+    pub(crate) fn set_menu_target(&mut self, menu: NodeId, target: Value) {
+        let Some(scope) = self.menus.get(&menu) else {
+            return;
+        };
+        if scope.value.borrow().is_identical(&target) {
+            return;
+        }
+        *scope.value.borrow_mut() = target;
+        if let Some(targets) = self.scopes.get(&scope.id) {
+            self.dirty.extend(targets.iter().copied());
         }
     }
 
@@ -334,22 +498,24 @@ impl BindingSet {
                     markup,
                     boolean,
                 } => {
-                    targets.push(self.add_value(
+                    let target = self.add_value(
                         document,
                         node,
                         Some((Rc::clone(name), *boolean)),
                         template,
                         markup,
                         context,
-                    ));
+                    );
+                    targets.push(target);
                     if let Some(Placeholder {
                         expr: Expr::Path(path),
                         two_way: true,
                     }) = template.single()
+                        && let Target::Value(id) = target
                     {
                         self.events.entry(node).or_default().push(EventBinding {
                             kind: EventKind::Input,
-                            action: EventAction::Write(path.clone()),
+                            action: EventAction::Write(path.clone(), id),
                             markup: Rc::clone(markup),
                             context: context.clone(),
                         });
@@ -365,6 +531,10 @@ impl BindingSet {
                     markup: Rc::clone(markup),
                     context: context.clone(),
                 }),
+                SpecKind::Property {
+                    placeholder,
+                    markup,
+                } => targets.push(self.add_property(node, placeholder, markup, context)),
                 SpecKind::Each(spec) => {
                     let kind = BlockKind::Each(Rc::clone(spec));
                     targets.push(self.add_block(document, node, kind, context));
@@ -375,6 +545,9 @@ impl BindingSet {
                 }
                 SpecKind::Component(tag) => {
                     targets.extend(self.add_component(document, node, tag));
+                }
+                SpecKind::Menu(blueprint) => {
+                    targets.extend(self.add_menu(document, node, blueprint, context));
                 }
             }
         }
@@ -435,6 +608,32 @@ impl BindingSet {
         self.instantiate(document, &blueprint, &clones, &context)
     }
 
+    fn add_menu(
+        &mut self,
+        document: &mut HtmlDocument,
+        node: NodeId,
+        blueprint: &Blueprint,
+        context: &Context,
+    ) -> Vec<Target> {
+        let roots = document
+            .get_node(node)
+            .map(|node| node.children.to_vec())
+            .unwrap_or_default();
+        self.next_scope += 1;
+        let scope = Rc::new(ScopeNode {
+            id: self.next_scope,
+            name: Rc::from(MENU_TARGET),
+            value: RefCell::new(Value::Null),
+            parent: context.scope.clone(),
+        });
+        self.menus.insert(node, Rc::clone(&scope));
+        let context = Context {
+            root: context.root.clone(),
+            scope: Some(scope),
+        };
+        self.instantiate(document, blueprint, &roots, &context)
+    }
+
     fn add_value(
         &mut self,
         document: &mut HtmlDocument,
@@ -467,6 +666,36 @@ impl BindingSet {
         Target::Value(id)
     }
 
+    fn add_property(
+        &mut self,
+        node: NodeId,
+        placeholder: &Rc<Placeholder>,
+        markup: &Rc<str>,
+        context: &Context,
+    ) -> Target {
+        let binding = PropertyBinding {
+            node,
+            placeholder: Rc::clone(placeholder),
+            markup: Rc::clone(markup),
+            context: context.clone(),
+            dependencies: Vec::new(),
+            value: Value::Null,
+        };
+        let id = match self.free_properties.pop() {
+            Some(id) => {
+                self.properties[id] = Some(binding);
+                id
+            }
+            None => {
+                self.properties.push(Some(binding));
+                self.properties.len() - 1
+            }
+        };
+        self.selections.insert(node, id);
+        self.refresh_property(id);
+        Target::Property(id)
+    }
+
     fn add_block(
         &mut self,
         document: &mut HtmlDocument,
@@ -474,9 +703,12 @@ impl BindingSet {
         kind: BlockKind,
         context: &Context,
     ) -> Target {
-        let virtualized = match &kind {
-            BlockKind::Each(spec) => spec.item_height.map(Virtual::new),
-            BlockKind::If(_) => None,
+        let (virtualized, tree) = match &kind {
+            BlockKind::Each(spec) => (
+                spec.item_height.map(Virtual::new),
+                spec.children.is_some().then(Tree::default),
+            ),
+            BlockKind::If(_) => (None, None),
         };
         let block = Block {
             anchor,
@@ -485,6 +717,7 @@ impl BindingSet {
             dependencies: Vec::new(),
             entries: Vec::new(),
             virtualized,
+            tree,
         };
         let id = match self.free_blocks.pop() {
             Some(id) => {
@@ -538,6 +771,35 @@ impl BindingSet {
         self.values[id] = Some(binding);
     }
 
+    fn refresh_property(&mut self, id: usize) {
+        let Some(mut binding) = self.properties.get_mut(id).and_then(Option::take) else {
+            return;
+        };
+        let capacity = binding.dependencies.len();
+        let previous = std::mem::replace(&mut binding.dependencies, Vec::with_capacity(capacity));
+        let mut evaluator = Evaluator {
+            host: &*self.host,
+            dependencies: &mut binding.dependencies,
+        };
+        let result = evaluator.evaluate(&binding.placeholder.expr, &binding.context);
+        self.reindex(Target::Property(id), &previous, &binding.dependencies);
+        drop(previous);
+        match result {
+            Ok(value) => {
+                if !value.is_identical(&binding.value) {
+                    binding.value = value;
+                    self.changed = true;
+                }
+            }
+            Err(message) => self.problems.push(Problem {
+                source: "attribute value".to_owned(),
+                markup: binding.markup.to_string(),
+                message,
+            }),
+        }
+        self.properties[id] = Some(binding);
+    }
+
     fn refresh_block(&mut self, document: &mut HtmlDocument, id: usize) {
         let Some(mut block) = self.blocks.get_mut(id).and_then(Option::take) else {
             return;
@@ -552,7 +814,12 @@ impl BindingSet {
             BlockKind::Each(spec) => evaluator
                 .evaluate(&spec.collection, &block.context)
                 .and_then(|collection| evaluator.list(&collection))
-                .map(|list| Content::List(Rc::clone(spec), list)),
+                .and_then(|list| match (&spec.children, &block.tree) {
+                    (Some(children), Some(tree)) => tree
+                        .rows(&mut evaluator, spec, children, &block.context, list)
+                        .map(|rows| Content::Tree(Rc::clone(spec), rows)),
+                    _ => Ok(Content::List(Rc::clone(spec), list)),
+                }),
             BlockKind::If(spec) => evaluator
                 .evaluate(&spec.condition, &block.context)
                 .map(|condition| Content::Shown(condition.is_true())),
@@ -562,6 +829,10 @@ impl BindingSet {
         let result = match content {
             Ok(Content::Shown(shown)) => {
                 self.refresh_condition(document, &mut block, shown);
+                Ok(())
+            }
+            Ok(Content::Tree(spec, rows)) => {
+                self.refresh_tree(document, &mut block, id, &spec, rows);
                 Ok(())
             }
             Ok(Content::List(spec, list)) if block.virtualized.is_some() => {
@@ -629,8 +900,22 @@ impl BindingSet {
             return;
         }
         *scope.value.borrow_mut() = item;
+        self.changed = true;
         if let Some(targets) = self.scopes.get(&scope.id) {
             self.dirty.extend(targets.iter().copied());
+        }
+    }
+
+    fn item_scope(&mut self, spec: &EachSpec, parent: &Context, item: Value) -> Context {
+        self.next_scope += 1;
+        Context {
+            root: parent.root.clone(),
+            scope: Some(Rc::new(ScopeNode {
+                id: self.next_scope,
+                name: Rc::clone(&spec.variable),
+                value: RefCell::new(item),
+                parent: parent.scope.clone(),
+            })),
         }
     }
 
@@ -642,18 +927,9 @@ impl BindingSet {
         item: Value,
         before: NodeId,
     ) -> Entry {
-        self.next_scope += 1;
-        let scope = Rc::new(ScopeNode {
-            id: self.next_scope,
-            name: Rc::clone(&spec.variable),
-            value: RefCell::new(item),
-            parent: parent.scope.clone(),
-        });
-        let context = Context {
-            root: parent.root.clone(),
-            scope: Some(Rc::clone(&scope)),
-        };
-        self.create_entry(document, &spec.blueprint, context, Some(scope), before)
+        let context = self.item_scope(spec, parent, item);
+        let scope = context.scope.clone();
+        self.create_entry(document, &spec.blueprint, context, scope, before)
     }
 
     fn create_entry(
@@ -672,7 +948,13 @@ impl BindingSet {
             .collect();
         mutator.insert_nodes_before(before, &nodes);
         drop(mutator);
+        if let Some(scope) = &scope {
+            for node in &nodes {
+                self.items.insert(*node, Rc::clone(scope));
+            }
+        }
         let targets = self.instantiate(document, blueprint, &nodes, &context);
+        self.changed = true;
         Entry {
             scope,
             nodes,
@@ -692,7 +974,11 @@ impl BindingSet {
         drop(mutator);
         for node in &dropped {
             self.events.remove(node);
+            self.items.remove(node);
+            self.menus.remove(node);
+            self.rows.remove(node);
         }
+        self.changed = true;
     }
 
     fn remove_target(&mut self, document: &mut HtmlDocument, target: Target) {
@@ -701,6 +987,13 @@ impl BindingSet {
                 if let Some(binding) = self.values.get_mut(id).and_then(Option::take) {
                     self.unindex(target, &binding.dependencies);
                     self.free_values.push(id);
+                }
+            }
+            Target::Property(id) => {
+                if let Some(binding) = self.properties.get_mut(id).and_then(Option::take) {
+                    self.unindex(target, &binding.dependencies);
+                    self.selections.remove(&binding.node);
+                    self.free_properties.push(id);
                 }
             }
             Target::Block(id) => {
@@ -773,6 +1066,29 @@ impl BindingSet {
     }
 }
 
+fn command(
+    evaluator: &mut Evaluator<'_>,
+    placeholder: &Placeholder,
+    context: &Context,
+) -> Result<(Value, Value), String> {
+    Ok(match &placeholder.expr {
+        Expr::Call { command, argument } => {
+            let parameter = match argument {
+                Some(argument) => evaluator.evaluate(argument, context)?,
+                None => Value::Null,
+            };
+            (evaluator.path(command, command.len(), context)?, parameter)
+        }
+        expr => (evaluator.evaluate(expr, context)?, Value::Null),
+    })
+}
+
+fn command_id(command: &Value) -> Result<u64, String> {
+    command
+        .object_id()
+        .ok_or_else(|| "the expression does not evaluate to a command".to_owned())
+}
+
 fn apply(document: &mut HtmlDocument, binding: &ValueBinding, value: Option<&str>) {
     let mut mutator = document.mutate();
     match (&binding.attribute, value) {
@@ -783,6 +1099,15 @@ fn apply(document: &mut HtmlDocument, binding: &ValueBinding, value: Option<&str
         (Some((name, _)), None) => {
             mutator.clear_attribute(binding.node, dom::attribute_name(name));
         }
+    }
+    drop(mutator);
+    if let Some((name, true)) = &binding.attribute
+        && &**name == "checked"
+        && let Some(element) = document
+            .get_node_mut(binding.node)
+            .and_then(|node| node.element_data_mut())
+    {
+        element.set_checkbox_input_checked(value.is_some());
     }
 }
 

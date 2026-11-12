@@ -1,0 +1,94 @@
+.tests {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    align-content: start;
+    gap: 16px;
+    min-height: 0;
+    overflow: auto;
+}
+
+.test-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.test-card h3 {
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.test-card .field {
+    max-width: 260px;
+}
+
+.test-tabs {
+    align-self: stretch;
+}
+
+.test-tabs tab-list {
+    border-bottom-color: var(--border-strong);
+}
+
+.test-tabs tab-item {
+    border-radius: 6px 6px 0 0;
+    color: var(--text-secondary);
+}
+
+.test-tabs tab-item:hover {
+    background: var(--hover);
+}
+
+.test-tabs tab-item[aria-selected="true"] {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+}
+
+.test-tabs tab-item:focus,
+.test-tabs tab-panel:focus {
+    outline: 1px solid var(--accent);
+    outline-offset: -2px;
+}
+
+.test-tabs tab-panel {
+    padding-top: 10px;
+}
+
+.test-tabs tab-panel .field {
+    margin-bottom: 8px;
+}
+
+.test-value,
+.test-log {
+    color: var(--text-secondary);
+    font-size: 12px;
+}
+
+.test-list {
+    align-self: stretch;
+    height: 150px;
+    padding: 4px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface-raised);
+}
+
+.swatch {
+    flex-shrink: 0;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--text-muted);
+}
+
+.swatch-Red { background: #e5484d; }
+.swatch-Green { background: #30a46c; }
+.swatch-Blue { background: #3e63dd; }
+.swatch-Amber { background: #ffb224; }
+.swatch-Violet { background: #8e4ec6; }

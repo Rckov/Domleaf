@@ -10,9 +10,10 @@ use blitz_traits::events::{
     BlitzKeyEvent, DomEvent, DomEventData, EventState, MouseEventButton, UiEvent,
 };
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
-use keyboard_types::{Key, Modifiers};
+use keyboard_types::{Key, Modifiers, NamedKey};
 
 use crate::binding::{BindingSet, EventKind, ModelHost, Problem, Value};
+use crate::controls::{self, Controls};
 use crate::dom;
 
 const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);
@@ -59,8 +60,15 @@ impl NetProvider for Resources {
     }
 }
 
+enum Captured {
+    Binding(NodeId, EventKind, Option<String>),
+    FocusChange(Option<NodeId>, Option<NodeId>),
+    ContextMenu(NodeId, f32, f32),
+    DoubleClick(NodeId),
+}
+
 struct Capture<'events> {
-    events: &'events mut Vec<(NodeId, EventKind, Option<String>)>,
+    events: &'events mut Vec<Captured>,
 }
 
 impl EventHandler for Capture<'_> {
@@ -68,17 +76,42 @@ impl EventHandler for Capture<'_> {
         &mut self,
         _chain: &[NodeId],
         event: &mut DomEvent,
-        _document: &mut dyn Document,
-        _state: &mut EventState,
+        document: &mut dyn Document,
+        state: &mut EventState,
     ) {
-        let (kind, text) = match &event.data {
-            DomEventData::Click(_) => (EventKind::Click, None),
-            DomEventData::Input(data) => (EventKind::Input, Some(data.value.clone())),
-            DomEventData::Focus(_) => (EventKind::Focus, None),
-            DomEventData::Blur(_) => (EventKind::Blur, None),
+        let target = event.target;
+        self.events.push(match &event.data {
+            DomEventData::Click(_) => {
+                if controls::tab_click_target(&document.inner(), target).is_some() {
+                    // A tab click moves focus through the control. Blitz would clear it first.
+                    state.prevent_default();
+                }
+                Captured::Binding(target, EventKind::Click, None)
+            }
+            DomEventData::Input(data) => {
+                Captured::Binding(target, EventKind::Input, Some(data.value.clone()))
+            }
+            DomEventData::Focus(_) => Captured::Binding(target, EventKind::Focus, None),
+            DomEventData::Blur(_) => Captured::Binding(target, EventKind::Blur, None),
+            DomEventData::ContextMenu(pointer) => {
+                Captured::ContextMenu(target, pointer.coords.client_x, pointer.coords.client_y)
+            }
+            DomEventData::DoubleClick(_) => Captured::DoubleClick(target),
+            DomEventData::KeyDown(key) if key.key == Key::Named(NamedKey::Tab) => {
+                let mut document = document.inner_mut();
+                let before = document.get_focussed_node_id();
+                if controls::redirect_tab_focus(
+                    &mut document,
+                    key.modifiers.contains(Modifiers::SHIFT),
+                ) {
+                    state.prevent_default();
+                    let after = document.get_focussed_node_id();
+                    self.events.push(Captured::FocusChange(before, after));
+                }
+                return;
+            }
             _ => return,
-        };
-        self.events.push((event.target, kind, text));
+        });
     }
 }
 
@@ -88,6 +121,7 @@ pub struct Page {
     resources: Arc<Resources>,
     host: Rc<dyn ModelHost>,
     bindings: Option<BindingSet>,
+    controls: Controls,
     drag_press: Option<(Instant, f32, f32)>,
 }
 
@@ -114,6 +148,7 @@ impl Page {
                 ..DocumentConfig::default()
             },
         );
+        controls::install(&mut document);
         let bindings = root.map(|root| {
             let mut components = Vec::new();
             let mut problems = Vec::new();
@@ -140,6 +175,7 @@ impl Page {
             resources,
             host,
             bindings,
+            controls: Controls::new(),
             drag_press: None,
         }
     }
@@ -196,6 +232,33 @@ impl Page {
         }
     }
 
+    fn handle_control_event(&mut self, event: &UiEvent) -> bool {
+        match event {
+            UiEvent::PointerDown(pointer) => {
+                let (x, y) = (pointer.coords.client_x, pointer.coords.client_y);
+                self.controls.pointer_down(&mut self.html, x, y);
+                false
+            }
+            UiEvent::PointerMove(pointer) => {
+                let (x, y) = (pointer.coords.client_x, pointer.coords.client_y);
+                self.controls.pointer_move(&mut self.html, x, y);
+                false
+            }
+            UiEvent::Wheel(wheel) => {
+                let (x, y) = (wheel.coords.client_x, wheel.coords.client_y);
+                self.controls.wheel(&mut self.html, x, y);
+                false
+            }
+            UiEvent::KeyDown(key) => self.controls.key(
+                &mut self.html,
+                self.bindings.as_mut(),
+                &key.key,
+                key.modifiers,
+            ),
+            _ => false,
+        }
+    }
+
     fn report(&mut self) {
         for failure in self.resources.take_failures() {
             self.host.report(&failure);
@@ -227,6 +290,9 @@ impl Document for Page {
         if let UiEvent::KeyDown(key) | UiEvent::KeyUp(key) = &mut event {
             latin_shortcut(key);
         }
+        if self.handle_control_event(&event) {
+            return;
+        }
         let mut events = Vec::new();
         EventDriver::new(
             &mut self.html,
@@ -235,12 +301,34 @@ impl Document for Page {
             },
         )
         .handle_ui_event(event);
-        for (target, kind, text) in events {
-            if let Some(bindings) = self.bindings.as_mut() {
-                bindings.handle_event(&self.html, target, kind, text.as_deref());
-            }
-            if kind == EventKind::Click {
-                self.window_action(target);
+        for event in events {
+            match event {
+                Captured::Binding(target, kind, text) => {
+                    if kind == EventKind::Click && controls::blocks(&self.html, target) {
+                        continue;
+                    }
+                    if let Some(bindings) = self.bindings.as_mut() {
+                        bindings.handle_event(&self.html, target, kind, text.as_deref());
+                    }
+                    if kind == EventKind::Click {
+                        self.controls
+                            .click(&mut self.html, self.bindings.as_mut(), target);
+                        self.window_action(target);
+                    }
+                }
+                Captured::ContextMenu(target, x, y) => {
+                    self.controls
+                        .context_menu(&mut self.html, self.bindings.as_mut(), target, x, y);
+                }
+                Captured::FocusChange(before, after) => {
+                    if let Some(bindings) = self.bindings.as_mut() {
+                        bindings.focus_changed(&self.html, before, after);
+                    }
+                }
+                Captured::DoubleClick(target) => {
+                    self.controls
+                        .double_click(&self.html, self.bindings.as_mut(), target);
+                }
             }
         }
     }
@@ -250,11 +338,15 @@ impl Document for Page {
         if let Some(bindings) = self.bindings.as_mut() {
             changed |= bindings.has_pending_changes();
             bindings.refresh(&mut self.html);
-            if bindings.measure(&self.html) {
-                bindings.apply_measurements(&mut self.html);
-                changed = true;
-            }
         }
+        changed |= self.controls.sync(&mut self.html, self.bindings.as_mut());
+        if let Some(bindings) = self.bindings.as_mut()
+            && bindings.measure(&self.html)
+        {
+            bindings.apply_measurements(&mut self.html);
+            changed = true;
+        }
+        changed |= self.controls.position(&mut self.html);
         self.report();
         changed
     }

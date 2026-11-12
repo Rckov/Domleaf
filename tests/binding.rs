@@ -3,14 +3,14 @@ use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
-use blitz_dom::{Document, LocalName, NodeData, NodeId};
+use blitz_dom::{Document, LocalName, NodeData, NodeId, ScrollBehavior};
 use blitz_traits::events::{
     BlitzKeyEvent, BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, BlitzWheelEvent, KeyState,
     MouseEventButton, MouseEventButtons, PointerCoords, PointerDetails, UiEvent,
 };
 use blitz_traits::shell::{ColorScheme, Viewport};
-use engine_core::{ModelHost, ObjectRef, Page, ResourceLoader, Value};
-use keyboard_types::{Code, Key, Location, Modifiers};
+use domleaf_core::{ModelHost, ObjectRef, Page, ResourceLoader, Value};
+use keyboard_types::{Code, Key, Location, Modifiers, NamedKey};
 
 #[derive(Clone)]
 enum Field {
@@ -72,6 +72,16 @@ impl FakeHost {
         }
     }
 
+    fn object_field(&self, object: u64, name: &str) -> Option<u64> {
+        match self.objects.borrow().get(&object) {
+            Some(Object::Model(fields)) => match fields.get(name) {
+                Some(Field::Object(id)) => Some(*id),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     fn field(&self, object: u64, name: &str) -> Option<String> {
         match self.objects.borrow().get(&object) {
             Some(Object::Model(fields)) => match fields.get(name) {
@@ -115,10 +125,12 @@ impl ModelHost for FakeHost {
     }
 
     fn set_property(&self, object: u64, name: &str, value: &Value) -> Result<(), String> {
-        let Value::Text(text) = value else {
-            return Err("expected text".to_owned());
+        let field = match value {
+            Value::Text(text) => Field::Text(text.clone()),
+            Value::Object(item) => Field::Object(item.id()),
+            _ => return Err("expected text or an object".to_owned()),
         };
-        self.set(object, name, Field::Text(text.clone()));
+        self.set(object, name, field);
         Ok(())
     }
 
@@ -130,6 +142,9 @@ impl ModelHost for FakeHost {
     }
 
     fn execute(&self, command: u64, parameter: &Value) -> Result<(), String> {
+        if self.references.borrow().get(&command).copied().unwrap_or_default() <= 0 {
+            return Err(format!("command {command} is not referenced"));
+        }
         let parameter = match parameter {
             Value::Object(object) => format!("#{}", object.id()),
             Value::Text(text) => text.clone(),
@@ -301,6 +316,60 @@ impl Bound {
             .map(str::to_owned)
     }
 
+    fn nodes(&self, selector: &str) -> Vec<NodeId> {
+        self.page
+            .inner()
+            .query_selector_all(selector)
+            .unwrap()
+            .into_vec()
+    }
+
+    fn node_attribute(&self, node: NodeId, name: &str) -> Option<String> {
+        self.page
+            .inner()
+            .get_node(node)
+            .unwrap()
+            .element_data()
+            .unwrap()
+            .attr(LocalName::from(name))
+            .map(str::to_owned)
+    }
+
+    fn checked(&self, id: &str) -> Option<bool> {
+        self.page
+            .inner()
+            .get_node(self.element(id))
+            .unwrap()
+            .element_data()
+            .unwrap()
+            .checkbox_input_checked()
+    }
+
+    fn key(&mut self, key: Key) {
+        self.page.handle_ui_event(UiEvent::KeyDown(BlitzKeyEvent {
+            key,
+            code: Code::Unidentified,
+            modifiers: Modifiers::default(),
+            location: Location::Standard,
+            is_auto_repeating: false,
+            is_composing: false,
+            state: KeyState::Pressed,
+            text: None,
+        }));
+        self.frame();
+    }
+
+    fn right_click(&mut self, x: f32, y: f32) {
+        let mut down = self.pointer(x, y, true);
+        down.button = MouseEventButton::Secondary;
+        down.buttons = MouseEventButtons::Secondary;
+        let mut up = self.pointer(x, y, false);
+        up.button = MouseEventButton::Secondary;
+        self.page.handle_ui_event(UiEvent::PointerDown(down));
+        self.page.handle_ui_event(UiEvent::PointerUp(up));
+        self.frame();
+    }
+
     fn pointer(&self, x: f32, y: f32, pressed: bool) -> BlitzPointerEvent {
         BlitzPointerEvent {
             id: BlitzPointerId::Mouse,
@@ -347,14 +416,18 @@ fn placeholders_render_and_only_dependent_bindings_are_evaluated_again() {
         ("Kind", Field::Text("wide".to_owned())),
         ("Visible", Field::Bool(false)),
         ("Count", Field::Int(3)),
+        ("Mode", Field::Text("}".to_owned())),
     ]);
-    let html = "<p id='a' class='x {Kind}'>{Name | upper}!</p><span id='b' hidden='{!Visible}'>{Count} items</span>";
+    let html = "<p id='a' class='x {Kind}'>{Name | upper}!</p>\
+        <span id='b' hidden='{!Visible}'>{Count} items</span>\
+        <p id='quoted'>Mode: {Mode == '}' || false ? 'ready' : 'idle' | upper}, {-2.5}, {1}! {</p>";
     let mut bound = bound(html, &host, root);
     assert!(bound.problems().is_empty());
     assert_eq!(bound.text("a"), "ANN!");
     assert_eq!(bound.attribute("a", "class").as_deref(), Some("x wide"));
     assert_eq!(bound.text("b"), "3 items");
     assert_eq!(bound.attribute("b", "hidden").as_deref(), Some(""));
+    assert_eq!(bound.text("quoted"), "Mode: READY, -2.5, 1! {");
 
     host.set(root, "Name", Field::Text("bo".to_owned()));
     host.set(root, "Visible", Field::Bool(true));
@@ -442,13 +515,14 @@ fn clicks_bubble_to_commands_and_typing_writes_back() {
     let host = FakeHost::new();
     let command = host.add(Object::Command);
     let item = host.model(&[]);
+    let selection = host.model(&[("Item", Field::Object(item))]);
     let root = host.model(&[
         ("Select", Field::Object(command)),
-        ("Item", Field::Object(item)),
+        ("Selection", Field::Object(selection)),
         ("Search", Field::Text(String::new())),
     ]);
-    let html = "<button id='b' onclick='{Select(Item)}'><span>go</span></button>\
-        <input id='i' value='{Search, mode=twoway}'>";
+    let html = "<button id='b' onclick='{Select(Selection.Item)}'><span>go</span></button>\
+        <input id='i' value='{Search, mode=TwoWay}'>";
     let css = "#b{position:absolute;left:0;top:0;width:100px;height:40px}\
         #i{position:absolute;left:0;top:60px;width:100px;height:30px}";
     let mut bound = bound_with(html, css, &host, root, Files::default());
@@ -476,9 +550,21 @@ fn invalid_markup_and_failing_converters_are_reported() {
     let root = host.model(&[("Name", Field::Text("ann".to_owned()))]);
     let html = "<p id='a'>{Name ==}</p><p id='b'>{Name | missing}</p>\
         <style>.x{color:red}</style><template each='broken'></template>";
-    let bound = bound(html, &host, root);
+    let invalid = ["(a", "'open", "a b", "x, mode=oneway", "a |", "a == b == c"];
+    let mut markup = html.to_owned();
+    for expression in invalid {
+        markup.push_str(&format!("<template each=\"item in {expression}\"></template>"));
+    }
+    let bound = bound(&markup, &host, root);
     let problems = bound.problems();
-    assert_eq!(problems.len(), 3, "{problems:?}");
+    assert_eq!(problems.len(), 3 + invalid.len(), "{problems:?}");
+    for expression in invalid {
+        let source = format!("attribute each `item in {expression}`:");
+        assert!(
+            problems.iter().any(|problem| problem.starts_with(&source)),
+            "{source} {problems:?}"
+        );
+    }
     assert_eq!(bound.text("a"), "{Name ==}");
 }
 
@@ -527,4 +613,171 @@ fn components_come_from_linked_files() {
     let bound = bound_with(html, "", &host, root, files);
     assert!(bound.problems().is_empty());
     assert_eq!(bound.text("title"), "Hello");
+}
+
+#[test]
+fn a_bound_checkbox_shows_the_model_value() {
+    let host = FakeHost::new();
+    let root = host.model(&[("On", Field::Bool(true))]);
+    let mut bound = bound("<input id='c' type='checkbox' checked='{On}'>", &host, root);
+    assert_eq!(bound.checked("c"), Some(true));
+
+    host.set(root, "On", Field::Bool(false));
+    bound.changed(root, Some("On"));
+    assert_eq!(bound.checked("c"), Some(false));
+}
+
+#[test]
+fn a_list_box_writes_the_chosen_item_and_shows_the_selection() {
+    let host = FakeHost::new();
+    let first = host.model(&[("Name", Field::Text("one".to_owned()))]);
+    let second = host.model(&[("Name", Field::Text("two".to_owned()))]);
+    let items = host.add(Object::List(vec![Field::Object(first), Field::Object(second)]));
+    let root = host.model(&[("Items", Field::Object(items)), ("Current", Field::Null)]);
+    let html = "<list-box id='l' value='{Current, mode=twoway}'>\
+        <template each='item in Items'><list-item>{item.Name}</list-item></template></list-box>";
+    let css = "list-box{position:absolute;left:0;top:0;width:200px}\
+        list-item{height:20px;padding:0}";
+    let mut bound = bound_with(html, css, &host, root, Files::default());
+    let rows = bound.nodes("list-item");
+
+    bound.click(10.0, 30.0);
+    assert_eq!(host.object_field(root, "Current"), Some(second));
+    bound.changed(root, Some("Current"));
+    assert_eq!(bound.node_attribute(rows[1], "aria-selected").as_deref(), Some("true"));
+    assert_eq!(bound.node_attribute(rows[0], "aria-selected"), None);
+
+    bound.key(Key::Named(NamedKey::ArrowUp));
+    assert_eq!(host.object_field(root, "Current"), Some(first));
+}
+
+#[test]
+fn a_combo_box_opens_under_itself_and_closes_after_a_choice() {
+    let host = FakeHost::new();
+    let root = host.model(&[("Size", Field::Text("small".to_owned()))]);
+    let html = "<combo-box id='c'><span>{Size}</span><list-box id='l' value='{Size, mode=twoway}'>\
+        <list-item>small</list-item><list-item>large</list-item></list-box></combo-box>";
+    let css = "combo-box{position:absolute;left:0;top:0;width:120px;height:30px}\
+        list-item{height:20px;padding:0}list-box{padding:0;border:0}";
+    let mut bound = bound_with(html, css, &host, root, Files::default());
+
+    bound.click(10.0, 10.0);
+    assert!(bound.attribute("l", "open").is_some());
+    let style = bound.attribute("l", "style").unwrap_or_default();
+    assert!(style.contains("top:30px"), "{style}");
+
+    bound.click(10.0, 55.0);
+    assert_eq!(host.field(root, "Size").as_deref(), Some("large"));
+    assert_eq!(bound.attribute("l", "open"), None);
+}
+
+#[test]
+fn a_context_menu_runs_its_command_for_the_clicked_row() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let first = host.model(&[]);
+    let second = host.model(&[]);
+    let rows = host.add(Object::List(vec![Field::Object(first), Field::Object(second)]));
+    let root = host.model(&[("Rows", Field::Object(rows)), ("Remove", Field::Object(command))]);
+    let html = "<div><template each='row in Rows'><div class='row' context-menu='menu'>row</div></template></div>\
+        <context-menu id='menu'><menu-item onclick='{Remove(target)}'>Remove</menu-item></context-menu>";
+    let css = ".row{height:20px}menu-item{height:20px;padding:0}context-menu{padding:0;border:0}";
+    let mut bound = bound_with(html, css, &host, root, Files::default());
+
+    bound.right_click(10.0, 30.0);
+    assert!(bound.attribute("menu", "open").is_some());
+    bound.click(20.0, 40.0);
+    assert_eq!(*host.executed.borrow(), [(command, format!("#{second}"))]);
+    assert_eq!(bound.attribute("menu", "open"), None);
+}
+
+#[test]
+fn menu_items_with_a_command_that_cannot_run_are_disabled() {
+    let host = FakeHost::new();
+    let blocked = host.model(&[]);
+    let root = host.model(&[("Save", Field::Object(blocked))]);
+    let html = "<menu-bar><menu-item id='file'>File<menu-list>\
+        <menu-item id='save' onclick='{Save}'>Save</menu-item></menu-list></menu-item></menu-bar>";
+    let css = "menu-bar{position:absolute;left:0;top:0;height:20px}\
+        menu-item{height:20px;padding:0}menu-list{padding:0;border:0}";
+    let mut bound = bound_with(html, css, &host, root, Files::default());
+
+    bound.click(5.0, 10.0);
+    assert!(bound.attribute("file", "open").is_some());
+    assert_eq!(bound.attribute("save", "aria-disabled").as_deref(), Some("true"));
+    bound.click(5.0, 30.0);
+    assert!(host.executed.borrow().is_empty());
+}
+
+#[test]
+fn a_tree_view_shows_children_of_expanded_rows() {
+    let host = FakeHost::new();
+    let leaf = host.model(&[("Name", Field::Text("leaf".to_owned()))]);
+    let leaves = host.add(Object::List(vec![Field::Object(leaf)]));
+    let branch = host.model(&[
+        ("Name", Field::Text("branch".to_owned())),
+        ("Children", Field::Object(leaves)),
+    ]);
+    let roots = host.add(Object::List(vec![Field::Object(branch)]));
+    let root = host.model(&[("Roots", Field::Object(roots))]);
+    let html = "<tree-view><template each='node in Roots' children='node.Children'>\
+        <span>{node.Name}</span></template></tree-view>";
+    let css = "tree-item{height:20px;padding:0}tree-toggle{width:16px}";
+    let mut bound = bound_with(html, css, &host, root, Files::default());
+    let rows = bound.nodes("tree-item");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(bound.node_attribute(rows[0], "aria-expanded").as_deref(), Some("false"));
+
+    bound.click(8.0, 10.0);
+    let rows = bound.nodes("tree-item");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(bound.node_attribute(rows[1], "aria-level").as_deref(), Some("2"));
+}
+
+#[test]
+fn a_submenu_opens_beside_its_item_when_polled_before_layout() {
+    let host = FakeHost::new();
+    let open = host.add(Object::Command);
+    let root = host.model(&[("Open", Field::Object(open))]);
+    let html = "<menu-bar><menu-item>File<menu-list id='file'>\
+        <menu-item id='recent'>Recent<menu-list id='recent-list'>\
+        <menu-item onclick='{Open}'>notes.md</menu-item>\
+        </menu-list></menu-item></menu-list></menu-item></menu-bar>\
+        <div id='port'><div style='height:100px'></div></div>";
+    let css = "menu-bar{position:absolute;left:40px;top:30px;height:20px}\
+        menu-item{display:flex;height:20px;padding:0}menu-list{padding:0;border:0;min-width:100px}\
+        #port{position:absolute;left:300px;width:80px;height:20px;overflow:auto}";
+    let mut bound = bound_with(html, css, &host, root, Files::default());
+
+    bound
+        .page
+        .handle_ui_event(UiEvent::PointerDown(bound.pointer(45.0, 40.0, true)));
+    bound
+        .page
+        .handle_ui_event(UiEvent::PointerUp(bound.pointer(45.0, 40.0, false)));
+    bound.page.poll(None);
+    bound.frame();
+    let file = bound.element("file");
+    let rect = bound.page.inner().get_client_bounding_rect(file).unwrap();
+    assert_eq!((rect.x, rect.y), (40.0, 50.0));
+
+    bound
+        .page
+        .handle_ui_event(UiEvent::PointerMove(bound.pointer(50.0, 60.0, false)));
+    let port = bound.element("port");
+    bound
+        .page
+        .inner_mut()
+        .scroll_by(port, 0.0, 10.0, ScrollBehavior::Instant);
+    assert_eq!(bound.page.inner().get_node(port).unwrap().scroll_offset().y, 10.0);
+    bound.page.poll(None);
+    bound.frame();
+    assert!(bound.attribute("recent", "open").is_some());
+    let list = bound.element("recent-list");
+    let rect = bound.page.inner().get_client_bounding_rect(list).unwrap();
+    assert_eq!((rect.x, rect.y), (140.0, 50.0));
+
+    bound.click(145.0, 60.0);
+    assert_eq!(*host.executed.borrow(), [(open, String::new())]);
+    assert_eq!(bound.attribute("file", "open"), None);
 }

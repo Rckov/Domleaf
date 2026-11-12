@@ -1,4 +1,5 @@
 mod binding;
+mod controls;
 mod dom;
 mod page;
 
