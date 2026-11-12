@@ -2,14 +2,13 @@
     display: grid;
     flex: 1;
     grid-template-columns: 232px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 16px;
     min-height: 0;
 }
 
 .resource-list,
-.performance-detail {
-    min-height: 0;
-    overflow: auto;
+.detail {
     border: 1px solid var(--border);
     border-radius: 12px;
     background: var(--surface);
@@ -25,11 +24,8 @@
     position: relative;
     display: flex;
     flex-direction: column;
-    flex-shrink: 0;
-    gap: 8px;
-    min-height: 96px;
+    gap: 2px;
     padding: 12px;
-    overflow: hidden;
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
@@ -53,18 +49,12 @@
 .resource.active::before {
     content: "";
     position: absolute;
-    left: 0;
     top: 16px;
+    left: 0;
     width: 3px;
     height: 32px;
     border-radius: 0 2px 2px 0;
     background: var(--tone);
-}
-
-.resource-top {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
 }
 
 .resource-name {
@@ -88,21 +78,20 @@
     font-variant-numeric: tabular-nums;
 }
 
-.plot {
+.spark {
     display: block;
     width: 100%;
-    color: var(--tone);
-}
-
-.spark {
     height: 32px;
+    margin-top: 6px;
+    color: var(--tone);
     opacity: 0.72;
 }
 
-.performance-detail {
+.detail {
     display: flex;
     flex-direction: column;
     gap: 16px;
+    min-height: 0;
     padding: 20px 24px 24px;
 }
 
@@ -119,60 +108,55 @@
     line-height: 36px;
 }
 
-.detail-head span,
-.chart-labels {
+.detail-head span {
     color: var(--text-secondary);
 }
 
-.chart-labels {
+.chart {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 100px;
+    margin: 0;
+}
+
+.chart figcaption {
     display: flex;
     justify-content: space-between;
-    margin-bottom: -8px;
+    color: var(--text-secondary);
     font-size: 12px;
 }
 
-.chart {
+.chart-area {
     position: relative;
     flex: 1;
-    min-height: 220px;
-    overflow: hidden;
     border: 1px solid var(--border);
     border-radius: 10px;
-    background: var(--surface-raised);
+    background-color: var(--surface-raised);
+    background-image: linear-gradient(var(--border) 1px, transparent 1px);
+    background-size: 100% 25%;
 }
 
-.grid {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-}
-
-.grid i {
-    height: 1px;
-    background: var(--border);
-}
-
-.chart .plot {
+.chart-area svg {
     position: absolute;
     top: 2px;
     left: 2px;
     width: calc(100% - 4px);
     height: calc(100% - 4px);
+    color: var(--tone);
     opacity: 0.82;
 }
 
 .stats {
     display: grid;
-    flex-shrink: 0;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     margin: 0;
     border-top: 1px solid var(--border);
     border-left: 1px solid var(--border);
 }
 
-.stats > div {
+.stats div {
     min-width: 0;
     padding: 12px 16px;
     border-right: 1px solid var(--border);
@@ -194,79 +178,61 @@
     white-space: nowrap;
 }
 
-.gauges-title {
+.detail h3 {
     color: var(--text-secondary);
     font-size: 12px;
     font-weight: 500;
 }
 
-.gauges {
+.tiles {
     display: grid;
     flex-shrink: 0;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px 24px;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 8px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
-.gauge {
+.tiles li {
     display: flex;
+    flex-direction: column;
     align-items: center;
-    gap: 12px;
+    gap: 4px;
     min-width: 0;
 }
 
-.gauge-name {
-    width: 140px;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
-
-.gauge-text {
-    color: var(--text-secondary);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-}
-
-.gauge-bar {
+.bar {
     display: flex;
-    flex: 1;
-    height: 6px;
+    align-items: flex-end;
+    width: 100%;
+    height: 44px;
     overflow: hidden;
-    border-radius: 3px;
+    border-radius: 5px;
     background: var(--surface-raised);
 }
 
-.gauge-bar i,
-.gauge-bar span {
-    flex-basis: 0;
-}
-
-.gauge-bar i {
+.bar i {
+    width: 100%;
     background: var(--tone);
 }
 
-.gauges-Cpu {
-    grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 8px;
-}
-
-.gauges-Cpu .gauge {
-    flex-direction: column;
-    gap: 4px;
-}
-
-.gauges-Cpu .gauge-bar {
-    flex: none;
-    flex-direction: column-reverse;
-    width: 100%;
-    height: 44px;
-    border-radius: 5px;
-}
-
-.gauges-Cpu .gauge-text {
+.tile-value {
+    max-width: 100%;
+    overflow: hidden;
     color: var(--text-muted);
     font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (max-height: 720px) {
+    .stats div {
+        padding: 8px 16px;
+    }
+
+    .bar {
+        height: 24px;
+    }
 }

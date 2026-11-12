@@ -5,7 +5,6 @@ namespace Taskmgr.Models.Hardware;
 [BindableModel]
 internal record VolumeReading(
     string Name,
-    string Label,
     long Total,
     long Available)
 {
