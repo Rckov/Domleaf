@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Lavret.Tests</RootNamespace>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <IsPackable>false</IsPackable>
+    <NativeProjectDirectory>$(MSBuildProjectDirectory)\..\..\..\..</NativeProjectDirectory>
+    <NativeLibrary>$(NativeProjectDirectory)\target\release\engine_native.dll</NativeLibrary>
+    <CargoExecutable Condition="Exists('$(USERPROFILE)\.cargo\bin\cargo.exe')">$(USERPROFILE)\.cargo\bin\cargo.exe</CargoExecutable>
+    <CargoExecutable Condition="'$(CargoExecutable)' == ''">cargo</CargoExecutable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Lavret/Lavret.csproj" />
+    <ProjectReference Include="../../src/Lavret.Generators/Lavret.Generators.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.3.0" />
+    <PackageReference Include="xunit.v3" Version="3.2.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Content Include="$(NativeLibrary)" Link="engine_native.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildNativeLibrary" BeforeTargets="PrepareForBuild" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Exec Command="&quot;$(CargoExecutable)&quot; build --release --package engine-native"
+          WorkingDirectory="$(NativeProjectDirectory)" />
+  </Target>
+</Project>

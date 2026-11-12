@@ -6,4 +6,7 @@
     <Project Path="src/Lavret/Lavret.csproj" />
     <Project Path="src/Lavret.Generators/Lavret.Generators.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Lavret.Tests/Lavret.Tests.csproj" />
+  </Folder>
 </Solution>
