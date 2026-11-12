@@ -1,0 +1,117 @@
+﻿using System.Text;
+
+namespace Domleaf.Interop;
+
+/// <summary>
+/// Owns the native engine and turns failing statuses into <see cref="DomleafException"/>.
+/// </summary>
+internal sealed unsafe class NativeCore : IDisposable
+{
+    private const uint AbiVersion = 6;
+    private const uint OkStatus = 0;
+    private const int StackNameLength = 256;
+
+    private nint _handle;
+
+    public NativeCore(NativeHostCallbacks callbacks)
+    {
+        uint actualVersion = NativeMethods.AbiVersion();
+        if (actualVersion != AbiVersion)
+        {
+            throw new InvalidOperationException(
+                $"Native ABI version {actualVersion} is incompatible with required version {AbiVersion}.");
+        }
+
+        nint handle = 0;
+        Check(NativeMethods.New(&callbacks, &handle));
+        _handle = handle;
+    }
+
+    /// <summary>
+    /// Opens a window for a page; <paramref name="root"/> is 0 for a page without a model.
+    /// </summary>
+    public ulong OpenWindow(string html, string uri, ulong root, Window window)
+    {
+        using Utf8String htmlText = new(html);
+        using Utf8String address = new(uri);
+        using Utf8String title = new(window.Title);
+        using Utf8String iconPath = new(window.IconPath);
+        NativeWindowOptions native = new()
+        {
+            Title = title.View,
+            Width = window.Width,
+            Height = window.Height,
+            MinWidth = window.MinWidth,
+            MinHeight = window.MinHeight,
+            Chrome = (uint)window.Chrome,
+            Resizable = window.Resizable ? (byte)1 : (byte)0,
+            Maximized = window.StartMaximized ? (byte)1 : (byte)0,
+            IconPath = iconPath.View,
+        };
+        ulong id = 0;
+        Check(NativeMethods.OpenWindow(_handle, htmlText.View, address.View, root, &native, &id));
+        return id;
+    }
+
+    public void CloseWindow(ulong window) => Check(NativeMethods.CloseWindow(_handle, window));
+
+    public void Run() => Check(NativeMethods.Run(_handle));
+
+    /// <summary>
+    /// Ends the message loop; any thread may call it.
+    /// </summary>
+    public void Quit() => Check(NativeMethods.Quit(_handle));
+
+    /// <summary>
+    /// Reports a changed property; any thread may call it.
+    /// </summary>
+    public void ModelChanged(ulong target, string? property)
+    {
+        int capacity = Encoding.UTF8.GetMaxByteCount(property?.Length ?? 0);
+        Span<byte> buffer = capacity <= StackNameLength ? stackalloc byte[capacity] : new byte[capacity];
+        int length = Encoding.UTF8.GetBytes(property, buffer);
+        fixed (byte* data = buffer)
+        {
+            NativeStringView view = new() { Data = length == 0 ? null : data, Length = (nuint)length };
+            Check(NativeMethods.ModelChanged(_handle, target, view));
+        }
+    }
+
+    /// <summary>
+    /// Asks the UI thread to run posted work; any thread may call it.
+    /// </summary>
+    public void Wake() => Check(NativeMethods.Wake(_handle));
+
+    public void Dispose()
+    {
+        if (_handle == 0)
+        {
+            return;
+        }
+
+        nint handle = _handle;
+        _handle = 0;
+        Check(NativeMethods.Free(handle));
+    }
+
+    private void Check(uint status)
+    {
+        if (status == OkStatus)
+        {
+            return;
+        }
+
+        NativeBytes message = NativeMethods.LastErrorMessage();
+        try
+        {
+            string text = message.Data == null
+                ? string.Empty
+                : Encoding.UTF8.GetString(message.Data, (int)message.Length);
+            throw new DomleafException((DomleafStatus)status, text);
+        }
+        finally
+        {
+            NativeMethods.FreeBytes(message);
+        }
+    }
+}

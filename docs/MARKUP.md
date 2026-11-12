@@ -1,6 +1,6 @@
 # Markup
 
-Lavret shows HTML pages in native windows and binds them to the objects of an application. An example application is in [`samples/dotnet-taskmgr`](../samples/dotnet-taskmgr).
+Domleaf shows HTML pages in native windows and binds them to the objects of an application. An example application is in [`samples/dotnet-taskmgr`](../samples/dotnet-taskmgr).
 
 ## Placeholders
 

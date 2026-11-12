@@ -9,7 +9,7 @@ use blitz_traits::events::{
     MouseEventButton, MouseEventButtons, PointerCoords, PointerDetails, UiEvent,
 };
 use blitz_traits::shell::{ColorScheme, Viewport};
-use engine_core::{ModelHost, ObjectRef, Page, ResourceLoader, Value};
+use domleaf_core::{ModelHost, ObjectRef, Page, ResourceLoader, Value};
 use keyboard_types::{Code, Key, Location, Modifiers};
 
 #[derive(Clone)]

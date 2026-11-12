@@ -40,7 +40,12 @@ fn run(args: &[String]) -> Result<(), String> {
             }
             if parts.contains(&"dotnet") {
                 build_engine()?;
-                dotnet(&["test", "hosts/dotnet/tests/Lavret.Tests", "-c", "Release"])?;
+                dotnet(&[
+                    "test",
+                    "hosts/dotnet/tests/Domleaf.Tests.csproj",
+                    "-c",
+                    "Release",
+                ])?;
             }
             Ok(())
         }
@@ -62,14 +67,14 @@ fn select<'a>(requested: &'a [String], known: &[&'a str]) -> Result<Vec<&'a str>
 }
 
 fn build_engine() -> Result<(), String> {
-    cargo(&["build", "--release", "--package", "engine-native"])
+    cargo(&["build", "--release", "--package", "domleaf-native"])
 }
 
 fn build_sharp() -> Result<(), String> {
-    dotnet(&["build", "hosts/dotnet/src/Lavret", "-c", "Release"])?;
+    dotnet(&["build", "hosts/dotnet/src/Domleaf", "-c", "Release"])?;
     dotnet(&[
         "build",
-        "hosts/dotnet/src/Lavret.Generators",
+        "hosts/dotnet/src/Domleaf.Generators",
         "-c",
         "Release",
     ])

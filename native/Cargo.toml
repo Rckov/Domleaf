@@ -1,18 +1,19 @@
 [package]
-name = "engine-native"
+name = "domleaf-native"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.91"
 publish = false
 
 [lib]
+name = "domleafnative"
 crate-type = ["cdylib"]
 
 [dependencies]
 anyrender_vello_hybrid = { git = "https://www.github.com/DioxusLabs/anyrender", rev = "ccb524eac2d738ec56e33d40ff89f435a0ead16d" }
 blitz-paint = { git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874ff52acac6f2eecedfbb13886f77194", default-features = false, features = ["svg", "scrollbars"] }
 blitz-shell = { git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874ff52acac6f2eecedfbb13886f77194", default-features = false }
-engine-core = { path = ".." }
+domleaf-core = { path = ".." }
 vello_gpu = { version = "0.3", default-features = false }
 winit = "=0.31.0-beta.4"
 

@@ -5,7 +5,7 @@ use std::sync::mpsc::Receiver;
 
 use anyrender_vello_hybrid::{VelloHybridRendererOptions, VelloHybridWindowRenderer};
 use blitz_shell::{BlitzApplication, BlitzShellEvent, BlitzShellProxy, View, WindowConfig};
-use engine_core::{ModelHost, Page};
+use domleaf_core::{ModelHost, Page};
 use vello_gpu::{AtlasConfig, MemorySettings, RenderSettings};
 use winit::application::ApplicationHandler;
 use winit::cursor::{Cursor, CursorIcon};
@@ -17,7 +17,7 @@ use winit::platform::windows::{WinIcon, WindowAttributesWindows};
 use winit::window::{ResizeDirection, Window, WindowAttributes, WindowId};
 
 use crate::{
-    CallError, ENGINE_CHROME_CUSTOM, ENGINE_CHROME_NATIVE, EngineWindowOptions, NativeLoader,
+    CallError, DOMLEAF_CHROME_CUSTOM, DOMLEAF_CHROME_NATIVE, EngineWindowOptions, NativeLoader,
     NativeModelHost, Request, Shared, read_text,
 };
 
@@ -42,14 +42,14 @@ impl WindowOptions {
                 "window width and height must be positive",
             ));
         }
-        if options.chrome != ENGINE_CHROME_NATIVE && options.chrome != ENGINE_CHROME_CUSTOM {
+        if options.chrome != DOMLEAF_CHROME_NATIVE && options.chrome != DOMLEAF_CHROME_CUSTOM {
             return Err(CallError::invalid("unknown window chrome"));
         }
         Ok(Self {
             title: unsafe { read_text(options.title) }?,
             size: LogicalSize::new(options.width, options.height),
             min_size: LogicalSize::new(options.min_width.max(0), options.min_height.max(0)),
-            custom_chrome: options.chrome == ENGINE_CHROME_CUSTOM,
+            custom_chrome: options.chrome == DOMLEAF_CHROME_CUSTOM,
             resizable: options.resizable != 0,
             maximized: options.maximized != 0,
             icon_path: unsafe { read_text(options.icon_path) }?,
