@@ -1,15 +1,23 @@
-﻿using System.Collections.Concurrent;
+﻿using System.Collections;
+using System.Collections.Concurrent;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 
 namespace Lavret.Binding;
 
 /// <summary>
-/// The accessors of the model types; generated code registers them.
+/// The accessors of the model types, registered by generated code.
 /// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class ModelAccessors
 {
     private static readonly ConcurrentDictionary<Type, Func<object, IModelAccessor>> s_factories = new();
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, IModelAccessor> s_cache = new();
+    private static readonly ConditionalWeakTable<object, IModelAccessor> s_cache = new();
 
+    /// <summary>
+    /// Registers the accessor factory of a model type; a type registers once.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The type already has an accessor.</exception>
     public static void Register<TModel>(Func<TModel, IModelAccessor> factory) where TModel : class
     {
         ArgumentNullException.ThrowIfNull(factory);
@@ -19,19 +27,12 @@ public static class ModelAccessors
         }
     }
 
-    internal static IModelAccessor For(object model)
-    {
-        if (model is IModelAccessor self)
-        {
-            return self;
-        }
-
-        return s_cache.GetValue(model, Create);
-    }
+    internal static IModelAccessor For(object model) =>
+        model as IModelAccessor ?? s_cache.GetValue(model, Create);
 
     private static IModelAccessor Create(object model)
     {
-        if (model is System.Collections.ICollection collection)
+        if (model is ICollection collection)
         {
             return new CollectionAccessor(collection);
         }

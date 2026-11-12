@@ -3,10 +3,13 @@
 /// <summary>
 /// The engine refused or failed a call.
 /// </summary>
-public sealed class EngineException(uint status, string message) : Exception(message)
+public sealed class EngineException : Exception
 {
-    /// <summary>
-    /// The <c>ENGINE_STATUS_*</c> value from <c>engine.h</c>.
-    /// </summary>
-    public uint Status { get; } = status;
+    internal EngineException(EngineStatus status, string message)
+        : base(message)
+    {
+        Status = status;
+    }
+
+    public EngineStatus Status { get; }
 }

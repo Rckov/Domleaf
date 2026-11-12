@@ -7,37 +7,18 @@ using Lavret.Binding;
 namespace Lavret.Interop;
 
 /// <summary>
-/// Answers the callbacks of the engine from the application objects.
+/// Answers the callbacks of the engine on behalf of an application.
 /// </summary>
-internal sealed unsafe class ModelHost : IDisposable
+internal sealed unsafe class HostCallbacks(Application application) : IDisposable
 {
     private const byte Success = 1;
     private const byte Failure = 0;
-    private const string ResourceScheme = "memory:";
 
-    private readonly Application _application;
-    private readonly IResourceProvider _resources;
-    private readonly Dictionary<string, Func<object?, object?>> _converters = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Func<ComponentContext, object>> _components =
-        new(StringComparer.OrdinalIgnoreCase);
-    private readonly ValueMarshaller _values;
+    private readonly Application _application = application;
+    private readonly ValueMarshaller _values = new(application.Objects);
     private string _error = string.Empty;
 
-    public ModelHost(Application application, IResourceProvider resources, Dispatcher dispatcher)
-    {
-        _application = application;
-        _resources = resources;
-        Objects = new ObjectRegistry(dispatcher);
-        _values = new ValueMarshaller(Objects);
-    }
-
-    public ObjectRegistry Objects { get; }
-
-    public void AddConverter(string name, Func<object?, object?> converter) => _converters[name] = converter;
-
-    public void AddComponent(string tag, Func<ComponentContext, object> factory) => _components[tag] = factory;
-
-    public NativeHostCallbacks CreateCallbacks(nint userData) => new()
+    public NativeHostCallbacks CreateTable(nint userData) => new()
     {
         UserData = userData,
         GetProperty = &GetProperty,
@@ -61,9 +42,11 @@ internal sealed unsafe class ModelHost : IDisposable
 
     public void Dispose() => _values.Dispose();
 
-    private static ModelHost From(nint userData)
+    private ObjectRegistry Objects => _application.Objects;
+
+    private static HostCallbacks From(nint userData)
     {
-        ModelHost host = (ModelHost)GCHandle.FromIntPtr(userData).Target!;
+        HostCallbacks host = (HostCallbacks)GCHandle.FromIntPtr(userData).Target!;
         host._values.BeginCallback();
         return host;
     }
@@ -71,7 +54,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static byte GetProperty(nint userData, ulong target, NativeStringView name, NativeValue* result)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             object model = host.Objects.Get(target);
@@ -93,7 +76,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static byte SetProperty(nint userData, ulong target, NativeStringView name, NativeValue* value)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             object model = host.Objects.Get(target);
@@ -115,7 +98,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static byte CanExecute(nint userData, ulong command, NativeValue* parameter, byte* result)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             *result = host.Command(command).CanExecute(host._values.FromNative(parameter)) ? (byte)1 : (byte)0;
@@ -130,7 +113,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static byte Execute(nint userData, ulong command, NativeValue* parameter)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             host.Command(command).Execute(host._values.FromNative(parameter));
@@ -146,16 +129,11 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static byte Convert(nint userData, NativeStringView converter, NativeValue* value, NativeValue* result)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
-            string name = ValueMarshaller.Decode(converter);
-            if (!host._converters.TryGetValue(name, out Func<object?, object?>? convert))
-            {
-                throw new InvalidOperationException($"Value converter '{name}' is not registered.");
-            }
-
-            *result = host._values.ToNative(convert(host._values.FromNative(value)));
+            object? converted = host._application.Convert(ValueMarshaller.Decode(converter), host._values.FromNative(value));
+            *result = host._values.ToNative(converted);
             return Success;
         }
         catch (Exception exception)
@@ -167,7 +145,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static byte ListLength(nint userData, ulong target, long* result)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             *result = host.Objects.Get(target) is IList list ? list.Count : -1;
@@ -182,7 +160,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static byte ListItem(nint userData, ulong target, ulong index, NativeValue* result)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             IList list = (IList)host.Objects.Get(target);
@@ -198,7 +176,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static byte Display(nint userData, ulong target, NativeStringView* result)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             object model = host.Objects.Get(target);
@@ -217,7 +195,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static byte AreEqual(nint userData, ulong left, ulong right, byte* result)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             *result = Equals(host.Objects.Get(left), host.Objects.Get(right)) ? (byte)1 : (byte)0;
@@ -237,22 +215,17 @@ internal sealed unsafe class ModelHost : IDisposable
         nuint attributesLength,
         NativeValue* result)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
-            if (!host._components.TryGetValue(ValueMarshaller.Decode(tag), out Func<ComponentContext, object>? factory))
-            {
-                *result = default;
-                return Success;
-            }
-
             Dictionary<string, string> values = new((int)attributesLength, StringComparer.OrdinalIgnoreCase);
             for (nuint index = 0; index < attributesLength; index++)
             {
                 values[ValueMarshaller.Decode(attributes[index].Name)] = ValueMarshaller.Decode(attributes[index].Value);
             }
 
-            *result = host._values.ToNative(factory(new ComponentContext(values)));
+            object? model = host._application.CreateComponent(ValueMarshaller.Decode(tag), new ComponentContext(values));
+            *result = host._values.ToNative(model);
             return Success;
         }
         catch (Exception exception)
@@ -271,24 +244,18 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static void ErrorMessage(nint userData, NativeStringView* message)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         *message = host._values.Text(host._error);
     }
 
     [UnmanagedCallersOnly]
     private static byte LoadResource(nint userData, NativeStringView uri, NativeStringView* bytes, byte* found)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
-            string address = ValueMarshaller.Decode(uri);
-            if (!address.StartsWith(ResourceScheme, StringComparison.Ordinal))
-            {
-                throw new InvalidOperationException($"Resource '{address}' is not a memory: URI.");
-            }
-
-            string path = Uri.UnescapeDataString(address[ResourceScheme.Length..].TrimStart('/'));
-            if (!host._resources.TryLoad(path, out ReadOnlyMemory<byte> content))
+            string path = ResourceAddress.PathOf(ValueMarshaller.Decode(uri));
+            if (!host._application.Resources.TryLoad(path, out ReadOnlyMemory<byte> content))
             {
                 *found = 0;
                 return Success;
@@ -307,7 +274,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static void DispatchPosted(nint userData)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             host._application.Dispatcher.RunPending();
@@ -321,7 +288,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static void WindowClosed(nint userData, ulong window)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             host._application.OnWindowClosed(window);
@@ -335,7 +302,7 @@ internal sealed unsafe class ModelHost : IDisposable
     [UnmanagedCallersOnly]
     private static void Report(nint userData, NativeStringView problem)
     {
-        ModelHost host = From(userData);
+        HostCallbacks host = From(userData);
         try
         {
             host._application.Report(ValueMarshaller.Decode(problem));

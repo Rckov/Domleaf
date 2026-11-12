@@ -18,7 +18,9 @@ use crate::dom;
 const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);
 const DOUBLE_CLICK_DISTANCE: f32 = 2.0;
 
+/// Supplies the files a page refers to; the page calls it only on its own thread.
 pub trait ResourceLoader: Send + Sync + 'static {
+    /// Returns the bytes of an absolute URI, or `None` when the application has no such file.
     fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String>;
 }
 
@@ -80,6 +82,7 @@ impl EventHandler for Capture<'_> {
     }
 }
 
+/// An HTML document bound to an application model.
 pub struct Page {
     html: HtmlDocument,
     resources: Arc<Resources>,
@@ -89,6 +92,8 @@ pub struct Page {
 }
 
 impl Page {
+    /// Parses `html` with references resolved against `uri` and binds it to `root`; without a
+    /// root the page stays unbound. Problems found while binding are reported on the next poll.
     pub fn new(
         html: &str,
         uri: &str,
@@ -139,6 +144,8 @@ impl Page {
         }
     }
 
+    /// Marks the bindings that read `property` of `object`, or any of its properties and items
+    /// when `property` is `None`; they are evaluated again on the next poll.
     pub fn model_changed(&mut self, object: u64, property: Option<&str>) {
         if let Some(bindings) = self.bindings.as_mut() {
             bindings.invalidate(object, property);

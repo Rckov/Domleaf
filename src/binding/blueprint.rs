@@ -172,14 +172,28 @@ impl Compiler<'_> {
         let children = entry.children.to_vec();
 
         if tag == "template" {
-            let kind = if let Some((_, each)) = attributes.iter().find(|(name, _)| name == "each") {
-                self.each(document, each, &attributes, template_contents)
-                    .map(|spec| SpecKind::Each(Rc::new(spec)))
-            } else if let Some((_, condition)) = attributes.iter().find(|(name, _)| name == "if") {
-                self.condition(document, condition, template_contents)
-                    .map(|spec| SpecKind::If(Rc::new(spec)))
-            } else {
-                return;
+            let attribute = |wanted: &str| {
+                attributes
+                    .iter()
+                    .find(|(name, _)| name == wanted)
+                    .map(|(_, value)| value.as_str())
+            };
+            let kind = match (attribute("each"), attribute("if")) {
+                (Some(each), None) => self
+                    .each(document, each, &attributes, template_contents)
+                    .map(|spec| SpecKind::Each(Rc::new(spec))),
+                (None, Some(condition)) => self
+                    .condition(document, condition, template_contents)
+                    .map(|spec| SpecKind::If(Rc::new(spec))),
+                (Some(each), Some(_)) => {
+                    self.problems.push(Problem {
+                        source: "attribute each".to_owned(),
+                        markup: each.to_owned(),
+                        message: "a template takes either each or if".to_owned(),
+                    });
+                    None
+                }
+                (None, None) => return,
             };
             if let Some(kind) = kind {
                 specs.push(Spec {
@@ -203,7 +217,7 @@ impl Compiler<'_> {
             });
             return;
         }
-        if tag == "style" || tag == "script" || tag == "template" {
+        if tag == "style" || tag == "script" {
             return;
         }
         self.visit_children(document, children, root, path, specs, strips);
@@ -342,6 +356,11 @@ impl Compiler<'_> {
             return None;
         }
         let collection = match parse_placeholder(expression.trim()) {
+            Ok(placeholder) if placeholder.two_way => {
+                self.problems
+                    .push(problem("a collection cannot be bound two-way".to_owned()));
+                return None;
+            }
             Ok(placeholder) => placeholder.expr,
             Err(message) => {
                 self.problems.push(problem(message));

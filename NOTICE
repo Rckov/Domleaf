@@ -52,7 +52,8 @@ Modified copies
   use viewport units, so viewport units follow every window resize.
   third_party/wgpu_context is wgpu_context from AnyRender revision ccb524e (MIT or Apache-2.0;
   the license texts are kept in the directory). Its instance uses only the GPU backend native to
-  the system (DX12, Metal, or Vulkan) unless WGPU_BACKEND names others.
+  the system (DX12, Metal, or Vulkan) unless WGPU_BACKEND names others, and its device
+  sub-allocates resources from fixed 8 MiB memory blocks.
 
 Stylo and the other MPL-2.0 crates are used without modifying or vendoring their source.
 MPL-2.0 applies only to covered upstream files and does not apply to unrelated project files.

@@ -19,6 +19,10 @@ pub use error::WgpuContextError;
 pub use surface_renderer::{SurfaceRenderer, SurfaceRendererConfiguration, TextureConfiguration};
 pub use util::block_on_wgpu;
 
+/// The size of every device memory block that resources are sub-allocated from. A fixed size keeps
+/// the allocator from doubling each new block; larger resources get a dedicated block of their own.
+const MEMORY_BLOCK_SIZE: u64 = 8 * 1024 * 1024;
+
 /// A wgpu `Device`, it's associated `Queue`, and the `Adapter` and `Instance` used to create them
 #[derive(Clone, Debug)]
 pub struct DeviceHandle {
@@ -59,7 +63,9 @@ impl DeviceHandle {
             label: None,
             required_features,
             required_limits,
-            memory_hints: MemoryHints::MemoryUsage,
+            memory_hints: MemoryHints::Manual {
+                suballocated_device_memory_block_size: MEMORY_BLOCK_SIZE..MEMORY_BLOCK_SIZE,
+            },
             trace: wgpu::Trace::default(),
             experimental_features: wgpu::ExperimentalFeatures::default(),
         };

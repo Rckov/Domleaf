@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -8,12 +9,15 @@ using Microsoft.CodeAnalysis.Text;
 
 namespace Lavret.Generators;
 
+/// <summary>
+/// Generates the model accessor of every class marked with <c>[GenerateAccessor]</c>.
+/// </summary>
 [Generator]
 public sealed class ModelAccessorGenerator : IIncrementalGenerator
 {
     private const string AttributeName = "Lavret.GenerateAccessorAttribute";
 
-    private readonly DiagnosticDescriptor _unsupportedType = new(
+    private static readonly DiagnosticDescriptor s_unsupportedType = new(
         "LAVRET001",
         "Unsupported binding model",
         "Binding model '{0}' must be a top-level, non-generic class",
@@ -23,22 +27,21 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        IncrementalValuesProvider<ModelInfo> models = context.SyntaxProvider
-            .ForAttributeWithMetadataName(
-                AttributeName,
-                (node, _) => node is TypeDeclarationSyntax,
-                (syntax, _) => CreateModel(syntax));
-        context.RegisterSourceOutput(models, Emit);
+        IncrementalValuesProvider<ModelInfo> models = context.SyntaxProvider.ForAttributeWithMetadataName(
+            AttributeName,
+            static (node, _) => node is TypeDeclarationSyntax,
+            static (syntax, _) => CreateModel(syntax));
+        context.RegisterSourceOutput(models, static (output, model) => Emit(output, model));
     }
 
-    private ModelInfo CreateModel(GeneratorAttributeSyntaxContext syntax)
+    private static ModelInfo CreateModel(GeneratorAttributeSyntaxContext syntax)
     {
         INamedTypeSymbol type = (INamedTypeSymbol)syntax.TargetSymbol;
+        string displayName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
         if (type.TypeKind != TypeKind.Class || type.ContainingType is not null || type.Arity != 0)
         {
-            return ModelInfo.Unsupported(
-                type.ToDisplayString(),
-                ((TypeDeclarationSyntax)syntax.TargetNode).Identifier.GetLocation());
+            Location location = ((TypeDeclarationSyntax)syntax.TargetNode).Identifier.GetLocation();
+            return new ModelInfo(string.Empty, string.Empty, displayName, default, LocationInfo.From(location));
         }
 
         HashSet<string> names = new(StringComparer.Ordinal);
@@ -49,25 +52,14 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         {
             foreach (ISymbol member in current.GetMembers())
             {
-                if (member is not IPropertySymbol property
-                    || property.IsStatic
-                    || property.IsIndexer
-                    || property.GetMethod is not { DeclaredAccessibility: Accessibility.Public }
-                    || property.DeclaredAccessibility != Accessibility.Public
-                    || !names.Add(property.Name))
+                if (member is IPropertySymbol property && IsBindable(property) && names.Add(property.Name))
                 {
-                    continue;
+                    bool canWrite = property.SetMethod is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false };
+                    properties.Add(new PropertyInfo(
+                        property.Name,
+                        property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                        canWrite));
                 }
-
-                bool canWrite = property.SetMethod is
-                {
-                    DeclaredAccessibility: Accessibility.Public,
-                    IsInitOnly: false,
-                };
-                properties.Add(new PropertyInfo(
-                    property.Name,
-                    property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                    canWrite));
             }
         }
 
@@ -75,21 +67,26 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         string namespaceName = type.ContainingNamespace.IsGlobalNamespace
             ? string.Empty
             : type.ContainingNamespace.ToDisplayString();
-        return new ModelInfo(
-            namespaceName,
-            type.Name,
-            type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-            properties.ToImmutableArray());
+        return new ModelInfo(namespaceName, type.Name, displayName, new EquatableArray<PropertyInfo>(properties.ToImmutableArray()), null);
     }
 
-    private void Emit(SourceProductionContext context, ModelInfo model)
+    private static bool IsBindable(IPropertySymbol property) =>
+        !property.IsStatic
+        && !property.IsIndexer
+        && property.DeclaredAccessibility == Accessibility.Public
+        && property.GetMethod is { DeclaredAccessibility: Accessibility.Public }
+        && !property.Type.IsRefLikeType
+        && property.Type.TypeKind is not (TypeKind.Pointer or TypeKind.FunctionPointer);
+
+    private static void Emit(SourceProductionContext context, ModelInfo model)
     {
-        if (!model.Supported)
+        if (model.UnsupportedAt is { } location)
         {
-            context.ReportDiagnostic(Diagnostic.Create(_unsupportedType, model.CreateLocation(), model.DisplayName));
+            context.ReportDiagnostic(Diagnostic.Create(s_unsupportedType, location.ToLocation(), model.TypeDisplayName));
             return;
         }
 
+        string accessor = model.TypeName + "Accessor";
         StringBuilder source = new();
         source.AppendLine("// <auto-generated/>");
         source.AppendLine("#nullable enable");
@@ -99,27 +96,20 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             source.AppendLine();
         }
 
-        string accessorName = model.TypeName + "Accessor";
-        source.Append("file sealed class ").Append(accessorName)
-            .AppendLine(" : global::Lavret.Binding.IModelAccessor");
+        source.Append("file sealed class ").Append(accessor).AppendLine(" : global::Lavret.Binding.IModelAccessor");
         source.AppendLine("{");
         source.Append("    private readonly ").Append(model.TypeDisplayName).AppendLine(" _model;");
         source.AppendLine();
-        source.Append("    public ").Append(accessorName).Append('(')
-            .Append(model.TypeDisplayName).AppendLine(" model) => _model = model;");
+        source.Append("    public ").Append(accessor).Append('(').Append(model.TypeDisplayName).AppendLine(" model) => _model = model;");
         source.AppendLine();
         source.AppendLine("    public bool TryGet(string name, out object? value)");
         source.AppendLine("    {");
         source.AppendLine("        switch (name)");
         source.AppendLine("        {");
-        foreach (PropertyInfo property in model.Properties)
+        foreach (PropertyInfo property in model.Properties.Items)
         {
-            string literal = SymbolDisplay.FormatLiteral(property.Name, true);
-            string identifier = SyntaxFacts.GetKeywordKind(property.Name) == SyntaxKind.None
-                ? property.Name
-                : "@" + property.Name;
-            source.Append("            case ").Append(literal).AppendLine(":");
-            source.Append("                value = _model.").Append(identifier).AppendLine(";");
+            source.Append("            case ").Append(Literal(property.Name)).AppendLine(":");
+            source.Append("                value = _model.").Append(Identifier(property.Name)).AppendLine(";");
             source.AppendLine("                return true;");
         }
 
@@ -133,26 +123,23 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         source.AppendLine("    {");
         source.AppendLine("        switch (name)");
         source.AppendLine("        {");
-        foreach (PropertyInfo property in model.Properties)
+        foreach (PropertyInfo property in model.Properties.Items)
         {
             if (!property.CanWrite)
             {
                 continue;
             }
 
-            string literal = SymbolDisplay.FormatLiteral(property.Name, true);
-            string identifier = SyntaxFacts.GetKeywordKind(property.Name) == SyntaxKind.None
-                ? property.Name
-                : "@" + property.Name;
-            source.Append("            case ").Append(literal).AppendLine(":");
+            source.Append("            case ").Append(Literal(property.Name)).AppendLine(":");
             source.AppendLine("            {");
-            source.Append("                if (global::Lavret.Binding.ModelConvert.TryConvert<")
+            source.Append("                if (!global::Lavret.Binding.ModelConvert.TryConvert<")
                 .Append(property.TypeDisplayName).AppendLine(">(value, out var converted))");
             source.AppendLine("                {");
-            source.Append("                    _model.").Append(identifier).AppendLine(" = converted;");
-            source.AppendLine("                    return true;");
+            source.AppendLine("                    return false;");
             source.AppendLine("                }");
-            source.AppendLine("                return false;");
+            source.AppendLine();
+            source.Append("                _model.").Append(Identifier(property.Name)).AppendLine(" = converted;");
+            source.AppendLine("                return true;");
             source.AppendLine("            }");
         }
 
@@ -162,90 +149,58 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         source.AppendLine("    }");
         source.AppendLine("}");
         source.AppendLine();
-        source.Append("file static class ").Append(accessorName).AppendLine("Registration");
+        source.Append("file static class ").Append(accessor).AppendLine("Registration");
         source.AppendLine("{");
         source.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");
         source.AppendLine("    internal static void Register() =>");
-        source.Append("        global::Lavret.Binding.ModelAccessors.Register<")
-            .Append(model.TypeDisplayName).Append(">(static model => new ").Append(accessorName).AppendLine("(model));");
+        source.Append("        global::Lavret.Binding.ModelAccessors.Register<").Append(model.TypeDisplayName)
+            .Append(">(static model => new ").Append(accessor).AppendLine("(model));");
         source.AppendLine("}");
         context.AddSource(model.HintName, SourceText.From(source.ToString(), Encoding.UTF8));
     }
 
-    private sealed class ModelInfo : IEquatable<ModelInfo>
+    private static string Literal(string name) => SymbolDisplay.FormatLiteral(name, true);
+
+    private static string Identifier(string name) =>
+        SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
+
+    private sealed record ModelInfo(
+        string NamespaceName,
+        string TypeName,
+        string TypeDisplayName,
+        EquatableArray<PropertyInfo> Properties,
+        LocationInfo? UnsupportedAt)
     {
-        public ModelInfo(
-            string namespaceName,
-            string typeName,
-            string typeDisplayName,
-            ImmutableArray<PropertyInfo> properties)
+        public string HintName => TypeDisplayName.Substring("global::".Length) + ".g.cs";
+    }
+
+    private readonly record struct PropertyInfo(string Name, string TypeDisplayName, bool CanWrite);
+
+    private sealed record LocationInfo(string FilePath, TextSpan Span, LinePositionSpan LineSpan)
+    {
+        public static LocationInfo From(Location location) =>
+            new(location.SourceTree?.FilePath ?? string.Empty, location.SourceSpan, location.GetLineSpan().Span);
+
+        public Location ToLocation() => Location.Create(FilePath, Span, LineSpan);
+    }
+
+    private readonly struct EquatableArray<T>(ImmutableArray<T> items) : IEquatable<EquatableArray<T>>
+        where T : IEquatable<T>
+    {
+        public ImmutableArray<T> Items => items.IsDefault ? ImmutableArray<T>.Empty : items;
+
+        public bool Equals(EquatableArray<T> other)
         {
-            NamespaceName = namespaceName;
-            TypeName = typeName;
-            TypeDisplayName = typeDisplayName;
-            Properties = properties;
-            Supported = true;
-            DisplayName = typeDisplayName;
-        }
-
-        private ModelInfo(string displayName, Location location)
-        {
-            NamespaceName = string.Empty;
-            TypeName = string.Empty;
-            TypeDisplayName = string.Empty;
-            Properties = [];
-            DisplayName = displayName;
-            FilePath = location.SourceTree?.FilePath ?? string.Empty;
-            Span = location.SourceSpan;
-            LineSpan = location.GetLineSpan().Span;
-        }
-
-        public string NamespaceName { get; }
-
-        public string TypeName { get; }
-
-        public string TypeDisplayName { get; }
-
-        public ImmutableArray<PropertyInfo> Properties { get; }
-
-        public bool Supported { get; }
-
-        public string DisplayName { get; }
-
-        /// <summary>
-        /// Where an unsupported type is declared, kept as values so the model stays cacheable.
-        /// </summary>
-        public string FilePath { get; } = string.Empty;
-
-        public TextSpan Span { get; }
-
-        public LinePositionSpan LineSpan { get; }
-
-        public string HintName => TypeDisplayName.Replace("global::", string.Empty).Replace('.', '_') + ".g.cs";
-
-        public static ModelInfo Unsupported(string displayName, Location location) => new(displayName, location);
-
-        public Location CreateLocation() => FilePath.Length == 0 ? Location.None : Location.Create(FilePath, Span, LineSpan);
-
-        public bool Equals(ModelInfo? other)
-        {
-            if (other is null
-                || NamespaceName != other.NamespaceName
-                || TypeName != other.TypeName
-                || TypeDisplayName != other.TypeDisplayName
-                || Supported != other.Supported
-                || DisplayName != other.DisplayName
-                || FilePath != other.FilePath
-                || Span != other.Span
-                || LineSpan != other.LineSpan
-                || Properties.Length != other.Properties.Length)
+            ImmutableArray<T> left = Items;
+            ImmutableArray<T> right = other.Items;
+            if (left.Length != right.Length)
             {
                 return false;
             }
 
-            for (int index = 0; index < Properties.Length; index++)
+            for (int index = 0; index < left.Length; index++)
             {
-                if (!Properties[index].Equals(other.Properties[index]))
+                if (!left[index].Equals(right[index]))
                 {
                     return false;
                 }
@@ -254,48 +209,17 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             return true;
         }
 
-        public override bool Equals(object? obj) => Equals(obj as ModelInfo);
+        public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
 
         public override int GetHashCode()
         {
-            int hash = NamespaceName.GetHashCode();
-            hash = (hash * 397) ^ TypeName.GetHashCode();
-            hash = (hash * 397) ^ TypeDisplayName.GetHashCode();
-            hash = (hash * 397) ^ Supported.GetHashCode();
-            foreach (PropertyInfo property in Properties)
+            int hash = 17;
+            foreach (T item in Items)
             {
-                hash = (hash * 397) ^ property.GetHashCode();
+                hash = unchecked((hash * 31) + item.GetHashCode());
             }
 
             return hash;
-        }
-    }
-
-    private readonly struct PropertyInfo : IEquatable<PropertyInfo>
-    {
-        public PropertyInfo(string name, string typeDisplayName, bool canWrite)
-        {
-            Name = name;
-            TypeDisplayName = typeDisplayName;
-            CanWrite = canWrite;
-        }
-
-        public string Name { get; }
-
-        public string TypeDisplayName { get; }
-
-        public bool CanWrite { get; }
-
-        public bool Equals(PropertyInfo other) =>
-            Name == other.Name && TypeDisplayName == other.TypeDisplayName && CanWrite == other.CanWrite;
-
-        public override bool Equals(object? obj) => obj is PropertyInfo other && Equals(other);
-
-        public override int GetHashCode()
-        {
-            int hash = Name.GetHashCode();
-            hash = (hash * 397) ^ TypeDisplayName.GetHashCode();
-            return (hash * 397) ^ CanWrite.GetHashCode();
         }
     }
 }

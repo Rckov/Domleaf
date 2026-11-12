@@ -3,7 +3,7 @@
 namespace Lavret;
 
 /// <summary>
-/// Reads the resources embedded in an assembly under their paths as manifest names.
+/// Reads the resources of an assembly whose manifest names are their paths, such as <c>Views/Main.html</c>.
 /// </summary>
 public sealed class EmbeddedResourceProvider(Assembly assembly) : IResourceProvider
 {

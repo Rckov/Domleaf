@@ -2,6 +2,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using Lavret.Binding;
 
 namespace Lavret.Interop;
 

@@ -8,7 +8,7 @@ use blitz_html::HtmlDocument;
 use super::blueprint::{
     Blueprint, Compiler, EachSpec, EventKind, IfSpec, Problem, SpecKind, node_at,
 };
-use super::eval::{Context, Dependency, Evaluator, List, ScopeNode};
+use super::eval::{Context, Dependency, Evaluator, List, ScopeNode, same_dependencies};
 use super::expression::{Expr, Placeholder, Template};
 use super::value::{ModelHost, Value};
 use crate::dom;
@@ -91,10 +91,11 @@ pub(crate) struct BindingSet {
     blocks: Vec<Option<Block>>,
     free_blocks: Vec<usize>,
     index: HashMap<u64, HashMap<Rc<str>, HashSet<Target>>>,
+    scopes: HashMap<u64, HashSet<Target>>,
+    next_scope: u64,
     dirty: Vec<Target>,
     events: HashMap<NodeId, Vec<EventBinding>>,
     components: HashMap<String, Rc<Blueprint>>,
-    _root_targets: Vec<Target>,
     pub(crate) problems: Vec<Problem>,
 }
 
@@ -112,10 +113,11 @@ impl BindingSet {
             blocks: Vec::new(),
             free_blocks: Vec::new(),
             index: HashMap::new(),
+            scopes: HashMap::new(),
+            next_scope: 0,
             dirty: Vec::new(),
             events: HashMap::new(),
             components: HashMap::new(),
-            _root_targets: Vec::new(),
             problems: Vec::new(),
         };
         set.load_components(document, components);
@@ -129,7 +131,7 @@ impl BindingSet {
         .compile(document, vec![root_node]);
         set.problems.append(&mut problems);
         let context = Context { root, scope: None };
-        set._root_targets = set.instantiate(document, &blueprint, &[root_node], &context);
+        set.instantiate(document, &blueprint, &[root_node], &context);
         set
     }
 
@@ -186,11 +188,10 @@ impl BindingSet {
         }
     }
 
-    pub(crate) fn invalidate(&mut self, object: u64, property: Option<&str>) -> bool {
+    pub(crate) fn invalidate(&mut self, object: u64, property: Option<&str>) {
         let Some(properties) = self.index.get(&object) else {
-            return false;
+            return;
         };
-        let before = self.dirty.len();
         match property {
             Some(property) => {
                 if let Some(targets) = properties.get(property) {
@@ -203,7 +204,6 @@ impl BindingSet {
                 }
             }
         }
-        self.dirty.len() > before
     }
 
     pub(crate) fn has_pending_changes(&self) -> bool {
@@ -504,8 +504,8 @@ impl BindingSet {
         let Some(mut binding) = self.values.get_mut(id).and_then(Option::take) else {
             return;
         };
-        let previous = std::mem::take(&mut binding.dependencies);
-        self.unindex(Target::Value(id), &previous);
+        let capacity = binding.dependencies.len();
+        let previous = std::mem::replace(&mut binding.dependencies, Vec::with_capacity(capacity));
         let mut evaluator = Evaluator {
             host: &*self.host,
             dependencies: &mut binding.dependencies,
@@ -518,7 +518,7 @@ impl BindingSet {
                 .render(&binding.template, &binding.context)
                 .map(Some),
         };
-        self.index(Target::Value(id), &binding.dependencies);
+        self.reindex(Target::Value(id), &previous, &binding.dependencies);
         drop(previous);
         match result {
             Ok(value) if binding.applied.as_ref() != Some(&value) => {
@@ -542,8 +542,8 @@ impl BindingSet {
         let Some(mut block) = self.blocks.get_mut(id).and_then(Option::take) else {
             return;
         };
-        let previous = std::mem::take(&mut block.dependencies);
-        self.unindex(Target::Block(id), &previous);
+        let capacity = block.dependencies.len();
+        let previous = std::mem::replace(&mut block.dependencies, Vec::with_capacity(capacity));
         let mut evaluator = Evaluator {
             host: &*self.host,
             dependencies: &mut block.dependencies,
@@ -557,7 +557,7 @@ impl BindingSet {
                 .evaluate(&spec.condition, &block.context)
                 .map(|condition| Content::Shown(condition.is_true())),
         };
-        self.index(Target::Block(id), &block.dependencies);
+        self.reindex(Target::Block(id), &previous, &block.dependencies);
         drop(previous);
         let result = match content {
             Ok(Content::Shown(shown)) => {
@@ -606,16 +606,13 @@ impl BindingSet {
                 .collect::<Result<Vec<_>, _>>()?,
             None => Vec::new(),
         };
-        let shared = items.len().min(block.entries.len());
-        let mut items = items.into_iter();
-        for entry in &block.entries[..shared] {
-            let item = items.next().unwrap_or_default();
-            self.rebind(entry, item);
+        let kept = items.len().min(block.entries.len());
+        for entry in block.entries.split_off(kept) {
+            self.remove_entry(document, entry);
         }
-        while block.entries.len() > shared {
-            if let Some(entry) = block.entries.pop() {
-                self.remove_entry(document, entry);
-            }
+        let mut items = items.into_iter();
+        for (entry, item) in block.entries.iter().zip(items.by_ref()) {
+            self.rebind(entry, item);
         }
         for item in items {
             let entry = self.create_item_entry(document, spec, &block.context, item, block.anchor);
@@ -628,15 +625,13 @@ impl BindingSet {
         let Some(scope) = &entry.scope else {
             return;
         };
-        let same = match (&*scope.value.borrow(), &item) {
-            (Value::Object(left), Value::Object(right)) => left.id() == right.id(),
-            (left, right) => left.equals(right).unwrap_or(false),
-        };
-        if same {
+        if scope.value.borrow().is_identical(&item) {
             return;
         }
         *scope.value.borrow_mut() = item;
-        self.dirty.extend(entry.targets.iter().copied());
+        if let Some(targets) = self.scopes.get(&scope.id) {
+            self.dirty.extend(targets.iter().copied());
+        }
     }
 
     fn create_item_entry(
@@ -647,7 +642,9 @@ impl BindingSet {
         item: Value,
         before: NodeId,
     ) -> Entry {
+        self.next_scope += 1;
         let scope = Rc::new(ScopeNode {
+            id: self.next_scope,
             name: Rc::clone(&spec.variable),
             value: RefCell::new(item),
             parent: parent.scope.clone(),
@@ -721,30 +718,56 @@ impl BindingSet {
         }
     }
 
+    fn reindex(&mut self, target: Target, previous: &[Dependency], current: &[Dependency]) {
+        if !same_dependencies(previous, current) {
+            self.unindex(target, previous);
+            self.index(target, current);
+        }
+    }
+
     fn index(&mut self, target: Target, dependencies: &[Dependency]) {
-        for (object, property) in dependencies {
-            self.index
-                .entry(object.id())
-                .or_default()
-                .entry(Rc::clone(property))
-                .or_default()
-                .insert(target);
+        for dependency in dependencies {
+            match dependency {
+                Dependency::Property(object, property) => {
+                    self.index
+                        .entry(object.id())
+                        .or_default()
+                        .entry(Rc::clone(property))
+                        .or_default()
+                        .insert(target);
+                }
+                Dependency::Scope(scope) => {
+                    self.scopes.entry(*scope).or_default().insert(target);
+                }
+            }
         }
     }
 
     fn unindex(&mut self, target: Target, dependencies: &[Dependency]) {
-        for (object, property) in dependencies {
-            let Some(properties) = self.index.get_mut(&object.id()) else {
-                continue;
-            };
-            if let Some(targets) = properties.get_mut(property) {
-                targets.remove(&target);
-                if targets.is_empty() {
-                    properties.remove(property);
+        for dependency in dependencies {
+            match dependency {
+                Dependency::Property(object, property) => {
+                    let Some(properties) = self.index.get_mut(&object.id()) else {
+                        continue;
+                    };
+                    if let Some(targets) = properties.get_mut(property) {
+                        targets.remove(&target);
+                        if targets.is_empty() {
+                            properties.remove(property);
+                        }
+                    }
+                    if properties.is_empty() {
+                        self.index.remove(&object.id());
+                    }
                 }
-            }
-            if properties.is_empty() {
-                self.index.remove(&object.id());
+                Dependency::Scope(scope) => {
+                    if let Some(targets) = self.scopes.get_mut(scope) {
+                        targets.remove(&target);
+                        if targets.is_empty() {
+                            self.scopes.remove(scope);
+                        }
+                    }
+                }
             }
         }
     }

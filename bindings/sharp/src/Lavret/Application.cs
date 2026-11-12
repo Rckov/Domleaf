@@ -1,6 +1,7 @@
 ﻿using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using Lavret.Binding;
 using Lavret.Interop;
 
 namespace Lavret;
@@ -10,14 +11,14 @@ namespace Lavret;
 /// </summary>
 public sealed class Application : IDisposable
 {
-    private const string ResourceScheme = "memory:/";
-
-    private readonly IResourceProvider _resources;
-    private readonly ModelHost _model;
+    private readonly Dictionary<string, Func<object?, object?>> _converters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Func<ComponentContext, object>> _components = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<ulong, Window> _windows = [];
+    private readonly HostCallbacks _callbacks;
     private readonly GCHandle _handle;
     private readonly NativeCore _core;
-    private readonly Dictionary<ulong, Window> _windows = [];
     private ExceptionDispatchInfo? _failure;
+    private bool _ended;
     private bool _disposed;
 
     /// <summary>
@@ -34,18 +35,19 @@ public sealed class Application : IDisposable
                 "The application needs a single-threaded apartment; mark Main with [STAThread].");
         }
 
-        _resources = resources;
+        Resources = resources;
         Dispatcher = new Dispatcher();
-        _model = new ModelHost(this, resources, Dispatcher);
-        _handle = GCHandle.Alloc(_model);
+        Objects = new ObjectRegistry(Dispatcher);
+        _callbacks = new HostCallbacks(this);
+        _handle = GCHandle.Alloc(_callbacks);
         try
         {
-            _core = new NativeCore(_model.CreateCallbacks(GCHandle.ToIntPtr(_handle)));
+            _core = new NativeCore(_callbacks.CreateTable(GCHandle.ToIntPtr(_handle)));
         }
         catch
         {
             _handle.Free();
-            _model.Dispose();
+            _callbacks.Dispose();
             throw;
         }
 
@@ -59,42 +61,48 @@ public sealed class Application : IDisposable
 
     public Dispatcher Dispatcher { get; }
 
+    internal IResourceProvider Resources { get; }
+
+    internal ObjectRegistry Objects { get; }
+
     /// <summary>
-    /// Registers a converter that pages apply with <c>{Value | name}</c>.
+    /// Registers a converter that pages apply with <c>{Value | name}</c>; a name registers once.
     /// </summary>
+    /// <exception cref="ArgumentException">A converter with the name is already registered.</exception>
     public void AddConverter(string name, Func<object?, object?> converter)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(converter);
-        _model.AddConverter(name, converter);
+        _converters.Add(name, converter);
     }
 
     /// <summary>
-    /// Registers the factory of the model bound to each element with the component tag.
+    /// Registers the factory of the model bound to each element with the tag; tags ignore case and register once.
     /// </summary>
+    /// <exception cref="ArgumentException">A component with the tag is already registered.</exception>
     public void AddComponent(string tag, Func<ComponentContext, object> factory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         ArgumentNullException.ThrowIfNull(factory);
-        _model.AddComponent(tag, factory);
+        _components.Add(tag, factory);
     }
 
     /// <summary>
-    /// Opens a window; call it on the UI thread.
+    /// Opens a window; call it on the UI thread before the message loop ends.
     /// </summary>
     /// <exception cref="FileNotFoundException">The resource provider has no such page.</exception>
-    /// <exception cref="InvalidOperationException">The window is already open.</exception>
+    /// <exception cref="InvalidOperationException">The window is already open, the call is not on the UI thread or the message loop has ended.</exception>
     public void Show(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        VerifyActive();
         if (window.IsOpen)
         {
             throw new InvalidOperationException("The window is already open.");
         }
 
         string path = window.Page.Replace('\\', '/').TrimStart('/');
-        if (!_resources.TryLoad(path, out ReadOnlyMemory<byte> content))
+        if (!Resources.TryLoad(path, out ReadOnlyMemory<byte> content))
         {
             throw new FileNotFoundException($"Page '{path}' was not found.", path);
         }
@@ -105,18 +113,17 @@ public sealed class Application : IDisposable
             bytes = bytes[Encoding.UTF8.Preamble.Length..];
         }
 
-        string html = Encoding.UTF8.GetString(bytes);
-        ulong root = window.DataContext is null ? 0 : _model.Objects.Add(window.DataContext);
+        ulong root = window.DataContext is null ? 0 : Objects.Add(window.DataContext);
         ulong id;
         try
         {
-            id = _core.OpenWindow(html, ResourceScheme + path, root, window);
+            id = _core.OpenWindow(Encoding.UTF8.GetString(bytes), ResourceAddress.For(path), root, window);
         }
         catch
         {
             if (root != 0)
             {
-                _model.Objects.Release(root);
+                Objects.Release(root);
             }
 
             throw;
@@ -127,12 +134,13 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>
-    /// Runs the message loop until every window is closed; an application runs once.
+    /// Runs the message loop until every window is closed or a failure ends it, then closes the windows still open.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The call is not on the UI thread or the message loop has already run.</exception>
     /// <exception cref="Exception">The first exception thrown by a command, posted work or an event handler.</exception>
     public void Run()
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        VerifyActive();
         SynchronizationContext? previous = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(Dispatcher.Context);
         try
@@ -142,11 +150,15 @@ public sealed class Application : IDisposable
         finally
         {
             SynchronizationContext.SetSynchronizationContext(previous);
+            End();
         }
 
         _failure?.Throw();
     }
 
+    /// <summary>
+    /// Ends the message loop if it has not ended and releases the engine; call it on the UI thread.
+    /// </summary>
     public void Dispose()
     {
         if (_disposed)
@@ -154,15 +166,21 @@ public sealed class Application : IDisposable
             return;
         }
 
-        Dispatcher.Shutdown();
+        _disposed = true;
+        End();
         _core.Dispose();
         _handle.Free();
-        _model.Dispose();
-        _windows.Clear();
-        _disposed = true;
+        _callbacks.Dispose();
     }
 
     internal void Close(Window window) => _core.CloseWindow(window.Id);
+
+    internal object? Convert(string name, object? value) => _converters.TryGetValue(name, out Func<object?, object?>? converter)
+        ? converter(value)
+        : throw new InvalidOperationException($"Value converter '{name}' is not registered.");
+
+    internal object? CreateComponent(string tag, ComponentContext context) =>
+        _components.TryGetValue(tag, out Func<ComponentContext, object>? factory) ? factory(context) : null;
 
     internal void OnWindowClosed(ulong id)
     {
@@ -183,5 +201,36 @@ public sealed class Application : IDisposable
     {
         _failure ??= ExceptionDispatchInfo.Capture(exception);
         _core.Quit();
+    }
+
+    private void VerifyActive()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!Dispatcher.CheckAccess())
+        {
+            throw new InvalidOperationException("The call must come from the UI thread.");
+        }
+
+        if (_ended)
+        {
+            throw new InvalidOperationException("The message loop has ended.");
+        }
+    }
+
+    private void End()
+    {
+        if (_ended)
+        {
+            return;
+        }
+
+        _ended = true;
+        Dispatcher.Stop();
+        Window[] open = [.. _windows.Values];
+        _windows.Clear();
+        foreach (Window window in open)
+        {
+            window.OnClosed();
+        }
     }
 }

@@ -122,8 +122,9 @@ EngineStatus engine_new(const EngineHostCallbacks *callbacks, Engine **output);
 EngineStatus engine_free(Engine *engine);
 
 /* Opens a window that shows the page bound to root; root = 0 shows the page unbound. uri is the
- * address of the page, against which its references resolve. The call takes over one reference
- * to root. The window appears once engine_run processes the request. */
+ * address of the page, against which its references resolve. A successful call takes over one
+ * reference to root; after a failure the caller keeps it. The window appears once engine_run
+ * processes the request. */
 EngineStatus engine_window_open(
     Engine *engine,
     EngineStringView html,

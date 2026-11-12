@@ -412,6 +412,32 @@ fn loops_follow_collection_changes_and_release_their_items() {
 }
 
 #[test]
+fn nested_blocks_follow_the_item_of_their_entry() {
+    let host = FakeHost::new();
+    let first = host.model(&[
+        ("Name", Field::Text("one".to_owned())),
+        ("Shown", Field::Bool(true)),
+    ]);
+    let second = host.model(&[
+        ("Name", Field::Text("two".to_owned())),
+        ("Shown", Field::Bool(true)),
+    ]);
+    let list = host.add(Object::List(vec![Field::Object(first)]));
+    let root = host.model(&[("Items", Field::Object(list))]);
+    let html = "<ul id='list'><template each='item in Items'>\
+        <li><template if='{item.Shown}'>{item.Name}</template></li></template></ul>";
+    let mut bound = bound(html, &host, root);
+    assert_eq!(bound.child_texts("list"), ["one"]);
+
+    if let Some(Object::List(fields)) = host.objects.borrow_mut().get_mut(&list) {
+        fields[0] = Field::Object(second);
+    }
+    bound.changed(list, None);
+    assert_eq!(bound.child_texts("list"), ["two"]);
+    assert_eq!(host.references.borrow()[&first], 0);
+}
+
+#[test]
 fn clicks_bubble_to_commands_and_typing_writes_back() {
     let host = FakeHost::new();
     let command = host.add(Object::Command);

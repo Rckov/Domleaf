@@ -1,10 +1,10 @@
 ﻿using System.Collections.Specialized;
 using System.ComponentModel;
 
-namespace Lavret.Interop;
+namespace Lavret.Binding;
 
 /// <summary>
-/// Gives model objects the ids the engine refers to them by and counts its references.
+/// Gives model objects the ids the engine refers to them by, counts its references and reports their changes.
 /// </summary>
 internal sealed class ObjectRegistry
 {
@@ -19,8 +19,8 @@ internal sealed class ObjectRegistry
     public ObjectRegistry(Dispatcher dispatcher)
     {
         _dispatcher = dispatcher;
-        _propertyChanged = OnPropertyChanged;
-        _collectionChanged = OnCollectionChanged;
+        _propertyChanged = (sender, args) => Notify(sender, args.PropertyName);
+        _collectionChanged = (sender, _) => Notify(sender, null);
     }
 
     /// <summary>
@@ -28,10 +28,9 @@ internal sealed class ObjectRegistry
     /// </summary>
     public ulong Add(object target)
     {
-        ulong id;
         lock (_gate)
         {
-            if (_ids.TryGetValue(target, out id))
+            if (_ids.TryGetValue(target, out ulong id))
             {
                 _entries[id].References++;
                 return id;
@@ -40,21 +39,12 @@ internal sealed class ObjectRegistry
             id = ++_lastId;
             _ids.Add(target, id);
             _entries.Add(id, new Entry(target));
+            Subscribe(target);
+            return id;
         }
-
-        if (target is INotifyPropertyChanged properties)
-        {
-            properties.PropertyChanged += _propertyChanged;
-        }
-
-        if (target is INotifyCollectionChanged collection)
-        {
-            collection.CollectionChanged += _collectionChanged;
-        }
-
-        return id;
     }
 
+    /// <exception cref="InvalidOperationException">The id is not registered.</exception>
     public object Get(ulong id)
     {
         lock (_gate)
@@ -73,7 +63,6 @@ internal sealed class ObjectRegistry
 
     public void Release(ulong id)
     {
-        object target;
         lock (_gate)
         {
             Entry entry = Find(id);
@@ -82,11 +71,31 @@ internal sealed class ObjectRegistry
                 return;
             }
 
-            target = entry.Target;
             _entries.Remove(id);
-            _ids.Remove(target);
+            _ids.Remove(entry.Target);
+            Unsubscribe(entry.Target);
+        }
+    }
+
+    private Entry Find(ulong id) => _entries.TryGetValue(id, out Entry? entry)
+        ? entry
+        : throw new InvalidOperationException($"Model object {id} is not registered.");
+
+    private void Subscribe(object target)
+    {
+        if (target is INotifyPropertyChanged properties)
+        {
+            properties.PropertyChanged += _propertyChanged;
         }
 
+        if (target is INotifyCollectionChanged collection)
+        {
+            collection.CollectionChanged += _collectionChanged;
+        }
+    }
+
+    private void Unsubscribe(object target)
+    {
         if (target is INotifyPropertyChanged properties)
         {
             properties.PropertyChanged -= _propertyChanged;
@@ -98,22 +107,11 @@ internal sealed class ObjectRegistry
         }
     }
 
-    private Entry Find(ulong id) => _entries.TryGetValue(id, out Entry? entry)
-        ? entry
-        : throw new InvalidOperationException($"Model object {id} is not registered.");
-
-    private void OnPropertyChanged(object? sender, PropertyChangedEventArgs args) =>
-        Notify(sender, args.PropertyName);
-
-    private void OnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs args) =>
-        Notify(sender, null);
-
     private void Notify(object? sender, string? property)
     {
         ulong id;
         lock (_gate)
         {
-            // An event raised on another thread may arrive after the engine released the object.
             if (sender is null || !_ids.TryGetValue(sender, out id))
             {
                 return;

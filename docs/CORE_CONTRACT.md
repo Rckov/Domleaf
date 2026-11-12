@@ -24,9 +24,9 @@ The application owns the model objects; the engine refers to them by nonzero ids
 
 Text nodes and attribute values may contain placeholders `{expression}`. An expression is a property path (`Order.Customer.Name`), a quoted string, a number, `true`, `false`, `null`, `!`, `==`, `!=`, `&&`, `||`, `condition ? a : b`, parentheses, and an optional final `| converter`. A null object yields null for the rest of a path. The text of `<style>` and `<script>` is never a template.
 
-The boolean attributes `hidden`, `checked`, `disabled`, `selected`, `readonly`, and `multiple` with a single placeholder are present when the value is true and absent otherwise. Values show as nothing for null, `true` or `false`, the shortest round-trip form of numbers, the text itself, or the display text of an object. Numbers compare by value; objects compare by id and then by the application's equality.
+The boolean attributes `hidden`, `checked`, `disabled`, `selected`, `readonly`, and `multiple` with a single placeholder are present when the value is true and absent otherwise. Values show as nothing for null, `true` or `false`, the shortest round-trip form of numbers, the text itself, or the display text of an object. Numbers compare by value; objects compare by id and then by the application's equality, and an object equals a text when its display text does, so `{State == 'Running'}` works for an enumeration.
 
-`<template each="item in Items">` repeats its content for every item before the template element and reuses entries by position. With `virtualize` and a positive `item-height` in CSS pixels, the template must contain one element; the page reads the item count and only the items of the rows that intersect the nearest scroll container plus two on each side, and spacer elements stand in for the other rows. The rows follow the layout of the previous frame.
+`<template each="item in Items">` repeats its content for every item before the template element and reuses entries by position; when an entry gets another item, every binding inside it that reads the item variable, including those in nested templates, is evaluated again. A template takes either `each` or `if`, and a collection cannot be bound two-way. With `virtualize` and a positive `item-height` in CSS pixels, the template must contain one element; the page reads the item count and only the items of the rows that intersect the nearest scroll container plus two on each side, and spacer elements stand in for the other rows. The rows follow the layout of the previous frame.
 
 `<template if="{Condition}">` places its content before the template element while the condition is true. When it turns false, the content is removed together with its bindings, components, and the references they hold; it is created anew when the condition turns true again.
 
@@ -38,7 +38,7 @@ Invalid markup, failing callbacks, failing converters, and files that do not loa
 
 ## Windows
 
-`engine_window_open` queues a window for a page and returns its id at once. The page loads its stylesheets, images, fonts, and component files through `load_resource`, with relative references resolved against the page URI.
+`engine_window_open` queues a window for a page and returns its id at once. It takes over the reference to the root object only when it succeeds. The page loads its stylesheets, images, fonts, and component files through `load_resource`, with relative references resolved against the page URI.
 
 With `ENGINE_CHROME_CUSTOM` the window has no system frame. Elements with `data-window-drag` move the window; a second press within 500 ms and 2 CSS pixels of the first maximizes or restores it, as on a system title bar. Clicking an element with `data-window-action` set to `minimize`, `maximize`, or `close` performs that action; an action inside a drag region stays clickable.
 
@@ -52,6 +52,6 @@ Blitz is used with one change, kept in `third_party/blitz-dom`: a rebuilt style 
 
 Blitz is not a complete browser engine. Advanced CSS and SVG filters, some border effects, emoji presentation, bidi editing, and inheritance have known gaps. `position: sticky` behaves as `relative`.
 
-The renderer uses only the GPU backend native to the system: DX12 on Windows, Metal on macOS, Vulkan elsewhere; the `WGPU_BACKEND` environment variable overrides it. This change is kept in `third_party/wgpu_context`; without it wgpu also starts its OpenGL backend, whose hidden window thread never processes messages, so a keyboard layout switch blocks the engine thread. Images wider or taller than 2048 device pixels are not drawn. A lost surface is reconfigured; a lost GPU device is not recreated.
+The renderer uses only the GPU backend native to the system: DX12 on Windows, Metal on macOS, Vulkan elsewhere; the `WGPU_BACKEND` environment variable overrides it. This change is kept in `third_party/wgpu_context`; without it wgpu also starts its OpenGL backend, whose hidden window thread never processes messages, so a keyboard layout switch blocks the engine thread. The same copy sub-allocates GPU resources from fixed 8 MiB blocks, because the default growing blocks leave tens of megabytes of video memory unused. Images wider or taller than 2048 device pixels are not drawn. A lost surface is reconfigured; a lost GPU device is not recreated.
 
 winit is pinned to the beta release that the Blitz shell uses.

@@ -7,6 +7,7 @@ use super::value::{ModelHost, ObjectRef, Value};
 pub(crate) const ITEMS: &str = "";
 
 pub(crate) struct ScopeNode {
+    pub(crate) id: u64,
     pub(crate) name: Rc<str>,
     pub(crate) value: RefCell<Value>,
     pub(crate) parent: Option<Rc<ScopeNode>>,
@@ -18,7 +19,21 @@ pub(crate) struct Context {
     pub(crate) scope: Option<Rc<ScopeNode>>,
 }
 
-pub(crate) type Dependency = (ObjectRef, Rc<str>);
+pub(crate) enum Dependency {
+    Property(ObjectRef, Rc<str>),
+    Scope(u64),
+}
+
+pub(crate) fn same_dependencies(left: &[Dependency], right: &[Dependency]) -> bool {
+    left.len() == right.len()
+        && left.iter().zip(right).all(|pair| match pair {
+            (Dependency::Property(left, a), Dependency::Property(right, b)) => {
+                left.id() == right.id() && a == b
+            }
+            (Dependency::Scope(left), Dependency::Scope(right)) => left == right,
+            _ => false,
+        })
+}
 
 pub(crate) struct List {
     pub(crate) object: ObjectRef,
@@ -110,7 +125,10 @@ impl Evaluator<'_> {
         }
         let start = usize::from(scope.is_some());
         let mut current = match scope {
-            Some(node) => node.value.borrow().clone(),
+            Some(node) => {
+                self.dependencies.push(Dependency::Scope(node.id));
+                node.value.borrow().clone()
+            }
             None => context.root.clone(),
         };
         for segment in &segments[start..length] {
@@ -123,7 +141,8 @@ impl Evaluator<'_> {
         match owner {
             Value::Null => Ok(Value::Null),
             Value::Object(object) => {
-                self.dependencies.push((object.clone(), Rc::clone(name)));
+                self.dependencies
+                    .push(Dependency::Property(object.clone(), Rc::clone(name)));
                 self.host
                     .get_property(object.id(), name)
                     .map_err(|reason| format!("cannot read '{name}': {reason}"))
@@ -138,7 +157,8 @@ impl Evaluator<'_> {
             Value::Object(object) => object,
             other => return Err(format!("{} is not a collection", kind(other))),
         };
-        self.dependencies.push((object.clone(), Rc::from(ITEMS)));
+        self.dependencies
+            .push(Dependency::Property(object.clone(), Rc::from(ITEMS)));
         let length = self
             .host
             .list_length(object.id())?

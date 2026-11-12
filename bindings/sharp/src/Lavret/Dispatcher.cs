@@ -4,11 +4,11 @@ using Lavret.Interop;
 namespace Lavret;
 
 /// <summary>
-/// Runs work on the UI thread of the application.
+/// Runs work on the UI thread of the application while its message loop runs.
 /// </summary>
 public sealed class Dispatcher
 {
-    private readonly Lock _gate = new();
+    private readonly object _gate = new();
     private readonly Queue<Action> _pending = new();
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private NativeCore? _core;
@@ -26,7 +26,7 @@ public sealed class Dispatcher
     public bool CheckAccess() => Environment.CurrentManagedThreadId == _threadId;
 
     /// <summary>
-    /// Queues an action for the UI thread; returns false once the application is disposed.
+    /// Queues an action for the UI thread; returns false once the message loop has ended.
     /// </summary>
     public bool Post(Action action)
     {
@@ -77,34 +77,37 @@ public sealed class Dispatcher
         }
     }
 
-    internal void Shutdown()
+    /// <summary>
+    /// Drops the queued work and releases the threads waiting for it.
+    /// </summary>
+    internal void Stop()
     {
         lock (_gate)
         {
             _core = null;
             _pending.Clear();
+            Monitor.PulseAll(_gate);
         }
     }
 
-    private sealed class DispatcherContext(Dispatcher dispatcher) : SynchronizationContext
+    private void Send(SendOrPostCallback callback, object? state)
     {
-        public override void Post(SendOrPostCallback d, object? state) => dispatcher.Post(() => d(state));
-
-        public override void Send(SendOrPostCallback d, object? state)
+        if (CheckAccess())
         {
-            if (dispatcher.CheckAccess())
-            {
-                d(state);
-                return;
-            }
+            callback(state);
+            return;
+        }
 
-            using ManualResetEventSlim done = new();
-            ExceptionDispatchInfo? failure = null;
-            bool posted = dispatcher.Post(() =>
+        bool done = false;
+        ExceptionDispatchInfo? failure = null;
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_core is null, this);
+            _pending.Enqueue(() =>
             {
                 try
                 {
-                    d(state);
+                    callback(state);
                 }
                 catch (Exception exception)
                 {
@@ -112,13 +115,30 @@ public sealed class Dispatcher
                 }
                 finally
                 {
-                    done.Set();
+                    lock (_gate)
+                    {
+                        done = true;
+                        Monitor.PulseAll(_gate);
+                    }
                 }
             });
-            ObjectDisposedException.ThrowIf(!posted, dispatcher);
-            done.Wait();
-            failure?.Throw();
+            _core.Wake();
+            while (!done && _core is not null)
+            {
+                Monitor.Wait(_gate);
+            }
+
+            ObjectDisposedException.ThrowIf(!done, this);
         }
+
+        failure?.Throw();
+    }
+
+    private sealed class DispatcherContext(Dispatcher dispatcher) : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => dispatcher.Post(() => d(state));
+
+        public override void Send(SendOrPostCallback d, object? state) => dispatcher.Send(d, state);
 
         public override SynchronizationContext CreateCopy() => this;
     }

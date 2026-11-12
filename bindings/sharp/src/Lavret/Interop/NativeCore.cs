@@ -107,7 +107,7 @@ internal sealed unsafe class NativeCore : IDisposable
             string text = message.Data == null
                 ? string.Empty
                 : Encoding.UTF8.GetString(message.Data, (int)message.Length);
-            throw new EngineException(status, text);
+            throw new EngineException((EngineStatus)status, text);
         }
         finally
         {
