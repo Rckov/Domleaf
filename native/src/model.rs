@@ -2,16 +2,16 @@ use std::ffi::c_void;
 use std::ptr;
 use std::rc::{Rc, Weak};
 
-use engine_core::{ModelHost, ObjectRef, ResourceLoader, Value};
+use domleaf_core::{ModelHost, ObjectRef, ResourceLoader, Value};
 
 use crate::{EngineStringView, read_slice, read_text};
 
-pub const ENGINE_VALUE_NULL: u32 = 0;
-pub const ENGINE_VALUE_BOOL: u32 = 1;
-pub const ENGINE_VALUE_INT: u32 = 2;
-pub const ENGINE_VALUE_FLOAT: u32 = 3;
-pub const ENGINE_VALUE_TEXT: u32 = 4;
-pub const ENGINE_VALUE_OBJECT: u32 = 5;
+pub const DOMLEAF_VALUE_NULL: u32 = 0;
+pub const DOMLEAF_VALUE_BOOL: u32 = 1;
+pub const DOMLEAF_VALUE_INT: u32 = 2;
+pub const DOMLEAF_VALUE_FLOAT: u32 = 3;
+pub const DOMLEAF_VALUE_TEXT: u32 = 4;
+pub const DOMLEAF_VALUE_OBJECT: u32 = 5;
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -75,7 +75,7 @@ const EMPTY: EngineStringView = EngineStringView {
 };
 
 const NULL: EngineValue = EngineValue {
-    kind: ENGINE_VALUE_NULL,
+    kind: DOMLEAF_VALUE_NULL,
     boolean: 0,
     integer: 0,
     number: 0.0,
@@ -128,27 +128,27 @@ impl NativeModelHost {
         match value {
             Value::Null => NULL,
             Value::Bool(value) => EngineValue {
-                kind: ENGINE_VALUE_BOOL,
+                kind: DOMLEAF_VALUE_BOOL,
                 boolean: u8::from(*value),
                 ..NULL
             },
             Value::Int(value) => EngineValue {
-                kind: ENGINE_VALUE_INT,
+                kind: DOMLEAF_VALUE_INT,
                 integer: *value,
                 ..NULL
             },
             Value::Float(value) => EngineValue {
-                kind: ENGINE_VALUE_FLOAT,
+                kind: DOMLEAF_VALUE_FLOAT,
                 number: *value,
                 ..NULL
             },
             Value::Text(text) => EngineValue {
-                kind: ENGINE_VALUE_TEXT,
+                kind: DOMLEAF_VALUE_TEXT,
                 text: view(text),
                 ..NULL
             },
             Value::Object(object) => EngineValue {
-                kind: ENGINE_VALUE_OBJECT,
+                kind: DOMLEAF_VALUE_OBJECT,
                 object: object.id(),
                 ..NULL
             },
@@ -157,12 +157,12 @@ impl NativeModelHost {
 
     fn output(&self, value: EngineValue) -> Result<Value, String> {
         Ok(match value.kind {
-            ENGINE_VALUE_NULL => Value::Null,
-            ENGINE_VALUE_BOOL => Value::Bool(value.boolean != 0),
-            ENGINE_VALUE_INT => Value::Int(value.integer),
-            ENGINE_VALUE_FLOAT => Value::Float(value.number),
-            ENGINE_VALUE_TEXT => Value::Text(copy(value.text)?),
-            ENGINE_VALUE_OBJECT if value.object != 0 => self.object(value.object),
+            DOMLEAF_VALUE_NULL => Value::Null,
+            DOMLEAF_VALUE_BOOL => Value::Bool(value.boolean != 0),
+            DOMLEAF_VALUE_INT => Value::Int(value.integer),
+            DOMLEAF_VALUE_FLOAT => Value::Float(value.number),
+            DOMLEAF_VALUE_TEXT => Value::Text(copy(value.text)?),
+            DOMLEAF_VALUE_OBJECT if value.object != 0 => self.object(value.object),
             kind => return Err(format!("the application returned value kind {kind}")),
         })
     }

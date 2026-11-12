@@ -1,7 +1,7 @@
 THIRD-PARTY NOTICES
 
 This project uses third-party software. Exact versions and sources are recorded in Cargo.lock.
-The lists below cover every crate built into engine_native for x86_64-pc-windows-msvc. A crate
+The lists below cover every crate built into domleafnative for x86_64-pc-windows-msvc. A crate
 offered under a choice of licenses is listed under MIT or Apache-2.0 when that choice exists.
 
 MIT or Apache-2.0 (chosen from the offered licenses)
@@ -59,7 +59,7 @@ Stylo and the other MPL-2.0 crates are used without modifying or vendoring their
 MPL-2.0 applies only to covered upstream files and does not apply to unrelated project files.
 
 The library exports five Stylo functions named Servo_NumericType_*. They come from the Stylo
-crate, are not part of engine.h, and must not be called.
+crate, are not part of domleaf.h, and must not be called.
 
 Binary distributions must include the applicable upstream license texts, copyright notices, and
 the Unicode permission notice.

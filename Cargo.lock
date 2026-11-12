@@ -771,6 +771,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "domleaf-core"
+version = "0.1.0"
+dependencies = [
+ "blitz-dom",
+ "blitz-html",
+ "blitz-traits",
+ "keyboard-types",
+]
+
+[[package]]
+name = "domleaf-native"
+version = "0.1.0"
+dependencies = [
+ "anyrender_vello_hybrid",
+ "blitz-paint",
+ "blitz-shell",
+ "domleaf-core",
+ "vello_gpu",
+ "winit",
+]
+
+[[package]]
 name = "downcast-rs"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -824,28 +846,6 @@ dependencies = [
  "rustversion",
  "scopeguard",
  "simdutf8",
-]
-
-[[package]]
-name = "engine-core"
-version = "0.1.0"
-dependencies = [
- "blitz-dom",
- "blitz-html",
- "blitz-traits",
- "keyboard-types",
-]
-
-[[package]]
-name = "engine-native"
-version = "0.1.0"
-dependencies = [
- "anyrender_vello_hybrid",
- "blitz-paint",
- "blitz-shell",
- "engine-core",
- "vello_gpu",
- "winit",
 ]
 
 [[package]]

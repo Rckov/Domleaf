@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, ThreadId};
 
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy, ControlFlow, EventLoop};
-use engine_core::ModelHost;
+use domleaf_core::ModelHost;
 use winit::platform::windows::EventLoopBuilderExtWindows;
 
 mod app;
@@ -19,16 +19,16 @@ pub use model::*;
 
 use app::{App, WindowOptions};
 
-pub const ENGINE_ABI_VERSION: u32 = 5;
+pub const DOMLEAF_ABI_VERSION: u32 = 6;
 
-pub const ENGINE_STATUS_OK: u32 = 0;
-pub const ENGINE_STATUS_INVALID_ARGUMENT: u32 = 1;
-pub const ENGINE_STATUS_WRONG_THREAD: u32 = 2;
-pub const ENGINE_STATUS_FAILURE: u32 = 3;
-pub const ENGINE_STATUS_PANIC: u32 = 4;
+pub const DOMLEAF_STATUS_OK: u32 = 0;
+pub const DOMLEAF_STATUS_INVALID_ARGUMENT: u32 = 1;
+pub const DOMLEAF_STATUS_WRONG_THREAD: u32 = 2;
+pub const DOMLEAF_STATUS_FAILURE: u32 = 3;
+pub const DOMLEAF_STATUS_PANIC: u32 = 4;
 
-pub const ENGINE_CHROME_NATIVE: u32 = 0;
-pub const ENGINE_CHROME_CUSTOM: u32 = 1;
+pub const DOMLEAF_CHROME_NATIVE: u32 = 0;
+pub const DOMLEAF_CHROME_CUSTOM: u32 = 1;
 
 thread_local! {
     static LAST_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
@@ -116,14 +116,14 @@ pub(crate) struct CallError {
 impl CallError {
     fn invalid(message: &str) -> Self {
         Self {
-            status: ENGINE_STATUS_INVALID_ARGUMENT,
+            status: DOMLEAF_STATUS_INVALID_ARGUMENT,
             message: message.to_owned(),
         }
     }
 
     fn failure(message: String) -> Self {
         Self {
-            status: ENGINE_STATUS_FAILURE,
+            status: DOMLEAF_STATUS_FAILURE,
             message,
         }
     }
@@ -131,7 +131,7 @@ impl CallError {
 
 fn call(operation: impl FnOnce() -> Result<(), CallError>) -> u32 {
     let (status, message) = match catch_unwind(AssertUnwindSafe(operation)) {
-        Ok(Ok(())) => (ENGINE_STATUS_OK, None),
+        Ok(Ok(())) => (DOMLEAF_STATUS_OK, None),
         Ok(Err(error)) => (error.status, Some(error.message)),
         Err(payload) => {
             let message = payload
@@ -143,7 +143,7 @@ fn call(operation: impl FnOnce() -> Result<(), CallError>) -> u32 {
                         .map(|text| (*text).to_owned())
                 })
                 .unwrap_or_else(|| "panic in the engine".to_owned());
-            (ENGINE_STATUS_PANIC, Some(message))
+            (DOMLEAF_STATUS_PANIC, Some(message))
         }
     };
     LAST_ERROR.with(|slot| *slot.borrow_mut() = message);
@@ -183,7 +183,7 @@ unsafe fn owned<'engine>(engine: *mut Engine) -> Result<&'engine Engine, CallErr
     }
     if unsafe { ptr::addr_of!((*engine).thread).read() } != thread::current().id() {
         return Err(CallError {
-            status: ENGINE_STATUS_WRONG_THREAD,
+            status: DOMLEAF_STATUS_WRONG_THREAD,
             message: "the call must come from the thread that created the engine".to_owned(),
         });
     }
@@ -191,12 +191,12 @@ unsafe fn owned<'engine>(engine: *mut Engine) -> Result<&'engine Engine, CallErr
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn engine_abi_version() -> u32 {
-    ENGINE_ABI_VERSION
+pub extern "C" fn domleaf_abi_version() -> u32 {
+    DOMLEAF_ABI_VERSION
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn engine_last_error_message() -> EngineBytes {
+pub extern "C" fn domleaf_last_error_message() -> EngineBytes {
     let message = LAST_ERROR
         .with(|slot| slot.borrow().clone())
         .unwrap_or_default();
@@ -210,9 +210,9 @@ pub extern "C" fn engine_last_error_message() -> EngineBytes {
 
 /// # Safety
 ///
-/// `bytes` must come from `engine_last_error_message` and be freed once.
+/// `bytes` must come from `domleaf_last_error_message` and be freed once.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_bytes_free(bytes: EngineBytes) {
+pub unsafe extern "C" fn domleaf_bytes_free(bytes: EngineBytes) {
     if !bytes.data.is_null() {
         drop(unsafe { Box::from_raw(ptr::slice_from_raw_parts_mut(bytes.data, bytes.length)) });
     }
@@ -220,10 +220,10 @@ pub unsafe extern "C" fn engine_bytes_free(bytes: EngineBytes) {
 
 /// # Safety
 ///
-/// `callbacks` must point to a table whose functions stay callable until `engine_free`;
+/// `callbacks` must point to a table whose functions stay callable until `domleaf_free`;
 /// `output` must be writable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_new(
+pub unsafe extern "C" fn domleaf_new(
     callbacks: *const EngineHostCallbacks,
     output: *mut *mut Engine,
 ) -> u32 {
@@ -255,9 +255,9 @@ pub unsafe extern "C" fn engine_new(
 
 /// # Safety
 ///
-/// `engine` must be null or a pointer from `engine_new` that is not used afterwards.
+/// `engine` must be null or a pointer from `domleaf_new` that is not used afterwards.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_free(engine: *mut Engine) -> u32 {
+pub unsafe extern "C" fn domleaf_free(engine: *mut Engine) -> u32 {
     call(|| {
         if engine.is_null() {
             return Ok(());
@@ -277,10 +277,10 @@ pub unsafe extern "C" fn engine_free(engine: *mut Engine) -> u32 {
 
 /// # Safety
 ///
-/// `engine` must come from `engine_new`; the views and `options` must be readable and `output`
+/// `engine` must come from `domleaf_new`; the views and `options` must be readable and `output`
 /// writable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_window_open(
+pub unsafe extern "C" fn domleaf_window_open(
     engine: *mut Engine,
     html: EngineStringView,
     uri: EngineStringView,
@@ -311,9 +311,9 @@ pub unsafe extern "C" fn engine_window_open(
 
 /// # Safety
 ///
-/// `engine` must come from `engine_new`.
+/// `engine` must come from `domleaf_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_window_close(engine: *mut Engine, window: u64) -> u32 {
+pub unsafe extern "C" fn domleaf_window_close(engine: *mut Engine, window: u64) -> u32 {
     call(|| {
         unsafe { shared(engine) }?.send(Request::Close { id: window });
         Ok(())
@@ -322,9 +322,9 @@ pub unsafe extern "C" fn engine_window_close(engine: *mut Engine, window: u64) -
 
 /// # Safety
 ///
-/// `engine` must come from `engine_new`; `property` must be readable.
+/// `engine` must come from `domleaf_new`; `property` must be readable.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_model_changed(
+pub unsafe extern "C" fn domleaf_model_changed(
     engine: *mut Engine,
     object: u64,
     property: EngineStringView,
@@ -341,9 +341,9 @@ pub unsafe extern "C" fn engine_model_changed(
 
 /// # Safety
 ///
-/// `engine` must come from `engine_new`.
+/// `engine` must come from `domleaf_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_wake(engine: *mut Engine) -> u32 {
+pub unsafe extern "C" fn domleaf_wake(engine: *mut Engine) -> u32 {
     call(|| {
         unsafe { shared(engine) }?.send(Request::Posted);
         Ok(())
@@ -352,9 +352,9 @@ pub unsafe extern "C" fn engine_wake(engine: *mut Engine) -> u32 {
 
 /// # Safety
 ///
-/// `engine` must come from `engine_new`.
+/// `engine` must come from `domleaf_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_quit(engine: *mut Engine) -> u32 {
+pub unsafe extern "C" fn domleaf_quit(engine: *mut Engine) -> u32 {
     call(|| {
         unsafe { shared(engine) }?.send(Request::Quit);
         Ok(())
@@ -363,9 +363,9 @@ pub unsafe extern "C" fn engine_quit(engine: *mut Engine) -> u32 {
 
 /// # Safety
 ///
-/// `engine` must come from `engine_new`.
+/// `engine` must come from `domleaf_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn engine_run(engine: *mut Engine) -> u32 {
+pub unsafe extern "C" fn domleaf_run(engine: *mut Engine) -> u32 {
     call(|| {
         let engine = unsafe { owned(engine) }?;
         let (event_loop, events) = engine
