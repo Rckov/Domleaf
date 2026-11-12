@@ -5,8 +5,15 @@ charset = utf-8
 end_of_line = lf
 indent_style = space
 indent_size = 4
-insert_final_newline = true
+insert_final_newline = false
 trim_trailing_whitespace = true
+
+[*.rs]
+insert_final_newline = true
+
+[*.cs]
+charset = utf-8-bom
+end_of_line = crlf
 
 [*.{json,yaml,yml}]
 indent_size = 2
