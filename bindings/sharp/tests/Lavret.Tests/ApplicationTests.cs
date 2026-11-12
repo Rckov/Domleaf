@@ -1,0 +1,72 @@
+﻿using System.Runtime.ExceptionServices;
+
+namespace Lavret.Tests;
+
+public sealed class ApplicationTests
+{
+    // A process can create only one engine, so every assertion about its message loop lives in this test.
+    [Fact]
+    public void RunRethrowsTheFailureAndEndsTheDispatcherAndOpenWindows()
+    {
+        Exception? failure = null;
+        Thread ui = new(() =>
+        {
+            try
+            {
+                RunFailingLoop();
+            }
+            catch (Exception exception)
+            {
+                failure = exception;
+            }
+        });
+        ui.SetApartmentState(ApartmentState.STA);
+        ui.Start();
+        ui.Join();
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Throw(failure);
+        }
+    }
+
+    private static void RunFailingLoop()
+    {
+        using Application application = new(new Pages());
+        Window window = new("Main.html");
+        int closed = 0;
+        window.Closed += (_, _) => closed++;
+        application.Show(window);
+
+        InvalidOperationException expected = new("Posted work failed.");
+        SynchronizationContext? context = null;
+        application.Dispatcher.Post(() =>
+        {
+            context = SynchronizationContext.Current;
+            throw expected;
+        });
+
+        Assert.Same(expected, Assert.Throws<InvalidOperationException>(application.Run));
+        Assert.Equal(1, closed);
+        Assert.False(window.IsOpen);
+        Assert.False(application.Dispatcher.Post(() => { }));
+        Assert.Throws<InvalidOperationException>(() => application.Show(new Window("Main.html")));
+
+        Exception? sent = null;
+        Thread sender = new(() => sent = Record.Exception(() => context!.Send(_ => { }, null)))
+        {
+            IsBackground = true,
+        };
+        sender.Start();
+        Assert.True(sender.Join(TimeSpan.FromSeconds(10)));
+        Assert.IsType<ObjectDisposedException>(sent);
+    }
+
+    private sealed class Pages : IResourceProvider
+    {
+        public bool TryLoad(string path, out ReadOnlyMemory<byte> content)
+        {
+            content = "<!doctype html><html><body></body></html>"u8.ToArray();
+            return path == "Main.html";
+        }
+    }
+}
