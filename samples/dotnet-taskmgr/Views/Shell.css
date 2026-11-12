@@ -2,7 +2,6 @@ html,
 body {
     margin: 0;
     padding: 0;
-    overflow: hidden;
 }
 
 * {
@@ -81,7 +80,6 @@ button {
     border: 0;
     background: transparent;
     color: var(--text-secondary);
-    font-family: "Segoe MDL2 Assets";
     font-size: 10px;
     transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }

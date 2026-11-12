@@ -4,107 +4,28 @@
     line-height: 1;
 }
 
-.icon-Minimize::before {
-    content: "\E921";
-}
-
-.icon-Maximize::before {
-    content: "\E922";
-}
-
-.icon-Processes::before {
-    content: "\E8FD";
-}
-
-.icon-Performance::before {
-    content: "\E9D2";
-}
-
-.icon-History::before {
-    content: "\E81C";
-}
-
-.icon-Startup::before,
-.icon-ActionSignOut::before {
-    content: "\E7E8";
-}
-
-.icon-Users::before {
-    content: "\E716";
-}
-
-.icon-About::before {
-    content: "\E946";
-}
-
-.icon-Services::before {
-    content: "\EA86";
-}
-
-.icon-Settings::before,
-.icon-ActionOpenSettings::before {
-    content: "\E713";
-}
-
-.icon-Search::before {
-    content: "\E721";
-}
-
-.icon-Warning::before {
-    content: "\EA39";
-}
-
-.icon-Close::before,
-.icon-ActionEndTask::before,
-.icon-ActionCancel::before {
-    content: "\E711";
-}
-
-.icon-ActionRunTask::before {
-    content: "\E710";
-}
-
-.icon-RunTask::before {
-    content: "\E7C4";
-}
-
-.icon-ActionClear::before {
-    content: "\E74D";
-}
-
-.icon-ActionRefresh::before,
-.icon-ActionRestart::before {
-    content: "\E72C";
-}
-
-.icon-ActionStart::before {
-    content: "\E768";
-}
-
-.icon-ActionStop::before {
-    content: "\E71A";
-}
-
-.icon-ActionDisconnect::before {
-    content: "\E8CD";
-}
-
-.icon-ActionConfirmSignOut::before {
-    content: "\E8FB";
-}
-
-.icon-SettingsLanguage::before {
-    content: "\E774";
-}
-
-.icon-SettingsTheme::before {
-    content: "\E790";
-}
-
-.icon-SettingsInterval::before {
-    content: "\E916";
-}
-
-.icon-SettingsUnits::before {
-    content: "\E968";
-}
+.icon-minimize::before { content: "\E921"; }
+.icon-maximize::before { content: "\E922"; }
+.icon-close::before { content: "\E711"; }
+.icon-processes::before { content: "\E8FD"; }
+.icon-performance::before { content: "\E9D2"; }
+.icon-history::before { content: "\E81C"; }
+.icon-power::before { content: "\E7E8"; }
+.icon-users::before { content: "\E716"; }
+.icon-services::before { content: "\EA86"; }
+.icon-settings::before { content: "\E713"; }
+.icon-info::before { content: "\E946"; }
+.icon-search::before { content: "\E721"; }
+.icon-warning::before { content: "\EA39"; }
+.icon-add::before { content: "\E710"; }
+.icon-run::before { content: "\E7C4"; }
+.icon-delete::before { content: "\E74D"; }
+.icon-refresh::before { content: "\E72C"; }
+.icon-play::before { content: "\E768"; }
+.icon-stop::before { content: "\E71A"; }
+.icon-disconnect::before { content: "\E8CD"; }
+.icon-accept::before { content: "\E8FB"; }
+.icon-language::before { content: "\E774"; }
+.icon-theme::before { content: "\E790"; }
+.icon-timer::before { content: "\E916"; }
+.icon-units::before { content: "\E968"; }

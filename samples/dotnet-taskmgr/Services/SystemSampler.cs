@@ -154,7 +154,6 @@ internal unsafe class SystemSampler : ISystemSampler
             {
                 volumes.Add(new VolumeReading(
                     drive.Name,
-                    drive.VolumeLabel,
                     drive.TotalSize,
                     drive.AvailableFreeSpace));
             }
@@ -186,11 +185,7 @@ internal unsafe class SystemSampler : ISystemSampler
             }
 
             current[adapter.Id] = (received, sent);
-            readings.Add(new NetworkReading(
-                adapter.Name,
-                adapter.Speed,
-                download,
-                upload));
+            readings.Add(new NetworkReading(download, upload));
         }
 
         _networkBytes = current;

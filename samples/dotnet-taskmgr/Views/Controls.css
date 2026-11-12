@@ -20,7 +20,6 @@
 
 .command:hover:not(:disabled),
 .button:hover:not(:disabled) {
-    border-color: var(--border-strong);
     background: var(--surface-raised);
 }
 
