@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json.schemastore.org/template",
+  "identity": "Domleaf.Templates.DotNetApp",
+  "name": "Domleaf App",
+  "shortName": "domleaf-app",
+  "description": "Creates a Windows .NET 10 app with HTML and CSS views using a local engine checkout.",
+  "classifications": ["Desktop", "Windows"],
+  "sourceName": "StarterApp.1",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "symbols": {
+    "engine-root": {
+      "type": "parameter",
+      "datatype": "text",
+      "isRequired": true,
+      "description": "Absolute path to the engine checkout containing Cargo.toml and hosts."
+    },
+    "engineRootXml": {
+      "type": "derived",
+      "valueSource": "engine-root",
+      "valueTransform": "xml",
+      "replaces": "../.."
+    }
+  },
+  "forms": {
+    "xml": {
+      "identifier": "xmlEncode"
+    }
+  }
+}
