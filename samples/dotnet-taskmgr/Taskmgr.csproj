@@ -11,10 +11,7 @@
     <OS Condition="'$(OS)' == ''">Windows_NT</OS>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>Resources\Taskmgr.ico</ApplicationIcon>
-    <NativeProjectDirectory>$(MSBuildProjectDirectory)\..\..</NativeProjectDirectory>
-    <NativeLibrary>$(NativeProjectDirectory)\target\release\engine_native.dll</NativeLibrary>
-    <CargoExecutable Condition="Exists('$(USERPROFILE)\.cargo\bin\cargo.exe')">$(USERPROFILE)\.cargo\bin\cargo.exe</CargoExecutable>
-    <CargoExecutable Condition="'$(CargoExecutable)' == ''">cargo</CargoExecutable>
+    <NativeLibrary>$(MSBuildProjectDirectory)\..\..\target\release\engine_native.dll</NativeLibrary>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <OptimizationPreference>Size</OptimizationPreference>
@@ -51,17 +48,4 @@
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
-  <Target Name="BuildNativeLibrary"
-          BeforeTargets="PrepareForBuild"
-          Condition="'$(DesignTimeBuild)' != 'true' and '$(_IsPublishing)' != 'true'">
-    <Exec Command="&quot;$(CargoExecutable)&quot; build --release --package engine-native"
-          WorkingDirectory="$(NativeProjectDirectory)" />
-  </Target>
-  <Target Name="PublishRelease"
-          AfterTargets="Build"
-          Condition="'$(Configuration)' == 'Release' and '$(DesignTimeBuild)' != 'true' and '$(_IsPublishing)' != 'true'">
-    <MSBuild Projects="$(MSBuildProjectFullPath)"
-             Targets="Publish"
-             Properties="NoBuild=true;_IsPublishing=true" />
-  </Target>
 </Project>
