@@ -361,7 +361,7 @@ MigrationBackup/
 
 /target/
 *.pdb
-bindings/sharp/**/bin/
-bindings/sharp/**/obj/
-samples/sharp-taskmgr/bin/
-samples/sharp-taskmgr/obj/
+hosts/dotnet/**/bin/
+hosts/dotnet/**/obj/
+samples/dotnet-taskmgr/bin/
+samples/dotnet-taskmgr/obj/
