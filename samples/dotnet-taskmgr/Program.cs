@@ -43,6 +43,7 @@ internal static class Program
         services.AddSingleton<UsersViewModel>();
         services.AddSingleton<ServicesViewModel>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<TestsViewModel>();
         services.AddSingleton<MainViewModel>();
 
         using ServiceProvider provider = services.BuildServiceProvider();
@@ -54,6 +55,7 @@ internal static class Program
         application.AddComponent("taskmgr-users", _ => provider.GetRequiredService<UsersViewModel>());
         application.AddComponent("taskmgr-services", _ => provider.GetRequiredService<ServicesViewModel>());
         application.AddComponent("taskmgr-settings", _ => provider.GetRequiredService<SettingsViewModel>());
+        application.AddComponent("taskmgr-tests", _ => provider.GetRequiredService<TestsViewModel>());
 
         application.Show(new Window("Views/MainView.html")
         {

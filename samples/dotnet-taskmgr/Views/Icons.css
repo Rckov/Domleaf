@@ -13,6 +13,7 @@
 .icon-power::before { content: "\E7E8"; }
 .icon-users::before { content: "\E716"; }
 .icon-services::before { content: "\EA86"; }
+.icon-tests::before { content: "\E943"; }
 .icon-settings::before { content: "\E713"; }
 .icon-info::before { content: "\E946"; }
 .icon-search::before { content: "\E721"; }

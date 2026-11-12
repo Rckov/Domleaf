@@ -9,6 +9,7 @@
         <link rel="stylesheet" href="Table.css">
         <link rel="stylesheet" href="Performance.css">
         <link rel="stylesheet" href="Settings.css">
+        <link rel="stylesheet" href="Tests.css">
         <link rel="component" href="ProcessesView.html">
         <link rel="component" href="PerformanceView.html">
         <link rel="component" href="HistoryView.html">
@@ -16,6 +17,7 @@
         <link rel="component" href="UsersView.html">
         <link rel="component" href="ServicesView.html">
         <link rel="component" href="SettingsView.html">
+        <link rel="component" href="TestsView.html">
     </head>
     <body>
         <div class="app {Settings.Preferences.Theme}">
@@ -58,6 +60,10 @@
                             <span class="icon icon-services"></span>
                             <span class="nav-label">{Strings.NavServices}</span>
                         </button>
+                        <button class="nav-item {Page == 'Tests' ? 'active' : ''}" onclick="{Navigate('Tests')}">
+                            <span class="icon icon-tests"></span>
+                            <span class="nav-label">{Strings.NavTests}</span>
+                        </button>
                         <button class="nav-item settings-link {Page == 'Settings' ? 'active' : ''}" onclick="{Navigate('Settings')}">
                             <span class="icon icon-settings"></span>
                             <span class="nav-label">{Strings.NavSettings}</span>
@@ -72,6 +78,7 @@
                     <template if="{Page == 'Users'}"><taskmgr-users class="page"></taskmgr-users></template>
                     <template if="{Page == 'Services'}"><taskmgr-services class="page"></taskmgr-services></template>
                     <template if="{Page == 'Settings'}"><taskmgr-settings class="page"></taskmgr-settings></template>
+                    <template if="{Page == 'Tests'}"><taskmgr-tests class="page"></taskmgr-tests></template>
                 </main>
             </div>
             <template if="{RunTask.IsOpen}">
@@ -83,6 +90,7 @@
                         <input class="field" type="text" placeholder="{Strings.DialogRunPlaceholder}" value="{RunTask.Target, mode=twoway}">
                         <label class="check">
                             <input type="checkbox" checked="{RunTask.Elevated, mode=twoway}">
+                            <span class="check-mark" aria-hidden="true"></span>
                             {Strings.DialogElevated}
                         </label>
                         <p class="error" hidden="{RunTask.Error == ''}">{RunTask.Error}</p>

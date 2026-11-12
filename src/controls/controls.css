@@ -1,0 +1,148 @@
+list-box,
+tree-view {
+    display: block;
+    overflow: auto;
+}
+
+menu-list,
+context-menu {
+    display: block;
+}
+
+list-item,
+tree-item,
+menu-item {
+    display: block;
+    cursor: default;
+}
+
+menu-bar {
+    display: flex;
+}
+
+combo-box {
+    display: inline-flex;
+    align-items: center;
+    cursor: default;
+}
+
+menu-list,
+context-menu,
+combo-box > list-box {
+    position: fixed;
+    z-index: 1000;
+    min-width: 160px;
+    padding: 4px 0;
+    border: 1px solid #c8c8c8;
+    background: #ffffff;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+}
+
+menu-list:not([open]),
+context-menu:not([open]),
+combo-box:not([open]) > list-box {
+    visibility: hidden;
+}
+
+menu-bar > menu-item {
+    padding: 4px 10px;
+}
+
+menu-list > menu-item,
+context-menu > menu-item {
+    padding: 6px 24px;
+}
+
+list-item,
+tree-item {
+    padding: 4px 8px;
+}
+
+tree-item {
+    padding-left: calc(var(--level, 0) * 16px + 4px);
+}
+
+tree-toggle {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+}
+
+tree-toggle::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
+    transform: rotate(-45deg);
+}
+
+tree-item[aria-expanded="true"] > tree-toggle::before {
+    transform: rotate(45deg);
+}
+
+tree-item:not([aria-expanded]) > tree-toggle {
+    visibility: hidden;
+}
+
+menu-item[active],
+menu-bar > menu-item[open],
+list-item[active] {
+    background: #e5f1fb;
+}
+
+list-item[aria-selected="true"],
+tree-item[aria-selected="true"] {
+    background: #cce4f7;
+}
+
+menu-item[aria-disabled="true"],
+menu-item[disabled],
+list-item[disabled] {
+    color: #a0a0a0;
+}
+
+menu-list > hr,
+context-menu > hr {
+    margin: 4px 0;
+    border: 0;
+    border-top: 1px solid #e0e0e0;
+}
+
+tab-control,
+tab-panel {
+    display: block;
+}
+
+tab-control > tab-panel:not([active]) {
+    /* Inactive panels stay out of layout even when page styles set display. */
+    display: none !important;
+}
+
+tab-list {
+    display: flex;
+    border-bottom: 1px solid #c8c8c8;
+}
+
+tab-item {
+    display: block;
+    padding: 6px 10px;
+    border-bottom: 2px solid transparent;
+    cursor: default;
+}
+
+tab-item[aria-selected="true"] {
+    border-bottom-color: #3265a8;
+}
+
+tab-item:focus {
+    outline: 1px solid #3265a8;
+    outline-offset: -2px;
+}
+
+tab-item[aria-disabled="true"] {
+    color: #a0a0a0;
+}
