@@ -1,6 +1,8 @@
 use blitz_dom::{LocalName, Namespace, NodeData, NodeId, QualName};
 use blitz_html::HtmlDocument;
 
+use crate::binding::Value;
+
 pub(crate) fn html_name(name: &str) -> QualName {
     QualName::new(
         None,
@@ -47,7 +49,31 @@ pub(crate) fn vertical_extent(document: &HtmlDocument, node: NodeId) -> Option<(
 }
 
 pub(crate) fn scrollport_extent(document: &HtmlDocument, node: NodeId) -> Option<(f64, f64)> {
-    let mut current = Some(node);
+    match scroller(document, Some(node)) {
+        Some(id) => {
+            let entry = document.get_node(id)?;
+            let (top, _) = vertical_extent(document, id)?;
+            Some((
+                top + f64::from(entry.final_layout().border.top),
+                f64::from(entry.client_height()),
+            ))
+        }
+        None => {
+            let viewport = document.viewport();
+            Some((
+                document.viewport_scroll().y,
+                f64::from(viewport.window_size.1) / viewport.scale_f64(),
+            ))
+        }
+    }
+}
+
+pub(crate) fn scroll_port(document: &HtmlDocument, node: NodeId) -> Option<NodeId> {
+    scroller(document, document.get_node(node)?.parent)
+}
+
+fn scroller(document: &HtmlDocument, start: Option<NodeId>) -> Option<NodeId> {
+    let mut current = start;
     while let Some(id) = current {
         let entry = document.get_node(id)?;
         let scrolls = entry.primary_styles().is_some_and(|styles| {
@@ -55,17 +81,35 @@ pub(crate) fn scrollport_extent(document: &HtmlDocument, node: NodeId) -> Option
                 || styles.get_box().overflow_y.is_scrollable()
         });
         if scrolls {
-            let (top, _) = vertical_extent(document, id)?;
-            return Some((
-                top + f64::from(entry.final_layout().border.top),
-                f64::from(entry.client_height()),
-            ));
+            return Some(id);
         }
         current = entry.parent;
     }
-    let viewport = document.viewport();
-    Some((
-        document.viewport_scroll().y,
-        f64::from(viewport.window_size.1) / viewport.scale_f64(),
-    ))
+    None
+}
+
+pub(crate) fn value(document: &HtmlDocument, node: NodeId) -> Value {
+    let attribute = document
+        .get_node(node)
+        .and_then(|entry| entry.element_data())
+        .and_then(|element| element.attr(LocalName::from("value")));
+    match attribute {
+        Some(value) => Value::Text(value.to_owned()),
+        None => Value::Text(text_content(document, node).trim().to_owned()),
+    }
+}
+
+fn text_content(document: &HtmlDocument, node: NodeId) -> String {
+    let mut text = String::new();
+    let mut pending = vec![node];
+    while let Some(id) = pending.pop() {
+        let Some(entry) = document.get_node(id) else {
+            continue;
+        };
+        if let NodeData::Text(data) = &entry.data {
+            text.push_str(&data.content);
+        }
+        pending.extend(entry.children.iter().rev().copied());
+    }
+    text
 }

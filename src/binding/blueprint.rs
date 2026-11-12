@@ -37,9 +37,14 @@ pub(crate) enum SpecKind {
         placeholder: Rc<Placeholder>,
         markup: Rc<str>,
     },
+    Property {
+        placeholder: Rc<Placeholder>,
+        markup: Rc<str>,
+    },
     Each(Rc<EachSpec>),
     If(Rc<IfSpec>),
     Component(Rc<str>),
+    Menu(Rc<Blueprint>),
 }
 
 pub(crate) struct Spec {
@@ -54,6 +59,7 @@ pub(crate) struct EachSpec {
     pub(crate) markup: Rc<str>,
     pub(crate) blueprint: Blueprint,
     pub(crate) item_height: Option<f64>,
+    pub(crate) children: Option<Expr>,
 }
 
 pub(crate) struct IfSpec {
@@ -70,6 +76,10 @@ pub(crate) struct Blueprint {
 const BOOLEAN_ATTRIBUTES: [&str; 6] = [
     "hidden", "checked", "disabled", "selected", "readonly", "multiple",
 ];
+
+pub(crate) const SELECTIONS: [&str; 3] = ["list-box", "tree-view", "tab-control"];
+
+pub(crate) const MENU_TARGET: &str = "target";
 
 fn event_kind(attribute: &str) -> Option<EventKind> {
     match attribute {
@@ -206,9 +216,18 @@ impl Compiler<'_> {
         }
 
         for (name, value) in &attributes {
-            self.attribute(node, name, value, root, path, specs, strips);
+            self.attribute(node, &tag, name, value, root, path, specs, strips);
         }
 
+        if tag == "context-menu" {
+            let menu = self.compile(document, children);
+            specs.push(Spec {
+                root,
+                path: path.clone(),
+                kind: SpecKind::Menu(Rc::new(menu)),
+            });
+            return;
+        }
         if self.components.contains_key(&tag) || self.component_names.contains(&tag) {
             specs.push(Spec {
                 root,
@@ -243,6 +262,7 @@ impl Compiler<'_> {
     fn attribute(
         &mut self,
         node: NodeId,
+        tag: &str,
         name: &str,
         value: &str,
         root: usize,
@@ -274,6 +294,19 @@ impl Compiler<'_> {
             };
             SpecKind::Event {
                 kind,
+                placeholder: Rc::new(placeholder.clone()),
+                markup,
+            }
+        } else if name == "value" && SELECTIONS.contains(&tag) {
+            let Some(placeholder) = template.single() else {
+                self.problems.push(Problem {
+                    source: format!("attribute {name}"),
+                    markup: value.to_owned(),
+                    message: "a selection value must contain exactly one placeholder".to_owned(),
+                });
+                return;
+            };
+            SpecKind::Property {
                 placeholder: Rc::new(placeholder.clone()),
                 markup,
             }
@@ -384,6 +417,27 @@ impl Compiler<'_> {
         } else {
             None
         };
+        let children = match attributes.iter().find(|(name, _)| name == "children") {
+            Some((_, declaration)) => match parse_placeholder(declaration.trim()) {
+                Ok(placeholder) if placeholder.two_way => {
+                    self.problems
+                        .push(problem("children cannot be bound two-way".to_owned()));
+                    return None;
+                }
+                Ok(placeholder) => Some(placeholder.expr),
+                Err(message) => {
+                    self.problems.push(problem(message));
+                    return None;
+                }
+            },
+            None => None,
+        };
+        if children.is_some() && virtualized {
+            self.problems.push(problem(
+                "a template takes either children or virtualize".to_owned(),
+            ));
+            return None;
+        }
 
         let roots = contents
             .and_then(|contents| document.get_node(contents))
@@ -415,6 +469,7 @@ impl Compiler<'_> {
             markup: Rc::from(declaration),
             blueprint,
             item_height,
+            children,
         })
     }
 }

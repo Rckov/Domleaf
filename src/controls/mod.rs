@@ -1,0 +1,1052 @@
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use blitz_dom::{LocalName, NodeId, ScrollBehavior, UserAgentStylesheet};
+use blitz_html::HtmlDocument;
+use keyboard_types::{Key, Modifiers, NamedKey};
+
+use crate::binding::{BindingSet, EventKind, Value};
+use crate::dom;
+
+mod popup;
+mod tabs;
+
+use popup::{Placement, Popup};
+pub(crate) use tabs::{redirect_tab_focus, tab_click_target};
+use tabs::{TAB_CONTROL, TAB_ITEM, Tabs};
+
+const LIST_BOX: &str = "list-box";
+const LIST_ITEM: &str = "list-item";
+const TREE_VIEW: &str = "tree-view";
+const TREE_ITEM: &str = "tree-item";
+const TREE_TOGGLE: &str = "tree-toggle";
+const COMBO_BOX: &str = "combo-box";
+const MENU_BAR: &str = "menu-bar";
+const MENU_ITEM: &str = "menu-item";
+const MENU_LIST: &str = "menu-list";
+const CONTEXT_MENU: &str = "context-menu";
+
+const KINDS: [&str; 12] = [
+    LIST_BOX,
+    LIST_ITEM,
+    TREE_VIEW,
+    TREE_ITEM,
+    TREE_TOGGLE,
+    COMBO_BOX,
+    MENU_BAR,
+    MENU_ITEM,
+    MENU_LIST,
+    CONTEXT_MENU,
+    TAB_CONTROL,
+    TAB_ITEM,
+];
+const CONTAINERS: [&str; 6] = [LIST_BOX, TREE_VIEW, MENU_BAR, MENU_LIST, CONTEXT_MENU, TAB_CONTROL];
+
+static STYLE: LazyLock<UserAgentStylesheet> =
+    LazyLock::new(|| UserAgentStylesheet::parse(include_str!("controls.css")));
+
+pub(crate) fn install(document: &mut HtmlDocument) {
+    document.add_user_agent_stylesheet(STYLE.clone());
+}
+
+/// Whether a click on `target` lands on a disabled item and must not run its command.
+pub(crate) fn blocks(document: &HtmlDocument, target: NodeId) -> bool {
+    closest(document, target, &[MENU_ITEM, LIST_ITEM, TAB_ITEM])
+        .is_some_and(|item| disabled(document, item))
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Command {
+    Up,
+    Down,
+    Left,
+    Right,
+    Home,
+    End,
+    Enter,
+    Space,
+    Escape,
+    Tab,
+    Toggle,
+}
+
+impl Command {
+    fn of(key: &Key, modifiers: Modifiers) -> Option<Self> {
+        let alt = modifiers.contains(Modifiers::ALT);
+        Some(match key {
+            Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) if alt => Self::Toggle,
+            Key::Named(NamedKey::ArrowUp) => Self::Up,
+            Key::Named(NamedKey::ArrowDown) => Self::Down,
+            Key::Named(NamedKey::ArrowLeft) => Self::Left,
+            Key::Named(NamedKey::ArrowRight) => Self::Right,
+            Key::Named(NamedKey::Home) => Self::Home,
+            Key::Named(NamedKey::End) => Self::End,
+            Key::Named(NamedKey::Enter) => Self::Enter,
+            Key::Named(NamedKey::Escape) => Self::Escape,
+            Key::Named(NamedKey::Tab) => Self::Tab,
+            Key::Named(NamedKey::F4) => Self::Toggle,
+            Key::Character(text) if text == " " => Self::Space,
+            _ => return None,
+        })
+    }
+}
+
+/// Open popups and selection state for controls without a value binding.
+pub(crate) struct Controls {
+    popups: Vec<Popup>,
+    selections: HashMap<NodeId, Value>,
+    dirty: bool,
+}
+
+impl Controls {
+    pub(crate) fn new() -> Self {
+        Self {
+            popups: Vec::new(),
+            selections: HashMap::new(),
+            dirty: true,
+        }
+    }
+
+    /// Brings roles, selection and enabled state up to date; returns whether the document changed.
+    pub(crate) fn sync(
+        &mut self,
+        document: &mut HtmlDocument,
+        mut bindings: Option<&mut BindingSet>,
+    ) -> bool {
+        let changed = bindings
+            .as_deref_mut()
+            .is_some_and(BindingSet::take_changed);
+        if !changed && !self.dirty {
+            return false;
+        }
+        self.dirty = false;
+        self.selections
+            .retain(|node, _| document.get_node(*node).is_some());
+        let mut updates = Vec::new();
+        if let Some(bindings) = bindings.as_deref_mut() {
+            for popup in self.popups.iter_mut().filter(|popup| popup.fresh) {
+                popup.fresh = false;
+                for item in items(document, popup.element, MENU_ITEM) {
+                    let enabled = bindings.can_click(item) != Some(false);
+                    updates.push((item, "aria-disabled", (!enabled).then_some("true")));
+                }
+            }
+        }
+        let mut changed = false;
+        let mut pending = vec![document.root_node().id];
+        while let Some(node) = pending.pop() {
+            let Some(entry) = document.get_node(node) else {
+                continue;
+            };
+            pending.extend(entry.children.iter().copied());
+            let Some(kind) = kind(document, node) else {
+                continue;
+            };
+            match kind {
+                TAB_CONTROL => {
+                    if let Some(tabs) = Tabs::read(document, node) {
+                        let selected = self.selection(bindings.as_deref(), node);
+                        let before = document.get_focussed_node_id();
+                        changed |= tabs.sync(document, node, selected.as_ref());
+                        if let Some(bindings) = bindings.as_deref_mut() {
+                            bindings.focus_changed(
+                                document,
+                                before,
+                                document.get_focussed_node_id(),
+                            );
+                        }
+                    }
+                }
+                LIST_BOX | TREE_VIEW => {
+                    let (role, item_kind) = if kind == LIST_BOX {
+                        ("listbox", LIST_ITEM)
+                    } else {
+                        ("tree", TREE_ITEM)
+                    };
+                    updates.push((node, "role", Some(role)));
+                    if closest(document, node, &[COMBO_BOX]).is_none()
+                        && attribute(document, node, "tabindex").is_none()
+                    {
+                        updates.push((node, "tabindex", Some("0")));
+                    }
+                    let bindings = bindings.as_deref();
+                    let selected = self.selection(bindings, node);
+                    for item in items(document, node, item_kind) {
+                        if item_kind == LIST_ITEM {
+                            updates.push((item, "role", Some("option")));
+                        }
+                        let on = selected.as_ref().is_some_and(|selected| {
+                            !matches!(selected, Value::Null)
+                                && item_value(document, bindings, item, node)
+                                    .equals(selected)
+                                    .unwrap_or(false)
+                        });
+                        updates.push((item, "aria-selected", on.then_some("true")));
+                    }
+                }
+                COMBO_BOX => {
+                    updates.push((node, "role", Some("combobox")));
+                    if attribute(document, node, "tabindex").is_none() {
+                        updates.push((node, "tabindex", Some("0")));
+                    }
+                    let open = attribute(document, node, "open").is_some();
+                    updates.push((
+                        node,
+                        "aria-expanded",
+                        Some(if open { "true" } else { "false" }),
+                    ));
+                }
+                MENU_BAR => updates.push((node, "role", Some("menubar"))),
+                MENU_LIST | CONTEXT_MENU => updates.push((node, "role", Some("menu"))),
+                MENU_ITEM => {
+                    updates.push((node, "role", Some("menuitem")));
+                    let popup = submenu(document, node).is_some();
+                    updates.push((node, "aria-haspopup", popup.then_some("menu")));
+                }
+                _ => {}
+            }
+        }
+        for (node, name, value) in updates {
+            changed |= set(document, node, name, value);
+        }
+        changed
+    }
+
+    /// Places the next measured popup and requests layout before placing its descendants.
+    pub(crate) fn position(&mut self, document: &mut HtmlDocument) -> bool {
+        let generation = document.tree().geometry_generation();
+        let mut layout_pending = false;
+        for level in 0..self.popups.len() {
+            let popup = &self.popups[level];
+            let Some(node) = document.get_node(popup.element) else {
+                self.close_from(document, level);
+                return true;
+            };
+            if document.get_node(popup.owner).is_none() {
+                self.close_from(document, level);
+                return true;
+            }
+            // Scrolling also advances the generation. The popup and its ancestors must
+            // have consumed their style mutations before their boxes can be measured.
+            layout_pending |= node.has_snapshot();
+            let Some(measure_after) = popup.measure_after else {
+                continue;
+            };
+            if generation == measure_after || layout_pending {
+                return false;
+            }
+            if let Some(style) = popup.position_style(document) {
+                set(document, popup.element, "style", Some(&style));
+                self.popups[level].measure_after = None;
+            } else {
+                self.close_from(document, level);
+            }
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn pointer_down(&mut self, document: &mut HtmlDocument, x: f32, y: f32) {
+        let Some(root) = self.popups.first().map(|popup| popup.owner) else {
+            return;
+        };
+        let host = match kind(document, root) {
+            Some(MENU_ITEM) => closest(document, root, &[MENU_BAR]),
+            Some(COMBO_BOX) => Some(root),
+            _ => None,
+        };
+        let hit = document.hit(x, y).map(|hit| hit.node_id);
+        let keep = hit.is_some_and(|hit| {
+            self.popups
+                .iter()
+                .any(|popup| within(document, hit, popup.element))
+                || host.is_some_and(|host| within(document, hit, host))
+        });
+        if !keep {
+            self.close_from(document, 0);
+        }
+    }
+
+    pub(crate) fn pointer_move(&mut self, document: &mut HtmlDocument, x: f32, y: f32) {
+        let Some(root) = self.popups.first().map(|popup| popup.element) else {
+            return;
+        };
+        if kind(document, root) == Some(LIST_BOX) {
+            return;
+        }
+        let Some(item) = document
+            .hit(x, y)
+            .and_then(|hit| closest(document, hit.node_id, &[MENU_ITEM]))
+        else {
+            return;
+        };
+        let Some(container) = container(document, item) else {
+            return;
+        };
+        if kind(document, container) == Some(MENU_BAR) {
+            if self.popups[0].owner != item
+                && !disabled(document, item)
+                && let Some(list) = submenu(document, item)
+            {
+                self.close_from(document, 0);
+                self.open(document, item, list, Placement::Below { anchor: item, fit: false });
+            }
+            return;
+        }
+        let Some(level) = self.level_of(container) else {
+            return;
+        };
+        self.activate(document, level, Some(item));
+        if self.popups.get(level + 1).map(|popup| popup.owner) == Some(item) {
+            return;
+        }
+        self.close_from(document, level + 1);
+        if !disabled(document, item)
+            && let Some(list) = submenu(document, item)
+        {
+            self.open(document, item, list, Placement::Beside(item));
+        }
+    }
+
+    pub(crate) fn wheel(&mut self, document: &mut HtmlDocument, x: f32, y: f32) {
+        if self.popups.is_empty() {
+            return;
+        }
+        let hit = document.hit(x, y).map(|hit| hit.node_id);
+        let inside = hit.is_some_and(|hit| {
+            self.popups
+                .iter()
+                .any(|popup| within(document, hit, popup.element))
+        });
+        if !inside {
+            self.close_from(document, 0);
+        }
+    }
+
+    pub(crate) fn click(
+        &mut self,
+        document: &mut HtmlDocument,
+        mut bindings: Option<&mut BindingSet>,
+        target: NodeId,
+    ) {
+        if let Some((control, item)) = tab_click_target(document, target)
+            && let Some(tabs) = Tabs::read(document, control)
+        {
+            self.select_tab(document, bindings, &tabs, control, item);
+            return;
+        }
+        if let Some(toggle) = closest(document, target, &[TREE_TOGGLE]) {
+            if let (Some(row), Some(bindings)) = (parent(document, toggle), bindings.as_deref_mut()) {
+                toggle_row(bindings, row, None);
+            }
+            return;
+        }
+        if let Some(item) = closest(document, target, &[LIST_ITEM, TREE_ITEM])
+            && !disabled(document, item)
+            && let Some(selection) = container(document, item)
+                .filter(|node| matches!(kind(document, *node), Some(LIST_BOX | TREE_VIEW)))
+        {
+            self.select(document, bindings, selection, item);
+            match closest(document, selection, &[COMBO_BOX]) {
+                Some(combo) => {
+                    self.close_from(document, 0);
+                    document.set_focus_to(combo);
+                }
+                None => {
+                    document.set_focus_to(selection);
+                }
+            }
+            return;
+        }
+        if let Some(combo) = closest(document, target, &[COMBO_BOX]) {
+            let open = self.popups.first().is_some_and(|popup| popup.owner == combo);
+            self.close_from(document, 0);
+            if !open {
+                self.open_combo(document, combo);
+            }
+            document.set_focus_to(combo);
+            return;
+        }
+        let Some(item) = closest(document, target, &[MENU_ITEM]) else {
+            return;
+        };
+        if disabled(document, item) {
+            return;
+        }
+        let Some(container) = container(document, item) else {
+            return;
+        };
+        match submenu(document, item) {
+            Some(list) if kind(document, container) == Some(MENU_BAR) => {
+                let open = self.popups.first().is_some_and(|popup| popup.owner == item);
+                self.close_from(document, 0);
+                if !open {
+                    self.open(document, item, list, Placement::Below { anchor: item, fit: false });
+                }
+            }
+            Some(list) => {
+                if let Some(level) = self.level_of(container)
+                    && self.popups.get(level + 1).map(|popup| popup.owner) != Some(item)
+                {
+                    self.close_from(document, level + 1);
+                    self.open(document, item, list, Placement::Beside(item));
+                }
+            }
+            None => self.close_from(document, 0),
+        }
+    }
+
+    pub(crate) fn double_click(
+        &mut self,
+        document: &HtmlDocument,
+        bindings: Option<&mut BindingSet>,
+        target: NodeId,
+    ) {
+        if closest(document, target, &[TREE_TOGGLE]).is_none()
+            && let Some(row) = closest(document, target, &[TREE_ITEM])
+            && let Some(bindings) = bindings
+        {
+            toggle_row(bindings, row, None);
+        }
+    }
+
+    pub(crate) fn context_menu(
+        &mut self,
+        document: &mut HtmlDocument,
+        bindings: Option<&mut BindingSet>,
+        target: NodeId,
+        x: f32,
+        y: f32,
+    ) {
+        let mut node = Some(target);
+        let mut id = None;
+        while let Some(current) = node {
+            if let Some(value) = attribute(document, current, "context-menu") {
+                id = Some(value.to_owned());
+                break;
+            }
+            node = parent(document, current);
+        }
+        let Some(menu) = id.and_then(|id| document.get_element_by_id(&id)) else {
+            return;
+        };
+        if kind(document, menu) != Some(CONTEXT_MENU) {
+            return;
+        }
+        if let Some(bindings) = bindings {
+            let value = bindings.entry_value(document, target);
+            bindings.set_menu_target(menu, value);
+        }
+        self.close_from(document, 0);
+        self.open(
+            document,
+            menu,
+            menu,
+            Placement::At(f64::from(x), f64::from(y)),
+        );
+    }
+
+    /// Handles a key for an open popup or a focused control; returns whether the key was used.
+    pub(crate) fn key(
+        &mut self,
+        document: &mut HtmlDocument,
+        bindings: Option<&mut BindingSet>,
+        key: &Key,
+        modifiers: Modifiers,
+    ) -> bool {
+        let Some(command) = Command::of(key, modifiers) else {
+            return false;
+        };
+        if let Some(top) = self.popups.last() {
+            let level = self.popups.len() - 1;
+            return if kind(document, top.element) == Some(LIST_BOX) {
+                self.open_combo_key(document, bindings, command)
+            } else {
+                self.menu_key(document, bindings, level, command)
+            };
+        }
+        let Some(focus) = document.get_focussed_node_id() else {
+            return false;
+        };
+        if let Some(control) = document.get_node(focus).and_then(tabs::owner) {
+            if modifiers.intersects(
+                Modifiers::ALT | Modifiers::CONTROL | Modifiers::META | Modifiers::SHIFT,
+            ) {
+                return false;
+            }
+            if let Some(tabs) = Tabs::read(document, control)
+                && let Some(item) = tabs.navigate(document, focus, command)
+            {
+                return self.select_tab(document, bindings, &tabs, control, item);
+            }
+            return false;
+        }
+        let Some(control) = closest(document, focus, &[COMBO_BOX, LIST_BOX, TREE_VIEW]) else {
+            return false;
+        };
+        match kind(document, control) {
+            Some(COMBO_BOX) => self.combo_key(document, bindings, control, command),
+            Some(TREE_VIEW) => self.tree_key(document, bindings, control, command),
+            _ => self.list_key(document, bindings, control, command),
+        }
+    }
+
+    fn combo_key(
+        &mut self,
+        document: &mut HtmlDocument,
+        bindings: Option<&mut BindingSet>,
+        combo: NodeId,
+        command: Command,
+    ) -> bool {
+        match command {
+            Command::Toggle | Command::Enter | Command::Space => {
+                self.open_combo(document, combo);
+                true
+            }
+            Command::Up | Command::Down => {
+                if let Some(list) = combo_list(document, combo) {
+                    self.list_key(document, bindings, list, command);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn open_combo_key(
+        &mut self,
+        document: &mut HtmlDocument,
+        bindings: Option<&mut BindingSet>,
+        command: Command,
+    ) -> bool {
+        let list = self.popups[0].element;
+        let combo = self.popups[0].owner;
+        match command {
+            Command::Up | Command::Down | Command::Home | Command::End => {
+                self.move_active(document, 0, command);
+                true
+            }
+            Command::Enter | Command::Space => {
+                if let Some(item) = active(document, list, LIST_ITEM) {
+                    self.select(document, bindings, list, item);
+                }
+                self.close_from(document, 0);
+                document.set_focus_to(combo);
+                true
+            }
+            Command::Escape | Command::Toggle => {
+                self.close_from(document, 0);
+                document.set_focus_to(combo);
+                true
+            }
+            Command::Tab => {
+                self.close_from(document, 0);
+                false
+            }
+            Command::Left | Command::Right => false,
+        }
+    }
+
+    fn menu_key(
+        &mut self,
+        document: &mut HtmlDocument,
+        bindings: Option<&mut BindingSet>,
+        level: usize,
+        command: Command,
+    ) -> bool {
+        let popup = self.popups[level].element;
+        let bar = kind(document, self.popups[0].owner)
+            .filter(|kind| *kind == MENU_ITEM)
+            .and_then(|_| closest(document, self.popups[0].owner, &[MENU_BAR]));
+        match command {
+            Command::Up | Command::Down | Command::Home | Command::End => {
+                self.move_active(document, level, command);
+            }
+            Command::Right => match active(document, popup, MENU_ITEM)
+                .filter(|item| !disabled(document, *item))
+                .and_then(|item| submenu(document, item).map(|list| (item, list)))
+            {
+                Some((item, list)) => {
+                    self.close_from(document, level + 1);
+                    self.open(document, item, list, Placement::Beside(item));
+                    self.move_active(document, level + 1, Command::Home);
+                }
+                None => {
+                    if let Some(bar) = bar {
+                        self.switch_bar(document, bar, true);
+                    }
+                }
+            },
+            Command::Left => {
+                if level > 0 {
+                    self.close_from(document, level);
+                } else if let Some(bar) = bar {
+                    self.switch_bar(document, bar, false);
+                }
+            }
+            Command::Enter | Command::Space => {
+                let Some(item) =
+                    active(document, popup, MENU_ITEM).filter(|item| !disabled(document, *item))
+                else {
+                    return true;
+                };
+                match submenu(document, item) {
+                    Some(list) => {
+                        self.close_from(document, level + 1);
+                        self.open(document, item, list, Placement::Beside(item));
+                        self.move_active(document, level + 1, Command::Home);
+                    }
+                    None => {
+                        if let Some(bindings) = bindings {
+                            bindings.handle_event(document, item, EventKind::Click, None);
+                        }
+                        self.close_from(document, 0);
+                    }
+                }
+            }
+            Command::Escape => self.close_from(document, level),
+            Command::Tab => {
+                self.close_from(document, 0);
+                return false;
+            }
+            Command::Toggle => return false,
+        }
+        true
+    }
+
+    fn list_key(
+        &mut self,
+        document: &mut HtmlDocument,
+        bindings: Option<&mut BindingSet>,
+        list: NodeId,
+        command: Command,
+    ) -> bool {
+        let candidates = enabled_items(document, list, LIST_ITEM);
+        let current = selected(document, &candidates);
+        let Some(index) = step(current, candidates.len(), command) else {
+            return false;
+        };
+        self.select(document, bindings, list, candidates[index]);
+        reveal(document, candidates[index]);
+        true
+    }
+
+    fn tree_key(
+        &mut self,
+        document: &mut HtmlDocument,
+        bindings: Option<&mut BindingSet>,
+        tree: NodeId,
+        command: Command,
+    ) -> bool {
+        let Some(bindings) = bindings else {
+            return false;
+        };
+        let rows = items(document, tree, TREE_ITEM);
+        let current = selected(document, &rows);
+        let index = match (command, current) {
+            (Command::Right, Some(index)) => {
+                let Some(state) = bindings.tree_row(rows[index]) else {
+                    return true;
+                };
+                if state.branch && !state.expanded {
+                    bindings.expand(rows[index], true);
+                    return true;
+                }
+                if !state.branch {
+                    return true;
+                }
+                (index + 1).min(rows.len() - 1)
+            }
+            (Command::Left, Some(index)) => {
+                let Some(state) = bindings.tree_row(rows[index]) else {
+                    return true;
+                };
+                if state.branch && state.expanded {
+                    bindings.expand(rows[index], false);
+                    return true;
+                }
+                let parent = rows[..index].iter().rposition(|row| {
+                    bindings
+                        .tree_row(*row)
+                        .is_some_and(|row| row.depth + 1 == state.depth)
+                });
+                match parent {
+                    Some(parent) => parent,
+                    None => return true,
+                }
+            }
+            (Command::Enter, Some(index)) => {
+                toggle_row(bindings, rows[index], None);
+                return true;
+            }
+            _ => match step(current, rows.len(), command) {
+                Some(index) => index,
+                None => return false,
+            },
+        };
+        self.select(document, Some(bindings), tree, rows[index]);
+        reveal(document, rows[index]);
+        true
+    }
+
+    fn select(
+        &mut self,
+        document: &mut HtmlDocument,
+        bindings: Option<&mut BindingSet>,
+        selection: NodeId,
+        item: NodeId,
+    ) {
+        let value = item_value(document, bindings.as_deref(), item, selection);
+        self.write_selection(bindings, selection, value);
+        let item_kind = if kind(document, selection) == Some(TREE_VIEW) {
+            TREE_ITEM
+        } else {
+            LIST_ITEM
+        };
+        for other in items(document, selection, item_kind) {
+            set(
+                document,
+                other,
+                "aria-selected",
+                (other == item).then_some("true"),
+            );
+        }
+    }
+
+    fn select_tab(
+        &mut self,
+        document: &mut HtmlDocument,
+        mut bindings: Option<&mut BindingSet>,
+        tabs: &Tabs,
+        control: NodeId,
+        item: NodeId,
+    ) -> bool {
+        let Some(value) = tabs.value(document, item) else {
+            return false;
+        };
+        self.write_selection(
+            bindings.as_deref_mut(),
+            control,
+            Value::Text(value.to_owned()),
+        );
+        let before = document.get_focussed_node_id();
+        document.set_focus_to(item);
+        if let Some(bindings) = bindings {
+            bindings.focus_changed(document, before, document.get_focussed_node_id());
+        }
+        true
+    }
+
+    fn write_selection(
+        &mut self,
+        bindings: Option<&mut BindingSet>,
+        selection: NodeId,
+        value: Value,
+    ) {
+        match bindings {
+            Some(bindings) if bindings.selection(selection).is_some() => {
+                bindings.select(selection, value);
+            }
+            _ => {
+                self.selections.insert(selection, value);
+            }
+        }
+        self.dirty = true;
+    }
+
+    fn selection(&self, bindings: Option<&BindingSet>, node: NodeId) -> Option<Value> {
+        bindings
+            .and_then(|bindings| bindings.selection(node))
+            .or_else(|| self.selections.get(&node).cloned())
+    }
+
+    fn open_combo(&mut self, document: &mut HtmlDocument, combo: NodeId) {
+        let Some(list) = combo_list(document, combo) else {
+            return;
+        };
+        self.close_from(document, 0);
+        self.open(document, combo, list, Placement::Below { anchor: combo, fit: true });
+        let candidates = enabled_items(document, list, LIST_ITEM);
+        let current = selected(document, &candidates).or((!candidates.is_empty()).then_some(0));
+        self.activate(document, 0, current.map(|index| candidates[index]));
+    }
+
+    fn switch_bar(&mut self, document: &mut HtmlDocument, bar: NodeId, forward: bool) {
+        let entries: Vec<NodeId> = items(document, bar, MENU_ITEM)
+            .into_iter()
+            .filter(|item| !disabled(document, *item) && submenu(document, *item).is_some())
+            .collect();
+        let Some(index) = entries
+            .iter()
+            .position(|item| *item == self.popups[0].owner)
+        else {
+            return;
+        };
+        let next = if forward {
+            (index + 1) % entries.len()
+        } else {
+            (index + entries.len() - 1) % entries.len()
+        };
+        let item = entries[next];
+        let Some(list) = submenu(document, item) else {
+            return;
+        };
+        self.close_from(document, 0);
+        self.open(document, item, list, Placement::Below { anchor: item, fit: false });
+        self.move_active(document, 0, Command::Home);
+    }
+
+    fn open(
+        &mut self,
+        document: &mut HtmlDocument,
+        owner: NodeId,
+        element: NodeId,
+        placement: Placement,
+    ) {
+        let popup = Popup::new(owner, element, placement, document.tree().geometry_generation());
+        let style = popup.hidden_style(document);
+        set(document, element, "open", Some(""));
+        set(document, owner, "open", Some(""));
+        set(document, element, "style", Some(&style));
+        self.popups.push(popup);
+        self.dirty = true;
+    }
+
+    fn close_from(&mut self, document: &mut HtmlDocument, level: usize) {
+        if level >= self.popups.len() {
+            return;
+        }
+        for popup in self.popups.drain(level..).rev() {
+            set(document, popup.element, "open", None);
+            set(document, popup.owner, "open", None);
+            set(document, popup.element, "style", None);
+            let item_kind = popup_items(document, popup.element);
+            for item in items(document, popup.element, item_kind) {
+                set(document, item, "active", None);
+            }
+        }
+        self.dirty = true;
+    }
+
+    fn level_of(&self, element: NodeId) -> Option<usize> {
+        self.popups
+            .iter()
+            .position(|popup| popup.element == element)
+    }
+
+    fn activate(&mut self, document: &mut HtmlDocument, level: usize, item: Option<NodeId>) {
+        let element = self.popups[level].element;
+        let item_kind = popup_items(document, element);
+        for other in items(document, element, item_kind) {
+            set(
+                document,
+                other,
+                "active",
+                (Some(other) == item).then_some(""),
+            );
+        }
+        if let Some(item) = item {
+            reveal(document, item);
+        }
+    }
+
+    fn move_active(&mut self, document: &mut HtmlDocument, level: usize, command: Command) {
+        let Some(element) = self.popups.get(level).map(|popup| popup.element) else {
+            return;
+        };
+        let item_kind = popup_items(document, element);
+        let candidates = enabled_items(document, element, item_kind);
+        let current = candidates
+            .iter()
+            .position(|item| attribute(document, *item, "active").is_some());
+        let next = match (command, current) {
+            (Command::Down, Some(index)) => Some((index + 1) % candidates.len()),
+            (Command::Up, Some(index)) => {
+                Some((index + candidates.len() - 1) % candidates.len())
+            }
+            _ => step(current, candidates.len(), command),
+        };
+        self.activate(document, level, next.map(|index| candidates[index]));
+    }
+}
+
+fn step(current: Option<usize>, count: usize, command: Command) -> Option<usize> {
+    if count == 0 {
+        return None;
+    }
+    Some(match (command, current) {
+        (Command::Home, _) | (Command::Down, None) => 0,
+        (Command::End, _) | (Command::Up, None) => count - 1,
+        (Command::Down, Some(index)) => (index + 1).min(count - 1),
+        (Command::Up, Some(index)) => index.saturating_sub(1),
+        _ => return None,
+    })
+}
+
+fn toggle_row(bindings: &mut BindingSet, row: NodeId, expanded: Option<bool>) {
+    if let Some(state) = bindings.tree_row(row)
+        && state.branch
+    {
+        bindings.expand(row, expanded.unwrap_or(!state.expanded));
+    }
+}
+
+fn item_value(
+    document: &HtmlDocument,
+    bindings: Option<&BindingSet>,
+    item: NodeId,
+    selection: NodeId,
+) -> Value {
+    match bindings {
+        Some(bindings) => bindings.item_value(document, item, selection),
+        None => dom::value(document, item),
+    }
+}
+
+fn kind(document: &HtmlDocument, node: NodeId) -> Option<&'static str> {
+    let name = &document.get_node(node)?.element_data()?.name.local;
+    KINDS.into_iter().find(|kind| **name == **kind)
+}
+
+fn attribute<'a>(document: &'a HtmlDocument, node: NodeId, name: &str) -> Option<&'a str> {
+    document
+        .get_node(node)?
+        .element_data()?
+        .attr(LocalName::from(name))
+}
+
+fn set(document: &mut HtmlDocument, node: NodeId, name: &str, value: Option<&str>) -> bool {
+    if attribute(document, node, name) == value {
+        return false;
+    }
+    let mut mutator = document.mutate();
+    match value {
+        Some(value) => mutator.set_attribute(node, dom::attribute_name(name), value),
+        None => mutator.clear_attribute(node, dom::attribute_name(name)),
+    }
+    true
+}
+
+fn parent(document: &HtmlDocument, node: NodeId) -> Option<NodeId> {
+    document.get_node(node)?.parent
+}
+
+fn closest(document: &HtmlDocument, node: NodeId, kinds: &[&str]) -> Option<NodeId> {
+    let mut current = Some(node);
+    while let Some(id) = current {
+        if kind(document, id).is_some_and(|kind| kinds.contains(&kind)) {
+            return Some(id);
+        }
+        current = parent(document, id);
+    }
+    None
+}
+
+fn within(document: &HtmlDocument, node: NodeId, ancestor: NodeId) -> bool {
+    let mut current = Some(node);
+    while let Some(id) = current {
+        if id == ancestor {
+            return true;
+        }
+        current = parent(document, id);
+    }
+    false
+}
+
+fn container(document: &HtmlDocument, item: NodeId) -> Option<NodeId> {
+    closest(document, parent(document, item)?, &CONTAINERS)
+}
+
+fn items(document: &HtmlDocument, container: NodeId, item_kind: &str) -> Vec<NodeId> {
+    let mut found = Vec::new();
+    let mut pending: Vec<NodeId> = document
+        .get_node(container)
+        .map(|node| node.children.iter().rev().copied().collect())
+        .unwrap_or_default();
+    while let Some(node) = pending.pop() {
+        let Some(entry) = document.get_node(node) else {
+            continue;
+        };
+        let kind = kind(document, node);
+        if kind == Some(item_kind) {
+            found.push(node);
+        }
+        if kind.is_some_and(|kind| CONTAINERS.contains(&kind)) {
+            continue;
+        }
+        pending.extend(entry.children.iter().rev().copied());
+    }
+    found
+}
+
+fn enabled_items(document: &HtmlDocument, container: NodeId, item_kind: &str) -> Vec<NodeId> {
+    items(document, container, item_kind)
+        .into_iter()
+        .filter(|item| !disabled(document, *item))
+        .collect()
+}
+
+fn popup_items(document: &HtmlDocument, element: NodeId) -> &'static str {
+    if kind(document, element) == Some(LIST_BOX) {
+        LIST_ITEM
+    } else {
+        MENU_ITEM
+    }
+}
+
+fn selected(document: &HtmlDocument, items: &[NodeId]) -> Option<usize> {
+    items
+        .iter()
+        .position(|item| attribute(document, *item, "aria-selected") == Some("true"))
+}
+
+fn active(document: &HtmlDocument, container: NodeId, item_kind: &str) -> Option<NodeId> {
+    items(document, container, item_kind)
+        .into_iter()
+        .find(|item| attribute(document, *item, "active").is_some())
+}
+
+fn submenu(document: &HtmlDocument, item: NodeId) -> Option<NodeId> {
+    document
+        .get_node(item)?
+        .children
+        .iter()
+        .copied()
+        .find(|child| kind(document, *child) == Some(MENU_LIST))
+}
+
+fn combo_list(document: &HtmlDocument, combo: NodeId) -> Option<NodeId> {
+    let mut pending = vec![combo];
+    while let Some(node) = pending.pop() {
+        let entry = document.get_node(node)?;
+        if node != combo && kind(document, node) == Some(LIST_BOX) {
+            return Some(node);
+        }
+        pending.extend(entry.children.iter().rev().copied());
+    }
+    None
+}
+
+fn disabled(document: &HtmlDocument, node: NodeId) -> bool {
+    attribute(document, node, "disabled").is_some()
+        || attribute(document, node, "aria-disabled") == Some("true")
+}
+
+fn reveal(document: &mut HtmlDocument, item: NodeId) {
+    let Some(port) = dom::scroll_port(document, item) else {
+        return;
+    };
+    let (Some(item), Some(port_rect)) = (
+        document.get_client_bounding_rect(item),
+        document.get_client_bounding_rect(port),
+    ) else {
+        return;
+    };
+    let above = item.y - port_rect.y;
+    let below = item.y + item.height - port_rect.y - port_rect.height;
+    if above < 0.0 {
+        document.scroll_by(port, 0.0, above, ScrollBehavior::Instant);
+    } else if below > 0.0 {
+        document.scroll_by(port, 0.0, below, ScrollBehavior::Instant);
+    }
+}
