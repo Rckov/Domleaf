@@ -6,10 +6,7 @@ namespace Taskmgr.Services;
 
 internal class SettingsStore : ISettingsStore
 {
-    private readonly string _path = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Taskmgr",
-        "settings.json");
+    private readonly string _path = Path.Combine(AppContext.BaseDirectory, "settings.json");
 
     public AppSettings Load()
     {
@@ -25,7 +22,6 @@ internal class SettingsStore : ISettingsStore
 
     public void Save(AppSettings settings)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         using FileStream stream = File.Create(_path);
         JsonSerializer.Serialize(stream, settings, SettingsJson.Default.AppSettings);
     }
