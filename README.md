@@ -2,7 +2,7 @@
 
 **Desktop interfaces with HTML and CSS, without a WebView.**
 
-Domleaf is a UI framework for desktop applications. Write views in HTML and CSS, then bind them to properties and commands in your application. Domleaf renders the views in a native window and updates them when the application reports a change.
+Domleaf renders HTML and CSS in a desktop window. Bind text and input fields to model properties and connect user actions to commands in your application. Domleaf provides bindings for .NET and C++.
 
 ## Features
 
@@ -16,7 +16,7 @@ Domleaf is a UI framework for desktop applications. Write views in HTML and CSS,
 This view renders one row per item in `Processes`. Right-click a row and choose **End process** to pass that row's process to the application's `StopProcess` command.
 
 ```html
-<section>
+<section class="processes">
     <h2>Processes</h2>
     <label for="process-query">Search</label>
     <input id="process-query" type="text" value="{Query, mode=twoway}">
@@ -44,17 +44,36 @@ Typing in the search field updates `Query`. The application decides how to filte
 }
 ```
 
-## Task Manager sample
+## Getting started
 
-The [Task Manager sample](samples/dotnet-taskmgr) shows how views, styles and application code fit together. Its [controls page](samples/dotnet-taskmgr/Views/TestsView.html) demonstrates menus, tabs, trees and selection controls. The [page model](samples/dotnet-taskmgr/ViewModels/TestsViewModel.cs) supplies their data and commands. The sample uses the .NET bindings.
+The .NET template is available as [Domleaf.Templates](https://www.nuget.org/packages/Domleaf.Templates).
 
-## Project status
+```sh
+dotnet new install Domleaf.Templates
+dotnet new domleaf-app -n MyApp
+```
 
-Domleaf is in development and currently targets Windows x64. It implements a subset of HTML and CSS for desktop interfaces. See the [markup reference](docs/MARKUP.md#limits) for rendering limits.
+## Language support
+
+- [x] .NET 10
+- [x] C++
+- [ ] Python
+- [ ] Java
+- [ ] Rust
+
+## Platforms
+
+- [x] Windows x64
+- [ ] Linux
+- [ ] macOS
+
+> [!WARNING]
+> Domleaf is still in development. See the [markup reference](docs/MARKUP.md#limits) for rendering limits.
 
 ## Documentation
 
 - [Markup, bindings and controls](docs/MARKUP.md)
+- [C++ bindings](hosts/cpp)
 - [.NET bindings](hosts/dotnet/src/Domleaf)
 - [C API](native/include/domleaf.h)
 
