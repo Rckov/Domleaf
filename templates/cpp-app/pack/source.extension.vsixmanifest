@@ -15,7 +15,7 @@
     <Dependencies />
     <Prerequisites>
         <Prerequisite Id="Microsoft.VisualStudio.Component.VC.Tools.x86.x64" Version="[18.0,19.0)" DisplayName="MSVC C++ x64/x86 build tools" />
-        <Prerequisite Id="Microsoft.VisualStudio.Component.Vcpkg" Version="[18.0,19.0)" DisplayName="vcpkg package manager" />
+        <Prerequisite Id="Microsoft.VisualStudio.Component.NuGet" Version="[18.0,19.0)" DisplayName="NuGet package manager" />
     </Prerequisites>
     <Assets>
         <Asset Type="Microsoft.VisualStudio.ProjectTemplate" Path="ProjectTemplates" />

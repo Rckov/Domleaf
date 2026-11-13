@@ -54,14 +54,24 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Build and pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           cargo build --locked --release --package domleaf-native
           dotnet publish samples/dotnet-taskmgr/Taskmgr.csproj -c Release -o artifacts/taskmgr
           cargo install --locked --version 0.9.3 --features cli cargo-about
           cargo about generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
+
+          $cppBuild = 'target/cpp-sdk'
+          cmake -S hosts/cpp -B $cppBuild -G 'Visual Studio 18 2026' -A x64 `
+              -DCMAKE_POLICY_DEFAULT_CMP0141=NEW '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=$<$<CONFIG:Debug>:Embedded>'
+          cmake --build $cppBuild --config Debug
+          cmake --build $cppBuild --config Release
+
           dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o artifacts
           dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o artifacts
+          nuget pack hosts/cpp/pack/Domleaf.Cpp.nuspec -BasePath "$env:GITHUB_WORKSPACE" -Properties "cppBuild=$cppBuild" -Version $env:VERSION -OutputDirectory artifacts -NonInteractive
 
       - name: Get Microsoft VSSDK BuildTools
         run: |

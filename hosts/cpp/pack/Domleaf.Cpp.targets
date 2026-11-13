@@ -1,0 +1,22 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+    <PropertyGroup Condition="'$(Platform)' == 'x64'">
+        <DomleafCppLibrary Condition="'$(UseDebugLibraries)' == 'true'">domleaf_cppd.lib</DomleafCppLibrary>
+        <DomleafCppLibrary Condition="'$(UseDebugLibraries)' != 'true'">domleaf_cpp.lib</DomleafCppLibrary>
+    </PropertyGroup>
+    <ItemDefinitionGroup Condition="'$(Platform)' == 'x64'">
+        <ClCompile>
+            <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+        </ClCompile>
+        <Link>
+            <AdditionalDependencies>$(MSBuildThisFileDirectory)lib\$(DomleafCppLibrary);$(MSBuildThisFileDirectory)lib\domleafnative.dll.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+        </Link>
+    </ItemDefinitionGroup>
+    <ItemGroup Condition="'$(Platform)' == 'x64' and '$(ConfigurationType)' != 'StaticLibrary'">
+        <CopyFileToFolders Include="$(MSBuildThisFileDirectory)bin\domleafnative.dll">
+            <DestinationFolders>$(OutDir)</DestinationFolders>
+        </CopyFileToFolders>
+    </ItemGroup>
+    <Target Name="DomleafCheckPlatform" BeforeTargets="PrepareForBuild" Condition="'$(Platform)' != 'x64'">
+        <Error Text="Domleaf.Cpp requires the x64 platform." />
+    </Target>
+</Project>

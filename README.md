@@ -46,12 +46,20 @@ Typing in the search field updates `Query`. The application decides how to filte
 
 ## Getting started
 
+### .NET
+
 The .NET template is available as [Domleaf.Templates](https://www.nuget.org/packages/Domleaf.Templates).
 
 ```sh
 dotnet new install Domleaf.Templates
 dotnet new domleaf-app -n MyApp
 ```
+
+### C++
+
+Install [Domleaf C++ Templates](https://marketplace.visualstudio.com/items?itemName=Rckov.domleaf-cpp-templates) from Visual Studio Marketplace. In Visual Studio 2026, choose **Create a new project** and select **Domleaf C++ App**.
+
+Build and run for x64. The template installs the prebuilt [Domleaf.Cpp](https://www.nuget.org/packages/Domleaf.Cpp) package when you create the project.
 
 ## Language support
 

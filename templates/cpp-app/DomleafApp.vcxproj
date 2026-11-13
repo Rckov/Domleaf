@@ -24,14 +24,6 @@
         <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
     </PropertyGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
-    <PropertyGroup>
-        <UseBundledVcpkg Condition="'$(VcpkgPropsImported)' != 'true'">true</UseBundledVcpkg>
-        <VcpkgRoot Condition="'$(VcpkgRoot)' == ''">$(VCInstallDir)vcpkg\</VcpkgRoot>
-        <VcpkgEnableManifest>true</VcpkgEnableManifest>
-        <VcpkgTriplet>x64-windows</VcpkgTriplet>
-        <VcpkgInstalledDir Condition="'$(VcpkgInstalledDir)' == ''">$(MSBuildProjectDirectory)\vcpkg_installed\</VcpkgInstalledDir>
-    </PropertyGroup>
-    <Import Project="$(VcpkgRoot)scripts\buildsystems\msbuild\vcpkg.props" Condition="'$(UseBundledVcpkg)' == 'true'" />
     <ItemDefinitionGroup>
         <ClCompile>
             <LanguageStandard>stdcpp20</LanguageStandard>
@@ -42,7 +34,7 @@
         </ClCompile>
         <Link>
             <SubSystem>Windows</SubSystem>
-            <AdditionalDependencies>ole32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+            <AdditionalDependencies>user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
         </Link>
     </ItemDefinitionGroup>
     <ItemGroup>
@@ -50,9 +42,6 @@
         <ResourceCompile Include="views.rc" />
         <None Include="Views\MainView.html" />
         <None Include="Views\MainView.css" />
-        <None Include="vcpkg.json" />
-        <None Include="vcpkg-configuration.json" />
     </ItemGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-    <Import Project="$(VcpkgRoot)scripts\buildsystems\msbuild\vcpkg.targets" Condition="'$(UseBundledVcpkg)' == 'true'" />
 </Project>
