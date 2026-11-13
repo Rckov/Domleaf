@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  VSSDK_VERSION: 18.12.1606
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 
@@ -60,8 +63,21 @@ jobs:
           dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o artifacts
           dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o artifacts
 
+      - name: Get Microsoft VSSDK BuildTools
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP "domleaf-vssdk"
+          $version = $env:VSSDK_VERSION
+          $package = Join-Path $env:RUNNER_TEMP "domleaf-vssdk.zip"
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$version/microsoft.vssdk.buildtools.$version.nupkg" -OutFile $package
+          Expand-Archive -LiteralPath $package -DestinationPath $sdk
+          "VSSDK_PATH=$sdk/tools/VSSDK" >> $env:GITHUB_ENV
+
       - name: Package Visual Studio project template
-        run: dotnet msbuild templates/cpp-app/pack/Domleaf.Templates.proj "/p:OutputPath=$env:GITHUB_WORKSPACE/artifacts/"
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild/Current/Bin/amd64/MSBuild.exe
+          if (!$msbuild) { throw "MSBuild is missing from Visual Studio." }
+          & $msbuild templates/cpp-app/pack/Domleaf.Templates.proj "/p:VsSdkPath=$env:VSSDK_PATH" "/p:OutputPath=$env:GITHUB_WORKSPACE/artifacts/"
 
       - name: Build an app from the packaged .NET template
         env:
@@ -189,10 +205,15 @@ jobs:
           name: release-artifacts
           path: artifacts
 
+      - name: Get Microsoft VSSDK BuildTools
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP "domleaf-vssdk"
+          $version = $env:VSSDK_VERSION
+          $package = Join-Path $env:RUNNER_TEMP "domleaf-vssdk.zip"
+          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$version/microsoft.vssdk.buildtools.$version.nupkg" -OutFile $package
+          Expand-Archive -LiteralPath $package -DestinationPath $sdk
+          "VSSDK_PATH=$sdk/tools/VSSDK" >> $env:GITHUB_ENV
+
       - name: Publish VSIX with OIDC
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
-          $publisher = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VSSDK -find VSSDK/VisualStudioIntegration/Tools/Bin/VsixPublisher.exe
-          if (!$publisher) { throw "VsixPublisher.exe is missing from the Visual Studio SDK." }
-          & $publisher publish -oidc -payload artifacts/Domleaf.Cpp.Templates.vsix -publishManifest templates/cpp-app/pack/publishManifest.json
+          & "$env:VSSDK_PATH/bin/VsixPublisher.exe" publish -oidc -payload artifacts/Domleaf.Cpp.Templates.vsix -publishManifest templates/cpp-app/pack/publishManifest.json

@@ -7,6 +7,8 @@
         <ExtensionDirectory>$(IntermediateOutputPath)extension/</ExtensionDirectory>
     </PropertyGroup>
 
+    <UsingTask TaskName="GenerateFileManifest" AssemblyFile="$(VsSdkPath)/Microsoft.VisualStudio.Sdk.BuildTasks.dll" />
+
     <ItemGroup>
         <TemplateFile Include="../DomleafApp.*;../main.cpp;../views.rc;../vcpkg*.json" />
         <ViewFile Include="../Views/*" />
@@ -19,15 +21,18 @@
         <ZipDirectory SourceDirectory="$(TemplateDirectory)"
                       DestinationFile="$(ExtensionDirectory)ProjectTemplates/DomleafApp.zip"
                       Overwrite="true" />
-        <Copy SourceFiles="[Content_Types].xml;../DomleafApp.ico;../../../LICENSE"
+        <Copy SourceFiles="../DomleafApp.ico;../../../LICENSE"
               DestinationFolder="$(ExtensionDirectory)" />
         <Copy SourceFiles="source.extension.vsixmanifest" DestinationFiles="$(ExtensionDirectory)extension.vsixmanifest" />
         <XmlPoke XmlInputPath="$(ExtensionDirectory)extension.vsixmanifest"
                  Namespaces="&lt;Namespace Prefix='vs' Uri='http://schemas.microsoft.com/developer/vsx-schema/2011' /&gt;"
                  Query="/vs:PackageManifest/vs:Metadata/vs:Identity/@Version"
                  Value="$(Version)" />
-        <ZipDirectory SourceDirectory="$(ExtensionDirectory)"
-                      DestinationFile="$(OutputPath)Domleaf.Cpp.Templates.vsix"
-                      Overwrite="true" />
+        <ItemGroup>
+            <VsixSourceItem Include="$(ExtensionDirectory)DomleafApp.ico;$(ExtensionDirectory)LICENSE" />
+            <VsixSourceItem Include="$(ExtensionDirectory)ProjectTemplates/DomleafApp.zip" VSIXSubPath="ProjectTemplates" />
+        </ItemGroup>
+        <GenerateFileManifest FileItems="@(VsixSourceItem)" FileManifest="$(IntermediateOutputPath)files.json" />
+        <Exec Command="&quot;$(VsSdkPath)/bin/VsixUtil.exe&quot; package -sourceManifest &quot;$(ExtensionDirectory)extension.vsixmanifest&quot; -files &quot;$(IntermediateOutputPath)files.json&quot; -outputPath &quot;$(OutputPath)Domleaf.Cpp.Templates.vsix&quot; -vsixSchemaPath &quot;$(VsSdkPath)/schemas&quot; -is64BitBuild -targetSdkVersion 18.12 -update" />
     </Target>
 </Project>

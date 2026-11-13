@@ -25,9 +25,13 @@
     </PropertyGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
     <PropertyGroup>
+        <UseBundledVcpkg Condition="'$(VcpkgPropsImported)' != 'true'">true</UseBundledVcpkg>
+        <VcpkgRoot Condition="'$(VcpkgRoot)' == ''">$(VCInstallDir)vcpkg\</VcpkgRoot>
         <VcpkgEnableManifest>true</VcpkgEnableManifest>
         <VcpkgTriplet>x64-windows</VcpkgTriplet>
+        <VcpkgInstalledDir Condition="'$(VcpkgInstalledDir)' == ''">$(MSBuildProjectDirectory)\vcpkg_installed\</VcpkgInstalledDir>
     </PropertyGroup>
+    <Import Project="$(VcpkgRoot)scripts\buildsystems\msbuild\vcpkg.props" Condition="'$(UseBundledVcpkg)' == 'true'" />
     <ItemDefinitionGroup>
         <ClCompile>
             <LanguageStandard>stdcpp20</LanguageStandard>
@@ -50,4 +54,5 @@
         <None Include="vcpkg-configuration.json" />
     </ItemGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+    <Import Project="$(VcpkgRoot)scripts\buildsystems\msbuild\vcpkg.targets" Condition="'$(UseBundledVcpkg)' == 'true'" />
 </Project>
