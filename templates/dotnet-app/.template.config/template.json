@@ -3,7 +3,7 @@
   "identity": "Domleaf.Templates.DotNetApp",
   "name": "Domleaf App",
   "shortName": "domleaf-app",
-  "description": "Creates a Windows .NET 10 app with HTML and CSS views powered by Domleaf.",
+  "description": "Create a Windows desktop application with HTML and CSS views powered by Domleaf.",
   "classifications": ["Desktop", "Windows"],
   "sourceName": "StarterApp.1",
   "preferNameDirectory": true,

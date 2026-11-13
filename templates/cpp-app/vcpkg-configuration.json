@@ -1,0 +1,17 @@
+{
+  "default-registry": {
+    "kind": "git",
+    "repository": "https://github.com/microsoft/vcpkg",
+    "baseline": "3d22b64585ca026e881728fd87e541c23a611a43"
+  },
+  "registries": [
+    {
+      "kind": "git",
+      "repository": "https://github.com/Rckov/Domleaf.git",
+      "baseline": "ccfb176c6628412f4f5ee61c5dc67bee91be7d70",
+      "packages": [
+        "domleaf"
+      ]
+    }
+  ]
+}
