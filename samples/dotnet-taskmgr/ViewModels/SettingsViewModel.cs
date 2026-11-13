@@ -41,7 +41,7 @@ internal partial class SettingsViewModel : ObservableObject
 
     public string Platform { get; } = RuntimeInformation.OSDescription;
 
-    public string Version { get; } = typeof(SettingsViewModel).Assembly.GetName().Version!.ToString(3);
+    public string Version { get; } = typeof(Application).Assembly.GetName().Version!.ToString(3);
 
     public IRelayCommand SetLanguage { get; }
 

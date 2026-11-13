@@ -16,7 +16,7 @@ use crate::dom;
 mod tree;
 mod virtualize;
 
-use tree::{Tree, TreeRow};
+use tree::{Tree, TreeEntry, TreeRow};
 use virtualize::Virtual;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -115,7 +115,7 @@ pub(crate) struct BindingSet {
     selections: HashMap<NodeId, usize>,
     items: HashMap<NodeId, Rc<ScopeNode>>,
     menus: HashMap<NodeId, Rc<ScopeNode>>,
-    rows: HashMap<NodeId, usize>,
+    rows: HashMap<NodeId, TreeEntry>,
     changed: bool,
     pub(crate) problems: Vec<Problem>,
 }

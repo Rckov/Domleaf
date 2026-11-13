@@ -14,6 +14,7 @@ internal static class Program
             Title = "StarterApp.1",
             Width = 720,
             Height = 480,
+            IconPath = Path.Combine(AppContext.BaseDirectory, "DomleafApp.ico"),
         });
         application.Run();
     }

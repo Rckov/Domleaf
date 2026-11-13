@@ -1,0 +1,77 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Folder Name="/hosts/">
+    <Project Path="hosts/cpp/DomleafCpp.vcxproj" Id="077bbd1c-819c-492d-af17-f2c95ef75a7d" />
+    <Project Path="hosts/dotnet/src/Domleaf/Domleaf.csproj" />
+    <Project Path="hosts/dotnet/src/Domleaf.Generators/Domleaf.Generators.csproj" />
+    <Project Path="hosts/dotnet/tests/Domleaf.Tests.csproj" />
+  </Folder>
+  <Folder Name="/native/">
+    <File Path="native/Cargo.toml" />
+    <File Path="native/about.toml" />
+    <File Path="native/licenses.hbs" />
+  </Folder>
+  <Folder Name="/native/include/">
+    <File Path="native/include/domleaf.h" />
+  </Folder>
+  <Folder Name="/native/src/">
+    <File Path="native/src/lib.rs" />
+    <File Path="native/src/app.rs" />
+    <File Path="native/src/model.rs" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/cpp-taskmrg/TaskmgrCpp.vcxproj" Id="d332b18d-897b-4d8c-bf92-06d768115d02" />
+    <Project Path="samples/dotnet-taskmgr/Taskmgr.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <File Path="src/lib.rs" />
+    <File Path="src/dom.rs" />
+    <File Path="src/page.rs" />
+  </Folder>
+  <Folder Name="/src/binding/">
+    <File Path="src/binding/blueprint.rs" />
+    <File Path="src/binding/eval.rs" />
+    <File Path="src/binding/expression.rs" />
+    <File Path="src/binding/mod.rs" />
+    <File Path="src/binding/set.rs" />
+    <File Path="src/binding/value.rs" />
+  </Folder>
+  <Folder Name="/src/binding/set/">
+    <File Path="src/binding/set/tree.rs" />
+    <File Path="src/binding/set/virtualize.rs" />
+  </Folder>
+  <Folder Name="/src/controls/">
+    <File Path="src/controls/mod.rs" />
+    <File Path="src/controls/popup.rs" />
+    <File Path="src/controls/tabs.rs" />
+  </Folder>
+  <Folder Name="/templates/cpp-app/">
+    <File Path="templates/cpp-app/DomleafApp.vcxproj" />
+    <File Path="templates/cpp-app/DomleafApp.vstemplate" />
+    <File Path="templates/cpp-app/DomleafApp.ico" />
+    <File Path="templates/cpp-app/main.cpp" />
+    <File Path="templates/cpp-app/views.rc" />
+  </Folder>
+  <Folder Name="/templates/cpp-app/Views/">
+    <File Path="templates/cpp-app/Views/MainView.html" />
+    <File Path="templates/cpp-app/Views/MainView.css" />
+  </Folder>
+  <Folder Name="/templates/dotnet-app/">
+    <Project Path="templates/dotnet-app/pack/Domleaf.Templates.csproj" />
+    <File Path="templates/dotnet-app/StarterApp.1.csproj" />
+  </Folder>
+  <Folder Name="/templates/dotnet-app/.template.config/">
+    <File Path="templates/dotnet-app/.template.config/template.json" />
+  </Folder>
+  <Folder Name="/tests/">
+    <File Path="tests/binding.rs" />
+  </Folder>
+  <Folder Name="/xtask/">
+    <File Path="xtask/Cargo.toml" />
+  </Folder>
+  <Folder Name="/xtask/src/">
+    <File Path="xtask/src/main.rs" />
+  </Folder>
+</Solution>

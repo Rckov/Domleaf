@@ -27,6 +27,7 @@
     <ItemGroup>
       <TfmSpecificPackageFile Include="../.template.config/template.json" PackagePath="content/dotnet-app/.template.config/" />
       <TfmSpecificPackageFile Include="../Program.cs" PackagePath="content/dotnet-app/" />
+      <TfmSpecificPackageFile Include="../DomleafApp.ico" PackagePath="content/dotnet-app/" />
       <TfmSpecificPackageFile Include="../ViewModels/*.cs" PackagePath="content/dotnet-app/ViewModels/" />
       <TfmSpecificPackageFile Include="../Views/*.html;../Views/*.css" PackagePath="content/dotnet-app/Views/" />
       <TfmSpecificPackageFile Include="$(TemplateProject)" PackagePath="content/dotnet-app/" />

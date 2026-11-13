@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
@@ -84,10 +84,14 @@ pub(crate) struct App {
     shell: BlitzApplication<VelloHybridWindowRenderer>,
     host: Rc<NativeModelHost>,
     shared: Arc<Shared>,
-    windows: HashMap<WindowId, u64>,
-    frameless: HashSet<WindowId>,
+    windows: HashMap<WindowId, OpenWindow>,
     edge: Option<ResizeDirection>,
     ready: bool,
+}
+
+struct OpenWindow {
+    id: u64,
+    custom_resize: bool,
 }
 
 impl App {
@@ -102,7 +106,6 @@ impl App {
             host,
             shared,
             windows: HashMap::new(),
-            frameless: HashSet::new(),
             edge: None,
             ready: false,
         }
@@ -123,7 +126,7 @@ impl App {
                     options,
                 } => self.open(event_loop, id, &html, &uri, root, &options),
                 Request::Close { id } => {
-                    let window = self.windows.iter().find(|(_, open)| **open == id);
+                    let window = self.windows.iter().find(|(_, window)| window.id == id);
                     if let Some((&window_id, _)) = window {
                         self.shell.handle_blitz_shell_event(
                             event_loop,
@@ -186,15 +189,23 @@ impl App {
         let mut view = View::init(config, event_loop, &self.shell.proxy);
         view.resume();
         view.window.set_title(&options.title);
-        self.windows.insert(view.window_id(), id);
-        if options.custom_chrome && options.resizable {
-            self.frameless.insert(view.window_id());
-        }
-        self.shell.windows.insert(view.window_id(), view);
+        let window = view.window_id();
+        self.windows.insert(
+            window,
+            OpenWindow {
+                id,
+                custom_resize: options.custom_chrome && options.resizable,
+            },
+        );
+        self.shell.windows.insert(window, view);
     }
 
     fn resizes(&mut self, window: WindowId, event: &WindowEvent) -> bool {
-        if !self.frameless.contains(&window) {
+        if self
+            .windows
+            .get(&window)
+            .is_none_or(|window| !window.custom_resize)
+        {
             return false;
         }
         let Some(view) = self.shell.windows.get(&window) else {
@@ -238,9 +249,8 @@ impl App {
     }
 
     fn forget(&mut self, window: WindowId) {
-        self.frameless.remove(&window);
-        if let Some(id) = self.windows.remove(&window) {
-            self.closed(id);
+        if let Some(window) = self.windows.remove(&window) {
+            self.closed(window.id);
         }
     }
 }

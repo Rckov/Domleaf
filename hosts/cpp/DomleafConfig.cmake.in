@@ -1,0 +1,11 @@
+@PACKAGE_INIT@
+
+if(NOT TARGET Domleaf::Native)
+    add_library(Domleaf::Native SHARED IMPORTED)
+    set_target_properties(Domleaf::Native PROPERTIES
+        IMPORTED_LOCATION "@PACKAGE_CMAKE_INSTALL_BINDIR@/domleafnative.dll"
+        IMPORTED_IMPLIB "@PACKAGE_CMAKE_INSTALL_LIBDIR@/domleafnative.dll.lib")
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/DomleafTargets.cmake")
+check_required_components(Domleaf)

@@ -13,12 +13,12 @@ internal unsafe class ProcessIcons : IProcessIcons
     private const uint UseAttributes = 0x10;
     private const uint NormalFile = 0x80;
 
-    private readonly IPngWriter _png;
+    private readonly PngWriter _png;
     private readonly TaskmgrResources _resources;
     private readonly Dictionary<string, string> _byPath = new(StringComparer.OrdinalIgnoreCase);
     private string? _generic;
 
-    public ProcessIcons(IPngWriter png, TaskmgrResources resources, ISnapshotLoop loop)
+    public ProcessIcons(PngWriter png, TaskmgrResources resources, ISnapshotLoop loop)
     {
         _png = png;
         _resources = resources;

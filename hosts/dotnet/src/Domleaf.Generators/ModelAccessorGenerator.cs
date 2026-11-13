@@ -23,7 +23,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         using Stream stream = typeof(ModelAccessorGenerator).Assembly
             .GetManifestResourceStream("Domleaf.Generators.Accessor.cs.template")!;
         using StreamReader reader = new(stream);
-        return reader.ReadToEnd();
+        return reader.ReadToEnd().Replace("\r\n", "\n");
     });
 
     private static readonly DiagnosticDescriptor s_unsupportedType = new(
@@ -128,7 +128,6 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             ? string.Empty
             : $"namespace {model.NamespaceName};\n\n";
         string source = s_accessorTemplate.Value
-            .Replace("\r\n", "\n")
             .Replace("{{Namespace}}\n", namespaceDeclaration)
             .Replace("{{Accessor}}", model.TypeName + "Accessor")
             .Replace("{{ModelType}}", model.TypeDisplayName)

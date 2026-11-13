@@ -772,7 +772,7 @@ dependencies = [
 
 [[package]]
 name = "domleaf-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "blitz-dom",
  "blitz-html",
@@ -782,7 +782,7 @@ dependencies = [
 
 [[package]]
 name = "domleaf-native"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyrender_vello_hybrid",
  "blitz-paint",
@@ -4623,7 +4623,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.2.0"
 
 [[package]]
 name = "yeslogic-fontconfig-sys"
