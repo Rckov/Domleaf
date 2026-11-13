@@ -1,0 +1,46 @@
+﻿<component name="taskmgr-history">
+    <template>
+        <header class="header">
+            <div class="heading">
+                <h1>{Strings.NavHistory}</h1>
+                <p>{Strings.HistorySubtitle}</p>
+            </div>
+            <div class="toolbar">
+                <label class="search">
+                    <span class="icon icon-search"></span>
+                    <input type="search" placeholder="{Strings.SearchPlaceholder}" value="{Search, mode=twoway}">
+                </label>
+                <button class="command" onclick="{Clear}"><span class="icon icon-delete"></span>{Strings.ActionClear}</button>
+            </div>
+        </header>
+        <section class="data-panel">
+            <table class="data-table history-table {Descending ? 'descending' : ''} table-head">
+                <colgroup><col><col><col><col><col></colgroup>
+                <thead><tr>
+                    <th><button class="sort-button {SortColumn == 'Name' ? 'sorted' : ''}" onclick="{Sort('Name')}">{Strings.ColumnName}</button></th>
+                    <th>{Strings.ColumnStatus}</th>
+                    <th class="numeric"><button class="sort-button {SortColumn == 'Cpu' ? 'sorted' : ''}" onclick="{Sort('Cpu')}">{Strings.ColumnCpuTime}</button></th>
+                    <th class="numeric"><button class="sort-button {SortColumn == 'Read' ? 'sorted' : ''}" onclick="{Sort('Read')}">{Strings.ColumnRead}</button></th>
+                    <th class="numeric"><button class="sort-button {SortColumn == 'Written' ? 'sorted' : ''}" onclick="{Sort('Written')}">{Strings.ColumnWritten}</button></th>
+                </tr></thead>
+            </table>
+            <div class="table-scroll">
+                <table class="data-table history-table">
+                    <colgroup><col><col><col><col><col></colgroup>
+                    <tbody>
+                        <template each="entry in Usage" virtualize item-height="40">
+                            <tr class="data-row">
+                                <td><div class="identity"><span class="chip avatar-{entry.Name | avatar}">{entry.Name | initial}</span><span>{entry.Name}</span></div></td>
+                                <td class="muted"><span hidden="{entry.Running}">{Strings.StatusEnded}</span></td>
+                                <td class="numeric">{entry.Cpu | duration}</td>
+                                <td class="numeric">{entry.Read | size}</td>
+                                <td class="numeric">{entry.Written | size}</td>
+                            </tr>
+                        </template>
+                        <tr class="empty-row" hidden="{Usage.Count != 0}"><td colspan="5">{Strings.EmptyRows}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </template>
+</component>

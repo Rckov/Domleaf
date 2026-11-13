@@ -1,0 +1,51 @@
+﻿<component name="taskmgr-services">
+    <template>
+        <header class="header">
+            <div class="heading">
+                <h1>{Strings.NavServices}</h1>
+                <p>{Latest.Services.Count | count} {Strings.CountServices}</p>
+            </div>
+            <div class="toolbar">
+                <label class="search">
+                    <span class="icon icon-search"></span>
+                    <input type="search" placeholder="{Strings.SearchPlaceholder}" value="{Search, mode=twoway}">
+                </label>
+                <button class="command" onclick="{Start}"><span class="icon icon-play"></span>{Strings.ActionStart}</button>
+                <button class="command" onclick="{Stop}"><span class="icon icon-stop"></span>{Strings.ActionStop}</button>
+                <button class="command" onclick="{Restart}"><span class="icon icon-refresh"></span>{Strings.ActionRestart}</button>
+            </div>
+        </header>
+        <div class="infobar" hidden="{Error == ''}">
+            <span class="icon icon-warning"></span>
+            <span class="infobar-text">{Error}</span>
+            <button class="infobar-close" onclick="{DismissError}" aria-label="{Strings.ActionCancel}"><span class="icon icon-close"></span></button>
+        </div>
+        <section class="data-panel">
+            <table class="data-table services-table {Descending ? 'descending' : ''} table-head">
+                <colgroup><col><col><col><col></colgroup>
+                <thead><tr>
+                    <th><button class="sort-button {SortColumn == 'Name' ? 'sorted' : ''}" onclick="{Sort('Name')}">{Strings.ColumnName}</button></th>
+                    <th>{Strings.ColumnService}</th>
+                    <th class="numeric"><button class="sort-button {SortColumn == 'Pid' ? 'sorted' : ''}" onclick="{Sort('Pid')}">{Strings.ColumnPid}</button></th>
+                    <th><button class="sort-button {SortColumn == 'State' ? 'sorted' : ''}" onclick="{Sort('State')}">{Strings.ColumnState}</button></th>
+                </tr></thead>
+            </table>
+            <div class="table-scroll">
+                <table class="data-table services-table">
+                    <colgroup><col><col><col><col></colgroup>
+                    <tbody>
+                        <template each="service in Services" virtualize item-height="40">
+                            <tr class="data-row {Selected == service ? 'selected' : ''}" onclick="{Select(service)}">
+                                <td><div class="identity"><span class="chip avatar-{service.DisplayName | avatar}">{service.DisplayName | initial}</span><span>{service.DisplayName}</span></div></td>
+                                <td class="muted truncate">{service.Name}</td>
+                                <td class="numeric muted">{service.Pid | pid}</td>
+                                <td><span class="state {service.State | serviceTone}">{service.State | service}</span></td>
+                            </tr>
+                        </template>
+                        <tr class="empty-row" hidden="{Services.Count != 0}"><td colspan="4">{Strings.EmptyRows}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </template>
+</component>

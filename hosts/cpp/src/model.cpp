@@ -1,0 +1,42 @@
+#include <domleaf/application.hpp>
+
+#include <utility>
+
+namespace domleaf {
+
+Value Model::get(std::string_view name) const {
+    throw std::invalid_argument("Unknown property: " + std::string(name));
+}
+
+void Model::set(std::string_view name, const Value&) {
+    throw std::invalid_argument("Property is not writable: " + std::string(name));
+}
+
+std::optional<std::size_t> Model::size() const { return std::nullopt; }
+
+Value Model::at(std::size_t) const {
+    throw std::invalid_argument("The model is not a collection.");
+}
+
+std::string Model::display() const { return {}; }
+bool Model::equals(const Model& other) const { return this == &other; }
+
+Command::Command(Action action, Predicate enabled)
+    : action_(std::move(action)), enabled_(std::move(enabled)) {
+    if (!action_) {
+        throw std::invalid_argument("A command requires an action.");
+    }
+}
+
+bool Command::can_execute(const Value& parameter) const {
+    return !enabled_ || enabled_(parameter);
+}
+
+void Command::execute(const Value& parameter) const { action_(parameter); }
+
+Error::Error(std::uint32_t status, const std::string& message)
+    : std::runtime_error(message), status_(status) {}
+
+std::uint32_t Error::status() const noexcept { return status_; }
+
+}

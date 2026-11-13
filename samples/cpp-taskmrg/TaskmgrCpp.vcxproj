@@ -1,0 +1,129 @@
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{D332B18D-897B-4D8C-BF92-06D768115D02}</ProjectGuid>
+    <Keyword>Win32Proj</Keyword>
+    <RootNamespace>Taskmgr</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetName>Taskmgr</TargetName>
+    <OutDir>$(MSBuildThisFileDirectory)bin\$(Configuration)\$(Platform)\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)obj\$(Configuration)\$(Platform)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup>
+    <NativeDirectory>$(MSBuildThisFileDirectory)..\..\target\release\</NativeDirectory>
+    <CargoManifest>$(MSBuildThisFileDirectory)..\..\Cargo.toml</CargoManifest>
+    <TaskmgrVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(CargoManifest)')), '(?m)^version = "([0-9]+\.[0-9]+\.[0-9]+)"\r?$').Groups[1].Value)</TaskmgrVersion>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <WarningLevel>Level4</WarningLevel>
+      <ConformanceMode>true</ConformanceMode>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;TASKMGR_VERSION="$(TaskmgrVersion)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(MSBuildThisFileDirectory)src;..\..\hosts\cpp\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>Resources;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalLibraryDirectories>$(NativeDirectory);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>domleafnative.dll.lib;advapi32.lib;iphlpapi.lib;ole32.lib;pdh.lib;psapi.lib;runtimeobject.lib;shell32.lib;user32.lib;windowscodecs.lib;wtsapi32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\converters.cpp" />
+    <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\model.cpp" />
+    <ClCompile Include="src\pages\controls.cpp" />
+    <ClCompile Include="src\pages\history.cpp" />
+    <ClCompile Include="src\pages\main_page.cpp" />
+    <ClCompile Include="src\pages\performance.cpp" />
+    <ClCompile Include="src\pages\processes.cpp" />
+    <ClCompile Include="src\pages\run_task.cpp" />
+    <ClCompile Include="src\pages\services.cpp" />
+    <ClCompile Include="src\pages\settings.cpp" />
+    <ClCompile Include="src\pages\startup.cpp" />
+    <ClCompile Include="src\pages\users.cpp" />
+    <ClCompile Include="src\services\administration.cpp" />
+    <ClCompile Include="src\services\resources.cpp" />
+    <ClCompile Include="src\services\system.cpp" />
+    <ClCompile Include="src\services\windows.cpp" />
+    <ClCompile Include="src\task_manager.cpp" />
+    <ClInclude Include="src\model.hpp" />
+    <ClInclude Include="src\pages\controls.hpp" />
+    <ClInclude Include="src\pages\history.hpp" />
+    <ClInclude Include="src\pages\main_page.hpp" />
+    <ClInclude Include="src\pages\page.hpp" />
+    <ClInclude Include="src\pages\performance.hpp" />
+    <ClInclude Include="src\pages\processes.hpp" />
+    <ClInclude Include="src\pages\run_task.hpp" />
+    <ClInclude Include="src\pages\services.hpp" />
+    <ClInclude Include="src\pages\settings.hpp" />
+    <ClInclude Include="src\pages\startup.hpp" />
+    <ClInclude Include="src\pages\users.hpp" />
+    <ClInclude Include="src\services\administration.hpp" />
+    <ClInclude Include="src\services\resources.hpp" />
+    <ClInclude Include="src\services\system.hpp" />
+    <ClInclude Include="src\services\windows.hpp" />
+    <ClInclude Include="src\task_manager.hpp" />
+    <ResourceCompile Include="Resources\taskmgr.rc" />
+    <None Include="Views\Controls.css" />
+    <None Include="Views\HistoryView.html" />
+    <None Include="Views\Icons.css" />
+    <None Include="Views\MainView.html" />
+    <None Include="Views\Performance.css" />
+    <None Include="Views\PerformanceView.html" />
+    <None Include="Views\ProcessesView.html" />
+    <None Include="Views\ServicesView.html" />
+    <None Include="Views\Settings.css" />
+    <None Include="Views\SettingsView.html" />
+    <None Include="Views\Shell.css" />
+    <None Include="Views\StartupView.html" />
+    <None Include="Views\Table.css" />
+    <None Include="Views\Tests.css" />
+    <None Include="Views\TestsView.html" />
+    <None Include="Views\Theme.css" />
+    <None Include="Views\UsersView.html" />
+    <None Include="Localization\Languages\en.json" />
+    <None Include="Localization\Languages\ru.json" />
+    <None Include="Localization\Languages\zh-CN.json" />
+    <None Include="Resources\Taskmgr.ico" />
+    <None Include="Resources\Taskmgr.png" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\hosts\cpp\DomleafCpp.vcxproj">
+      <Project>{077BBD1C-819C-492D-AF17-F2C95EF75A7D}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Target Name="CheckNativeLibrary" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(NativeDirectory)domleafnative.dll') Or !Exists('$(NativeDirectory)domleafnative.dll.lib')"
+           Text="Build the Domleaf native library first with cargo xtask build engine." />
+    <Error Condition="'$(TaskmgrVersion)' == ''" Text="The Domleaf version is missing from Cargo.toml." />
+  </Target>
+  <Target Name="CopyRuntimeFiles" AfterTargets="Build">
+    <Copy SourceFiles="Resources\Taskmgr.ico;$(NativeDirectory)domleafnative.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

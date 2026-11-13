@@ -1,0 +1,120 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <variant>
+#include <vector>
+
+namespace domleaf {
+
+class Model;
+using ModelPtr = std::shared_ptr<Model>;
+// Strings are UTF-8. An empty ModelPtr is sent to the engine as null.
+using Value = std::variant<std::monostate, bool, std::int64_t, double, std::string, ModelPtr>;
+
+// Domleaf calls models on the UI thread. Form input writes UTF-8 strings (including "true"
+// and "false" for checkboxes), while list, tree and tab selection writes the selected value.
+class Model {
+public:
+    virtual ~Model() = default;
+    virtual Value get(std::string_view name) const;
+    virtual void set(std::string_view name, const Value& value);
+    // A model is iterable when size() returns its item count and at() supplies those items.
+    virtual std::optional<std::size_t> size() const;
+    virtual Value at(std::size_t index) const;
+    virtual std::string display() const;
+    virtual bool equals(const Model& other) const;
+};
+
+class Command final : public Model {
+public:
+    using Action = std::function<void(const Value&)>;
+    using Predicate = std::function<bool(const Value&)>;
+
+    explicit Command(Action action, Predicate enabled = {});
+    bool can_execute(const Value& parameter) const;
+    void execute(const Value& parameter) const;
+
+private:
+    Action action_;
+    Predicate enabled_;
+};
+
+class Error : public std::runtime_error {
+public:
+    Error(std::uint32_t status, const std::string& message);
+    std::uint32_t status() const noexcept;
+
+private:
+    std::uint32_t status_;
+};
+
+using WindowId = std::uint64_t;
+enum class WindowChrome { native, custom };
+
+struct WindowOptions {
+    std::string title;
+    int width = 800;
+    int height = 600;
+    int min_width = 0;
+    int min_height = 0;
+    WindowChrome chrome = WindowChrome::native;
+    bool resizable = true;
+    bool maximized = false;
+    std::string icon_path;
+};
+
+// Create one application per process. Call its methods and destroy it on the creating thread
+// except where noted. Join threads calling post() before destruction.
+class Application final {
+public:
+    // Return page or resource bytes for the given URI, or nullopt if it is missing.
+    using ResourceLoader = std::function<std::optional<std::string>(std::string_view uri)>;
+    // Component tags and attribute keys use ASCII case-insensitive matching.
+    using Attributes = std::map<std::string, std::string, std::less<>>;
+    using Component = std::function<ModelPtr(const Attributes&)>;
+    using Converter = std::function<Value(const Value&)>;
+    using ProblemHandler = std::function<void(std::string_view)>;
+    using ClosedHandler = std::function<void(WindowId)>;
+
+    explicit Application(ResourceLoader resources);
+    ~Application();
+    Application(const Application&) = delete;
+    Application& operator=(const Application&) = delete;
+
+    void add_component(std::string tag, Component factory);
+    void add_converter(std::string name, Converter converter);
+    // Replace or clear the handler for binding and resource errors.
+    void on_problem(ProblemHandler handler);
+    // Receives windows that close individually or could not open. quit() skips this notification.
+    void on_window_closed(ClosedHandler handler);
+
+    // The URI is both the resource to open and the base URI for relative references.
+    // The engine retains the root until it closes the page or discards the pending open.
+    WindowId show(std::string_view uri, ModelPtr root = {}, const WindowOptions& options = {});
+    void close(WindowId window);
+    // Run once. Exceptions from commands, posted actions and event handlers end the loop
+    // and are rethrown by run().
+    void run();
+    void quit();
+
+    // Notify on the UI thread. An empty property invalidates the whole object or collection.
+    // A model with no references from the engine needs no notification.
+    void changed(const Model& model, std::string_view property = {});
+    // Queue work from any thread. Returns false once the UI loop has ended.
+    // Accepted work still pending when the loop ends is discarded.
+    bool post(std::function<void()> action);
+
+private:
+    struct State;
+    std::unique_ptr<State> state_;
+};
+
+}

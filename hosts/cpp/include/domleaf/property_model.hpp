@@ -1,0 +1,72 @@
+#pragma once
+
+#include <domleaf/detail/property_value.hpp>
+
+namespace domleaf {
+
+// A model with named properties. The application must outlive any call that writes a property.
+// Register properties when constructing the model. Bound fields must belong to the model or
+// otherwise stay alive as long as the binding.
+class PropertyModel : public Model {
+public:
+    explicit PropertyModel(Application& application);
+    PropertyModel(const PropertyModel&) = delete;
+    PropertyModel& operator=(const PropertyModel&) = delete;
+
+    Value get(std::string_view name) const override;
+    void set(std::string_view name, const Value& value) override;
+
+protected:
+    // Supports bool, standard signed and unsigned integers, float, double, UTF-8 strings,
+    // optional scalars, shared pointers to models, and Value. Integers exposed to a page
+    // must fit in int64_t.
+    template<detail::PropertyValue T>
+    void bind(std::string name, T& field) {
+        bind(std::move(name), [&field]() -> const T& { return field; },
+             [&field](T value) { field = std::move(value); });
+    }
+
+    template<class Getter>
+    requires detail::PropertyValue<std::remove_cvref_t<std::invoke_result_t<Getter&>>>
+    void bind_read_only(std::string name, Getter getter) {
+        add_property(std::move(name), [getter = std::move(getter)]() mutable {
+            return detail::write_property_value(std::invoke(getter));
+        }, {});
+    }
+
+    // The getter determines the property type. A write converts the incoming value first,
+    // then calls the setter and notifies Domleaf. Setters that update other properties
+    // notify those changes with Application::changed.
+    template<class Getter, class Setter>
+    requires detail::PropertyValue<std::remove_cvref_t<std::invoke_result_t<Getter&>>> &&
+             std::invocable<Setter&, std::remove_cvref_t<std::invoke_result_t<Getter&>>>
+    void bind(std::string name, Getter getter, Setter setter) {
+        using T = std::remove_cvref_t<std::invoke_result_t<Getter&>>;
+        add_property(std::move(name), [getter = std::move(getter)]() mutable {
+            return detail::write_property_value(std::invoke(getter));
+        }, [setter = std::move(setter)](const Value& value) mutable {
+            auto converted = detail::read_property_value<T>(value);
+            if (!converted) {
+                return false;
+            }
+            std::invoke(setter, std::move(*converted));
+            return true;
+        });
+    }
+
+private:
+    using Getter = std::function<Value()>;
+    using Setter = std::function<bool(const Value&)>;
+
+    struct Property {
+        Getter get;
+        Setter set;
+    };
+
+    void add_property(std::string name, Getter getter, Setter setter);
+
+    Application& application_;
+    std::map<std::string, Property, std::less<>> properties_;
+};
+
+}
