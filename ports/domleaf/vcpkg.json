@@ -1,0 +1,18 @@
+{
+  "name": "domleaf",
+  "version-semver": "0.2.0",
+  "description": "C++ bindings for the Domleaf desktop UI framework.",
+  "homepage": "https://github.com/Rckov/Domleaf",
+  "license": "MIT",
+  "supports": "windows & x64 & !uwp & !staticcrt",
+  "dependencies": [
+    {
+      "name": "vcpkg-cmake",
+      "host": true
+    },
+    {
+      "name": "vcpkg-cmake-config",
+      "host": true
+    }
+  ]
+}
