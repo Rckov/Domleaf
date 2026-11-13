@@ -32,9 +32,9 @@ internal class ViewConverters(
         application.AddConverter("pid", value => value is int pid && pid > 0 ? format.Count(pid) : string.Empty);
         application.AddConverter("initial", value => value is string { Length: > 0 } name ? name[..1].ToUpperInvariant() : string.Empty);
         application.AddConverter("avatar", value => value is string { Length: > 0 } name ? (name[0] + name.Length) % AvatarColors : 0);
-        application.AddConverter("scope", new LocalizedConverter(strings, "Scope").Convert);
-        application.AddConverter("session", new LocalizedConverter(strings, "Session").Convert);
-        application.AddConverter("service", new LocalizedConverter(strings, "State").Convert);
+        application.AddConverter("scope", value => strings.Get("Scope" + value));
+        application.AddConverter("session", value => strings.Get("Session" + value));
+        application.AddConverter("service", value => strings.Get("State" + value));
         application.AddConverter("sessionTone", value => value is SessionState.Active ? "running" : "idle");
         application.AddConverter("serviceTone", value => value switch
         {
