@@ -7,18 +7,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
-    <EngineRoot Condition="'$(EngineRoot)' == ''">../..</EngineRoot>
-    <NativeLibrary>$(EngineRoot)/target/release/domleafnative.dll</NativeLibrary>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="$(EngineRoot)/hosts/dotnet/src/Domleaf/Domleaf.csproj" />
-    <ProjectReference Include="$(EngineRoot)/hosts/dotnet/src/Domleaf.Generators/Domleaf.Generators.csproj"
-                      OutputItemType="Analyzer"
-                      ReferenceOutputAssembly="false" />
+    <PackageReference Include="Domleaf" Version="0.1.0" />
     <EmbeddedResource Include="Views/*.html;Views/*.css" LogicalName="Views/%(Filename)%(Extension)" />
-    <Content Include="$(NativeLibrary)"
-             Link="domleafnative.dll"
-             CopyToOutputDirectory="PreserveNewest"
-             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -4,8 +4,24 @@
     <RootNamespace>Domleaf</RootNamespace>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsAotCompatible>true</IsAotCompatible>
+    <PackageId>Domleaf</PackageId>
+    <Authors>Rckov</Authors>
+    <Description>.NET bindings for Domleaf, a native desktop UI framework using HTML and CSS.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/Rckov/Domleaf</RepositoryUrl>
+    <NativeReleaseDirectory>$(MSBuildThisFileDirectory)../../../../target/release</NativeReleaseDirectory>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Domleaf.Tests" />
+    <ProjectReference Include="../Domleaf.Generators/Domleaf.Generators.csproj"
+                      ReferenceOutputAssembly="false"
+                      PrivateAssets="all" />
+    <None Include="../Domleaf.Generators/bin/$(Configuration)/netstandard2.0/Domleaf.Generators.dll"
+          Pack="true" PackagePath="analyzers/dotnet/cs/" />
+    <None Include="$(NativeReleaseDirectory)/domleafnative.dll"
+          Pack="true" PackagePath="runtimes/win-x64/native/" />
+    <None Include="$(NativeReleaseDirectory)/THIRD-PARTY-LICENSES.txt"
+          Pack="true" PackagePath="/" />
+    <None Include="../../../../LICENSE;../../../../NOTICE" Pack="true" PackagePath="/" />
   </ItemGroup>
 </Project>
