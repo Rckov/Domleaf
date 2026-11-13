@@ -59,3 +59,7 @@ Domleaf is in development and currently targets Windows x64. It implements a sub
 - [C API](native/include/domleaf.h)
 
 Report bugs and request features in [GitHub Issues](https://github.com/Rckov/Domleaf/issues).
+
+## License
+
+Domleaf is licensed under the [MIT License](LICENSE). See [NOTICE](NOTICE) for third-party dependencies.
