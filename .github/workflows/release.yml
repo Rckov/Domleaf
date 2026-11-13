@@ -60,6 +60,17 @@ jobs:
           dotnet publish samples/dotnet-taskmgr/Taskmgr.csproj -c Release -o artifacts/taskmgr
           cargo install --locked --version 0.9.3 --features cli cargo-about
           cargo about generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
+
+          foreach ($configuration in 'Debug', 'Release') {
+              $build = "target/cpp-sdk-$configuration"
+              $prefix = if ($configuration -eq 'Debug') { 'debug/' } else { '' }
+              cmake -S hosts/cpp -B $build -G 'Visual Studio 18 2026' -A x64 `
+                  "-DCMAKE_INSTALL_LIBDIR=${prefix}lib" "-DCMAKE_INSTALL_BINDIR=${prefix}bin" `
+                  -DCMAKE_POLICY_DEFAULT_CMP0141=NEW '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=$<$<CONFIG:Debug>:Embedded>'
+              cmake --build $build --config $configuration
+              cmake --install $build --config $configuration --prefix target/cpp-sdk
+          }
+
           dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o artifacts
           dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o artifacts
 
@@ -204,6 +215,20 @@ jobs:
         with:
           name: release-artifacts
           path: artifacts
+
+      - name: Wait for Domleaf on NuGet
+        timeout-minutes: 15
+        run: |
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          $index = Invoke-RestMethod https://api.nuget.org/v3/index.json
+          $baseUrl = ($index.resources | Where-Object { $_.'@type' -eq 'PackageBaseAddress/3.0.0' }).'@id'
+          $url = "${baseUrl}domleaf/$version/domleaf.$version.nupkg"
+          do {
+              $response = Invoke-WebRequest $url -Method Head -SkipHttpErrorCheck
+              if ($response.StatusCode -eq 200) { break }
+              if ($response.StatusCode -ne 404) { throw "NuGet returned HTTP $($response.StatusCode)." }
+              Start-Sleep -Seconds 15
+          } while ($true)
 
       - name: Get Microsoft VSSDK BuildTools
         run: |

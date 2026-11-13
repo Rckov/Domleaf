@@ -33,6 +33,6 @@
             <VsixSourceItem Include="$(ExtensionDirectory)ProjectTemplates/DomleafApp.zip" VSIXSubPath="ProjectTemplates" />
         </ItemGroup>
         <GenerateFileManifest FileItems="@(VsixSourceItem)" FileManifest="$(IntermediateOutputPath)files.json" />
-        <Exec Command="&quot;$(VsSdkPath)/bin/VsixUtil.exe&quot; package -sourceManifest &quot;$(ExtensionDirectory)extension.vsixmanifest&quot; -files &quot;$(IntermediateOutputPath)files.json&quot; -outputPath &quot;$(OutputPath)Domleaf.Cpp.Templates.vsix&quot; -vsixSchemaPath &quot;$(VsSdkPath)/schemas&quot; -is64BitBuild -targetSdkVersion 18.12 -update" />
+        <Exec Command="&quot;$(VsSdkPath)/bin/VsixUtil.exe&quot; package -sourceManifest &quot;$(ExtensionDirectory)extension.vsixmanifest&quot; -files &quot;$(IntermediateOutputPath)files.json&quot; -outputPath &quot;$(OutputPath)Domleaf.Cpp.Templates.vsix&quot; -vsixSchemaPath &quot;$(VsSdkPath)/schemas&quot; -is64BitBuild -targetSdkVersion 18.12" />
     </Target>
 </Project>

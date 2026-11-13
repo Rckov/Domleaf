@@ -8,7 +8,7 @@
     {
       "kind": "git",
       "repository": "https://github.com/Rckov/Domleaf.git",
-      "baseline": "ccfb176c6628412f4f5ee61c5dc67bee91be7d70",
+      "baseline": "8ec029d48cfd9831dfd3c2cfa66e746611b4cbe4",
       "packages": [
         "domleaf"
       ]

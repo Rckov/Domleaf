@@ -10,6 +10,7 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Rckov/Domleaf</RepositoryUrl>
     <NativeReleaseDirectory>$(MSBuildThisFileDirectory)../../../../target/release</NativeReleaseDirectory>
+    <CppSdkDirectory>$(MSBuildThisFileDirectory)../../../../target/cpp-sdk</CppSdkDirectory>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Domleaf.Tests" />
@@ -20,6 +21,14 @@
           Pack="true" PackagePath="analyzers/dotnet/cs/" />
     <None Include="$(NativeReleaseDirectory)/domleafnative.dll"
           Pack="true" PackagePath="runtimes/win-x64/native/" />
+    <None Include="$(CppSdkDirectory)/include/**/*"
+          Pack="true" PackagePath="sdk/win-x64/include/" />
+    <None Include="$(CppSdkDirectory)/lib/domleaf_cpp.lib;$(CppSdkDirectory)/lib/domleafnative.dll.lib"
+          Pack="true" PackagePath="sdk/win-x64/lib/" />
+    <None Include="$(CppSdkDirectory)/debug/lib/domleaf_cppd.lib"
+          Pack="true" PackagePath="sdk/win-x64/debug/lib/" />
+    <None Include="$(CppSdkDirectory)/share/domleaf/*.cmake"
+          Pack="true" PackagePath="sdk/win-x64/share/domleaf/" />
     <None Include="$(NativeReleaseDirectory)/THIRD-PARTY-LICENSES.txt"
           Pack="true" PackagePath="/" />
     <None Include="../../../../LICENSE;../../../../NOTICE" Pack="true" PackagePath="/" />
