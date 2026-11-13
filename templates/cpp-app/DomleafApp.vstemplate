@@ -1,0 +1,20 @@
+<VSTemplate Version="3.0.0" Type="Project" xmlns="http://schemas.microsoft.com/developer/vstemplate/2005">
+    <TemplateData>
+        <Name>Domleaf C++ App</Name>
+        <Description>A Windows desktop application with HTML and CSS views powered by Domleaf.</Description>
+        <Icon>DomleafApp.ico</Icon>
+        <ProjectType>VC</ProjectType>
+        <DefaultName>DomleafApp</DefaultName>
+        <LanguageTag>C++</LanguageTag>
+        <PlatformTag>Windows</PlatformTag>
+        <ProjectTypeTag>Desktop</ProjectTypeTag>
+    </TemplateData>
+    <TemplateContent>
+        <Project File="DomleafApp.vcxproj" ReplaceParameters="true">
+            <ProjectItem>main.cpp</ProjectItem>
+            <ProjectItem>views.rc</ProjectItem>
+            <ProjectItem TargetFileName="Views\MainView.html">Views\MainView.html</ProjectItem>
+            <ProjectItem TargetFileName="Views\MainView.css">Views\MainView.css</ProjectItem>
+        </Project>
+    </TemplateContent>
+</VSTemplate>

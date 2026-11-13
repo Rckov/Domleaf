@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="../hosts/dotnet/Directory.Build.props" />
+  <Import Project="../../../hosts/dotnet/Directory.Build.props" />
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <PackageId>Domleaf.Templates</PackageId>
@@ -14,21 +14,21 @@
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackTemplate</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <ItemGroup>
-    <None Include="../LICENSE" Pack="true" PackagePath="/" />
+    <None Include="../../../LICENSE" Pack="true" PackagePath="/" />
   </ItemGroup>
   <Target Name="PackTemplate">
     <PropertyGroup>
       <TemplateProject>$(IntermediateOutputPath)StarterApp.1.csproj</TemplateProject>
     </PropertyGroup>
-    <Copy SourceFiles="dotnet-app/StarterApp.1.csproj" DestinationFiles="$(TemplateProject)" />
+    <Copy SourceFiles="../StarterApp.1.csproj" DestinationFiles="$(TemplateProject)" />
     <XmlPoke XmlInputPath="$(TemplateProject)"
              Query="/Project/ItemGroup/PackageReference[@Include='Domleaf']/@Version"
              Value="$(PackageVersion)" />
     <ItemGroup>
-      <TfmSpecificPackageFile Include="dotnet-app/.template.config/template.json" PackagePath="content/dotnet-app/.template.config/" />
-      <TfmSpecificPackageFile Include="dotnet-app/Program.cs" PackagePath="content/dotnet-app/" />
-      <TfmSpecificPackageFile Include="dotnet-app/ViewModels/*.cs" PackagePath="content/dotnet-app/ViewModels/" />
-      <TfmSpecificPackageFile Include="dotnet-app/Views/*.html;dotnet-app/Views/*.css" PackagePath="content/dotnet-app/Views/" />
+      <TfmSpecificPackageFile Include="../.template.config/template.json" PackagePath="content/dotnet-app/.template.config/" />
+      <TfmSpecificPackageFile Include="../Program.cs" PackagePath="content/dotnet-app/" />
+      <TfmSpecificPackageFile Include="../ViewModels/*.cs" PackagePath="content/dotnet-app/ViewModels/" />
+      <TfmSpecificPackageFile Include="../Views/*.html;../Views/*.css" PackagePath="content/dotnet-app/Views/" />
       <TfmSpecificPackageFile Include="$(TemplateProject)" PackagePath="content/dotnet-app/" />
     </ItemGroup>
   </Target>
