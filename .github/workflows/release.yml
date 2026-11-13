@@ -2,9 +2,7 @@ name: Release
 
 on:
   push:
-    branches: [master]
     tags: ['v*']
-    paths: ['.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -15,90 +13,79 @@ concurrency:
 
 jobs:
   build:
-    name: Build and verify release artifacts
+    name: Build release artifacts
     runs-on: windows-2025
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
     outputs:
       version: ${{ steps.version.outputs.version }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify release version and CI
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          [xml] $props = Get-Content hosts/dotnet/Directory.Build.props -Raw
+          $version = [string] $props.Project.PropertyGroup.Version
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or
+              @($metadata.packages | Where-Object version -cne $version).Count) {
+              throw 'Cargo and .NET must use the same MAJOR.MINOR.PATCH release version.'
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+              if ($env:GITHUB_REF_NAME -cne "v$version") { throw "Expected tag v$version." }
+              $commit = git rev-parse HEAD
+              $runs = gh api --method GET "repos/$env:GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" `
+                  -f branch=master -f event=push -f status=success -f head_sha=$commit --jq '.total_count'
+              if ([int] $runs -eq 0) { throw "CI must pass on master for $commit before release." }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
-      - name: Verify release version
-        id: version
+      - name: Build the sample and pack NuGet packages
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $metadata = cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc | ConvertFrom-Json
-          $workspaceVersions = @($metadata.packages |
-              Where-Object { $_.id -in $metadata.workspace_members } |
-              Select-Object -ExpandProperty version -Unique)
-          [xml] $props = Get-Content -LiteralPath 'hosts/dotnet/Directory.Build.props' -Raw
-          $version = [string] $props.Project.PropertyGroup.Version
-          if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or
-              $workspaceVersions.Count -ne 1 -or $workspaceVersions[0] -cne $version) {
-              throw 'Cargo and .NET must use the same MAJOR.MINOR.PATCH release version.'
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_TYPE -eq 'tag') {
-              if ($env:GITHUB_REF_NAME -cne "v$version") {
-                  throw "Expected the release tag v$version."
-              }
-              git merge-base --is-ancestor HEAD origin/master
-          }
-          "version=$version" >> $env:GITHUB_OUTPUT
-
-      - name: Build and test
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          cargo xtask build
-          cargo xtask test
-
-      - name: Generate third-party license notices
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
+          cargo xtask build samples
           cargo install --locked --version 0.9.3 --features cli cargo-about
           cargo about generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
+          dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o artifacts
+          dotnet pack templates/Domleaf.Templates.csproj -c Release -o artifacts
 
-      - name: Pack NuGet packages
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o artifacts/packages
-          dotnet pack templates/Domleaf.Templates.csproj -c Release -o artifacts/packages
-
-      - name: Verify the installed template
+      - name: Build an app from the packaged template
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $PackageDirectory = "artifacts/packages"
-          $Version = $env:VERSION
-          $WorkDirectory = Join-Path $env:RUNNER_TEMP "domleaf-package-check"
-          $vsInstaller = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer"
+          $feed = (Resolve-Path artifacts).Path
+          $work = Join-Path $env:RUNNER_TEMP domleaf-package-check
+          $null = New-Item -ItemType Directory -Path $work
+          $app = Join-Path $work app
+          $hive = Join-Path $work templates
+          $env:NUGET_PACKAGES = Join-Path $work packages
+          $vsInstaller = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer'
           $env:PATH = "$vsInstaller;$env:PATH"
-
-          $packages = (Resolve-Path -LiteralPath $PackageDirectory).Path
-          $work = New-Item -ItemType Directory -Path $WorkDirectory
-          $app = Join-Path $work.FullName 'app'
-          $hive = Join-Path $work.FullName 'templates'
-          $env:NUGET_PACKAGES = Join-Path $work.FullName 'nuget-cache'
-
-          dotnet new install (Join-Path $packages "Domleaf.Templates.$Version.nupkg") --debug:custom-hive $hive
+          dotnet new install "$feed/Domleaf.Templates.$env:VERSION.nupkg" --debug:custom-hive $hive
           dotnet new domleaf-app -n Domleaf-Smoke -o $app --debug:custom-hive $hive
-          $projectPath = Join-Path $app 'Domleaf-Smoke.csproj'
-          [xml] $project = Get-Content -LiteralPath $projectPath -Raw
-          $reference = $project.SelectSingleNode('/Project/ItemGroup/PackageReference[@Include="Domleaf"]')
-          if ($reference.Version -ne $Version -or $project.SelectSingleNode('//ProjectReference')) {
-              throw "The generated app must use Domleaf $Version from NuGet."
+          $project = Join-Path $app Domleaf-Smoke.csproj
+          [xml] $manifest = Get-Content -LiteralPath $project -Raw
+          $reference = $manifest.SelectSingleNode('/Project/ItemGroup/PackageReference[@Include="Domleaf"]')
+          if ($reference.Version -ne $env:VERSION -or $manifest.SelectSingleNode('//ProjectReference')) {
+              throw "The generated app must use Domleaf $env:VERSION from NuGet."
           }
 
-          $config = Join-Path $work.FullName 'NuGet.Config'
-          $feed = [Security.SecurityElement]::Escape($packages)
+          $feed = [Security.SecurityElement]::Escape($feed)
+          $config = Join-Path $work NuGet.Config
           @"
           <configuration>
             <packageSources>
@@ -107,139 +94,94 @@ jobs:
               <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
             </packageSources>
             <packageSourceMapping>
-              <packageSource key="local">
-                <package pattern="Domleaf" />
-              </packageSource>
-              <packageSource key="nuget.org">
-                <package pattern="*" />
-              </packageSource>
+              <packageSource key="local"><package pattern="Domleaf" /></packageSource>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
             </packageSourceMapping>
           </configuration>
-          "@ | Set-Content -LiteralPath $config -Encoding utf8
-
-          dotnet restore $projectPath --configfile $config
-          $publish = Join-Path $work.FullName 'publish'
-          dotnet publish $projectPath -c Release --no-restore -o $publish -p:OS=Windows_NT
-          foreach ($name in 'Domleaf-Smoke.exe', 'domleafnative.dll') {
-              if (-not (Test-Path -LiteralPath (Join-Path $publish $name) -PathType Leaf)) {
-                  throw "Missing published file: $name"
-              }
+          "@ | Set-Content $config
+          dotnet restore $project --configfile $config
+          dotnet publish $project -c Release --no-restore -o "$work/publish" -p:OS=Windows_NT
+          if (!(Test-Path "$work/publish/Domleaf-Smoke.exe") -or !(Test-Path "$work/publish/domleafnative.dll")) {
+              throw 'The template did not publish the executable and native library.'
           }
 
       - name: Archive the .NET Task Manager sample
         run: |
-          $OutputDirectory = "artifacts/sample"
-          $root = $env:GITHUB_WORKSPACE
-          $sample = Join-Path $root 'samples/dotnet-taskmgr'
-          $published = Join-Path $sample 'bin/Release/net10.0-windows/win-x64/publish'
-          $assets = Get-Content -LiteralPath (Join-Path $sample 'obj/project.assets.json') -Raw | ConvertFrom-Json
+          $sample = 'samples/dotnet-taskmgr'
+          $publish = "$sample/bin/Release/net10.0-windows/win-x64/publish"
+          $assets = Get-Content "$sample/obj/project.assets.json" -Raw | ConvertFrom-Json
           $packages = $assets.project.restore.packagesPath
           $runtime = $assets.project.frameworks.PSObject.Properties.Value.downloadDependencies |
               Where-Object name -eq 'Microsoft.NETCore.App.Runtime.NativeAOT.win-x64'
           if (@($runtime).Count -ne 1 -or $runtime.version -notmatch '^\[([^,]+),\s*\1\]$') {
               throw 'Expected one resolved Windows x64 Native AOT runtime.'
           }
-          $runtimeDirectory = Join-Path $packages ('microsoft.netcore.app.runtime.nativeaot.win-x64/' + $Matches[1])
-          $toolkit = @($assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'CommunityToolkit.Mvvm/*' })
-          if ($toolkit.Count -ne 1) {
-              throw 'Expected one resolved CommunityToolkit.Mvvm package.'
-          }
-          $toolkitDirectory = Join-Path $packages $toolkit[0].ToLowerInvariant()
+          $runtimeDirectory = Join-Path $packages "microsoft.netcore.app.runtime.nativeaot.win-x64/$($Matches[1])"
+          $toolkit = $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'CommunityToolkit.Mvvm/*' }
+          $toolkitDirectory = Join-Path $packages $toolkit.ToLowerInvariant()
 
           $files = [ordered]@{
-              'Taskmgr.exe' = (Join-Path $published 'Taskmgr.exe')
-              'Taskmgr.ico' = (Join-Path $published 'Taskmgr.ico')
-              'domleafnative.dll' = (Join-Path $published 'domleafnative.dll')
-              'LICENSE' = (Join-Path $root 'LICENSE')
-              'NOTICE' = (Join-Path $root 'NOTICE')
-              'licenses/Domleaf-native.txt' = (Join-Path $root 'target/release/THIRD-PARTY-LICENSES.txt')
-              'licenses/dotnet-LICENSE.txt' = (Join-Path $runtimeDirectory 'LICENSE.TXT')
-              'licenses/dotnet-THIRD-PARTY-NOTICES.txt' = (Join-Path $runtimeDirectory 'THIRD-PARTY-NOTICES.TXT')
-              'licenses/CommunityToolkit.Mvvm-LICENSE.md' = (Join-Path $toolkitDirectory 'License.md')
-              'licenses/CommunityToolkit.Mvvm-THIRD-PARTY-NOTICES.txt' = (Join-Path $toolkitDirectory 'ThirdPartyNotices.txt')
+              'Taskmgr.exe' = "$publish/Taskmgr.exe"
+              'Taskmgr.ico' = "$publish/Taskmgr.ico"
+              'domleafnative.dll' = "$publish/domleafnative.dll"
+              'LICENSE' = 'LICENSE'
+              'NOTICE' = 'NOTICE'
+              'licenses/Domleaf-native.txt' = 'target/release/THIRD-PARTY-LICENSES.txt'
+              'licenses/dotnet-LICENSE.txt' = "$runtimeDirectory/LICENSE.TXT"
+              'licenses/dotnet-THIRD-PARTY-NOTICES.txt' = "$runtimeDirectory/THIRD-PARTY-NOTICES.TXT"
+              'licenses/CommunityToolkit.Mvvm-LICENSE.md' = "$toolkitDirectory/License.md"
+              'licenses/CommunityToolkit.Mvvm-THIRD-PARTY-NOTICES.txt' = "$toolkitDirectory/ThirdPartyNotices.txt"
           }
-          foreach ($name in $files.Keys) {
-              if (-not (Test-Path -LiteralPath $files[$name] -PathType Leaf)) {
-                  throw "Missing archive input for ${name}: $($files[$name])"
-              }
-          }
-
-          $output = New-Item -ItemType Directory -Path $OutputDirectory -Force
-          $archivePath = Join-Path $output.FullName 'dotnet-taskmgr-win-x64.zip'
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $archive = [IO.Compression.ZipFile]::Open($archivePath, [IO.Compression.ZipArchiveMode]::Create)
+          $archive = Join-Path $PWD 'artifacts/dotnet-taskmgr-win-x64.zip'
+          $zip = [IO.Compression.ZipFile]::Open($archive, 'Create')
           try {
-              foreach ($name in $files.Keys) {
-                  [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $files[$name], $name) | Out-Null
+              foreach ($entry in $files.GetEnumerator()) {
+                  $file = (Resolve-Path -LiteralPath $entry.Value).Path
+                  [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file, $entry.Key) | Out-Null
               }
           } finally {
-              $archive.Dispose()
+              $zip.Dispose()
           }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nuget-packages
-          path: artifacts/packages/*.nupkg
+          name: release-artifacts
+          path: artifacts/
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: dotnet-taskmgr-win-x64
-          path: artifacts/sample/dotnet-taskmgr-win-x64.zip
-          if-no-files-found: error
-
-  nuget:
-    name: Publish packages to NuGet
+  publish:
+    name: Publish to NuGet and GitHub
     if: github.event_name == 'push' && github.ref_type == 'tag'
     needs: build
     runs-on: windows-2025
     permissions:
-      contents: read
+      contents: write
       id-token: write
 
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: nuget-packages
-          path: packages
+          name: release-artifacts
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
-      - name: Sign in to NuGet
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: nuget
-        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         with:
           user: Rckov
 
-      - name: Publish Domleaf and its templates
+      - name: Publish the packages and sample
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
           VERSION: ${{ needs.build.outputs.version }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          dotnet nuget push "packages/Domleaf.$env:VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key $env:NUGET_API_KEY --skip-duplicate
-          dotnet nuget push "packages/Domleaf.Templates.$env:VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key $env:NUGET_API_KEY --skip-duplicate
-
-  github:
-    name: Publish the GitHub release
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [build, nuget]
-    runs-on: windows-2025
-    permissions:
-      contents: write
-
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dotnet-taskmgr-win-x64
-          path: sample
-
-      - name: Publish the sample and release notes
-        env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create $env:TAG sample/dotnet-taskmgr-win-x64.zip --verify-tag --generate-notes --title "Domleaf $env:TAG"
+          $PSNativeCommandUseErrorActionPreference = $true
+          foreach ($package in 'Domleaf', 'Domleaf.Templates') {
+              dotnet nuget push "$package.$env:VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key $env:NUGET_API_KEY --skip-duplicate
+          }
+          gh release create $env:TAG dotnet-taskmgr-win-x64.zip --verify-tag --generate-notes --title "Domleaf $env:TAG"
