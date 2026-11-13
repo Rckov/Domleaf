@@ -5,6 +5,7 @@
         <Icon>DomleafApp.ico</Icon>
         <ProjectType>VC</ProjectType>
         <DefaultName>DomleafApp</DefaultName>
+        <PromptForSaveOnCreation>true</PromptForSaveOnCreation>
         <LanguageTag>cpp</LanguageTag>
         <PlatformTag>windows</PlatformTag>
         <ProjectTypeTag>desktop</ProjectTypeTag>
@@ -13,9 +14,17 @@
         <Project File="DomleafApp.vcxproj" ReplaceParameters="true">
             <ProjectItem>main.cpp</ProjectItem>
             <ProjectItem>views.rc</ProjectItem>
-            <ProjectItem>packages.config</ProjectItem>
             <ProjectItem TargetFileName="Views\MainView.html">Views\MainView.html</ProjectItem>
             <ProjectItem TargetFileName="Views\MainView.css">Views\MainView.css</ProjectItem>
         </Project>
     </TemplateContent>
+    <WizardExtension>
+        <Assembly>NuGet.VisualStudio.Interop, Version=1.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</Assembly>
+        <FullClassName>NuGet.VisualStudio.TemplateWizard</FullClassName>
+    </WizardExtension>
+    <WizardData>
+        <packages repository="template">
+            <package id="Domleaf.Cpp" version="0.2.0" />
+        </packages>
+    </WizardData>
 </VSTemplate>

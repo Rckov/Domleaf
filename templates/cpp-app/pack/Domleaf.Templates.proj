@@ -3,14 +3,14 @@
     <PropertyGroup>
         <OutputPath Condition="'$(OutputPath)' == ''">bin/</OutputPath>
         <IntermediateOutputPath Condition="'$(IntermediateOutputPath)' == ''">obj/</IntermediateOutputPath>
-        <TemplateDirectory>$(IntermediateOutputPath)template/</TemplateDirectory>
+        <TemplateDirectory>$(IntermediateOutputPath)template/$(Version)/</TemplateDirectory>
         <ExtensionDirectory>$(IntermediateOutputPath)extension/</ExtensionDirectory>
     </PropertyGroup>
 
     <UsingTask TaskName="GenerateFileManifest" AssemblyFile="$(VsSdkPath)/Microsoft.VisualStudio.Sdk.BuildTasks.dll" />
 
     <ItemGroup>
-        <TemplateFile Include="../DomleafApp.*;../main.cpp;../views.rc;../packages.config" />
+        <TemplateFile Include="../DomleafApp.*;../main.cpp;../views.rc;$(OutputPath)Domleaf.Cpp.$(Version).nupkg" />
         <ViewFile Include="../Views/*" />
     </ItemGroup>
 
@@ -18,11 +18,9 @@
         <MakeDir Directories="$(OutputPath);$(ExtensionDirectory)ProjectTemplates" />
         <Copy SourceFiles="@(TemplateFile)" DestinationFolder="$(TemplateDirectory)" />
         <Copy SourceFiles="@(ViewFile)" DestinationFolder="$(TemplateDirectory)Views" />
-        <XmlPoke XmlInputPath="$(TemplateDirectory)packages.config"
-                 Query="/packages/package[@id='Domleaf.Cpp']/@version" Value="$(Version)" />
-        <XmlPoke XmlInputPath="$(TemplateDirectory)DomleafApp.vcxproj"
-                 Namespaces="&lt;Namespace Prefix='msbuild' Uri='http://schemas.microsoft.com/developer/msbuild/2003' /&gt;"
-                 Query="/msbuild:Project/msbuild:PropertyGroup/msbuild:DomleafPackageVersion"
+        <XmlPoke XmlInputPath="$(TemplateDirectory)DomleafApp.vstemplate"
+                 Namespaces="&lt;Namespace Prefix='vs' Uri='http://schemas.microsoft.com/developer/vstemplate/2005' /&gt;"
+                 Query="/vs:VSTemplate/vs:WizardData/vs:packages/vs:package[@id='Domleaf.Cpp']/@version"
                  Value="$(Version)" />
         <ZipDirectory SourceDirectory="$(TemplateDirectory)"
                       DestinationFile="$(ExtensionDirectory)ProjectTemplates/DomleafApp.zip"

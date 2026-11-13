@@ -13,9 +13,9 @@
         <file src="hosts/cpp/pack/Domleaf.Cpp.targets" target="build/native" />
         <file src="hosts\cpp\include\**\*.hpp" target="build/native/include" />
         <file src="native/include/domleaf.h" target="build/native/include" />
-        <file src="$sdk$/lib/domleaf_cpp.lib" target="build/native/lib" />
-        <file src="$sdk$/lib/domleafnative.dll.lib" target="build/native/lib" />
-        <file src="$sdk$/debug/lib/domleaf_cppd.lib" target="build/native/lib" />
+        <file src="$cppBuild$/Release/domleaf_cpp.lib" target="build/native/lib" />
+        <file src="$cppBuild$/Debug/domleaf_cppd.lib" target="build/native/lib" />
+        <file src="target/release/domleafnative.dll.lib" target="build/native/lib" />
         <file src="target/release/domleafnative.dll" target="build/native/bin" />
         <file src="LICENSE" target="LICENSE" />
         <file src="NOTICE" target="NOTICE" />
