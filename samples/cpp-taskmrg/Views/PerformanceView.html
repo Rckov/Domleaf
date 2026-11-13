@@ -1,0 +1,133 @@
+﻿<component name="taskmgr-performance">
+    <template>
+        <header class="header">
+            <div class="heading">
+                <h1>{Strings.NavPerformance}</h1>
+                <p>{Host} · {Strings.StatUptime} {Latest.Time | uptime}</p>
+            </div>
+        </header>
+        <div class="performance-layout">
+            <nav class="resource-list">
+                <button class="resource tone-cpu {Resource == 'Cpu' ? 'active' : ''}" onclick="{Show('Cpu')}">
+                    <span class="resource-name">{Strings.ResourceCpu}</span>
+                    <span class="resource-value">{Latest.Cpu | percent} · {Latest.Frequency | frequency}</span>
+                    <svg class="spark" viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Cpu | plot}"/></svg>
+                </button>
+                <button class="resource tone-mem {Resource == 'Memory' ? 'active' : ''}" onclick="{Show('Memory')}">
+                    <span class="resource-name">{Strings.ResourceMemory}</span>
+                    <span class="resource-value">{Latest.Memory.Used | size} / {Latest.Memory.Total | size}</span>
+                    <svg class="spark" viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Memory | plot}"/></svg>
+                </button>
+                <button class="resource tone-disk {Resource == 'Disk' ? 'active' : ''}" onclick="{Show('Disk')}">
+                    <span class="resource-name">{Strings.ResourceDisk}</span>
+                    <span class="resource-value">{Latest.DiskActive | percent} · {Latest.DiskRate | rate}</span>
+                    <svg class="spark" viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Disk | plot}"/></svg>
+                </button>
+                <button class="resource tone-net {Resource == 'Network' ? 'active' : ''}" onclick="{Show('Network')}">
+                    <span class="resource-name">{Strings.ResourceNetwork}</span>
+                    <span class="resource-value">↓ {Latest.Download | networkRate} ↑ {Latest.Upload | networkRate}</span>
+                    <svg class="spark" viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Network | plot}"/></svg>
+                </button>
+            </nav>
+            <template if="{Resource == 'Cpu'}">
+                <article class="detail tone-cpu">
+                    <header class="detail-head">
+                        <h2>{Strings.ResourceCpu}</h2>
+                        <span>{Latest.Processor}</span>
+                    </header>
+                    <figure class="chart">
+                        <figcaption><span>{Strings.ChartCpu} · {Strings.ChartSpan}</span><span>100%</span></figcaption>
+                        <div class="chart-area">
+                            <svg viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Cpu | plot}"/></svg>
+                        </div>
+                    </figure>
+                    <dl class="stats">
+                        <div><dt>{Strings.StatUtilization}</dt><dd>{Latest.Cpu | percent}</dd></div>
+                        <div><dt>{Strings.StatSpeed}</dt><dd>{Latest.Frequency | frequency}</dd></div>
+                        <div><dt>{Strings.StatProcesses}</dt><dd>{Latest.Processes.Count | count}</dd></div>
+                        <div><dt>{Strings.StatThreads}</dt><dd>{Latest.Memory.Threads | count}</dd></div>
+                        <div><dt>{Strings.StatHandles}</dt><dd>{Latest.Memory.Handles | count}</dd></div>
+                        <div><dt>{Strings.StatCores}</dt><dd>{Latest.Cores.Count | count}</dd></div>
+                    </dl>
+                    <h3>{Strings.GaugesCpu}</h3>
+                    <ul class="tiles">
+                        <template each="core in Latest.Cores">
+                            <li>
+                                <span class="bar"><i style="height: {core}%"></i></span>
+                                <span class="tile-value">{core | percent}</span>
+                            </li>
+                        </template>
+                    </ul>
+                </article>
+            </template>
+            <template if="{Resource == 'Memory'}">
+                <article class="detail tone-mem">
+                    <header class="detail-head">
+                        <h2>{Strings.ResourceMemory}</h2>
+                        <span>{Latest.Memory.Total | size}</span>
+                    </header>
+                    <figure class="chart">
+                        <figcaption><span>{Strings.ChartMemory} · {Strings.ChartSpan}</span><span>100%</span></figcaption>
+                        <div class="chart-area">
+                            <svg viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Memory | plot}"/></svg>
+                        </div>
+                    </figure>
+                    <dl class="stats">
+                        <div><dt>{Strings.StatInUse}</dt><dd>{Latest.Memory.Used | size}</dd></div>
+                        <div><dt>{Strings.StatAvailable}</dt><dd>{Latest.Memory.Available | size}</dd></div>
+                        <div><dt>{Strings.StatCommitted}</dt><dd>{Latest.Memory.Committed | size} / {Latest.Memory.CommitLimit | size}</dd></div>
+                        <div><dt>{Strings.StatCached}</dt><dd>{Latest.Memory.Cache | size}</dd></div>
+                        <div><dt>{Strings.StatPagedPool}</dt><dd>{Latest.Memory.PagedPool | size}</dd></div>
+                        <div><dt>{Strings.StatNonPagedPool}</dt><dd>{Latest.Memory.NonPagedPool | size}</dd></div>
+                    </dl>
+                </article>
+            </template>
+            <template if="{Resource == 'Disk'}">
+                <article class="detail tone-disk">
+                    <header class="detail-head">
+                        <h2>{Strings.ResourceDisk}</h2>
+                        <span>{Latest.Volumes.Count | count} {Strings.CountVolumes}</span>
+                    </header>
+                    <figure class="chart">
+                        <figcaption><span>{Strings.ChartDisk} · {Strings.ChartSpan}</span><span>100%</span></figcaption>
+                        <div class="chart-area">
+                            <svg viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Disk | plot}"/></svg>
+                        </div>
+                    </figure>
+                    <dl class="stats">
+                        <div><dt>{Strings.StatActive}</dt><dd>{Latest.DiskActive | percent}</dd></div>
+                        <div><dt>{Strings.StatRead}</dt><dd>{Latest.DiskRead | rate}</dd></div>
+                        <div><dt>{Strings.StatWrite}</dt><dd>{Latest.DiskWrite | rate}</dd></div>
+                    </dl>
+                    <h3>{Strings.GaugesDisk}</h3>
+                    <ul class="tiles">
+                        <template each="volume in Latest.Volumes">
+                            <li>
+                                <span class="bar"><i style="height: {volume.Load}%"></i></span>
+                                <span class="tile-value">{volume.Name} {volume.Load | percent}</span>
+                            </li>
+                        </template>
+                    </ul>
+                </article>
+            </template>
+            <template if="{Resource == 'Network'}">
+                <article class="detail tone-net">
+                    <header class="detail-head">
+                        <h2>{Strings.ResourceNetwork}</h2>
+                        <span>{Latest.Networks.Count | count} {Strings.CountAdapters}</span>
+                    </header>
+                    <figure class="chart">
+                        <figcaption><span>{Strings.ChartNetwork} · {Strings.ChartSpan}</span><span>{TrafficScale | networkRate}</span></figcaption>
+                        <div class="chart-area">
+                            <svg viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Network | plot}"/></svg>
+                        </div>
+                    </figure>
+                    <dl class="stats">
+                        <div><dt>{Strings.StatDownload}</dt><dd>{Latest.Download | networkRate}</dd></div>
+                        <div><dt>{Strings.StatUpload}</dt><dd>{Latest.Upload | networkRate}</dd></div>
+                    </dl>
+                </article>
+            </template>
+        </div>
+    </template>
+</component>

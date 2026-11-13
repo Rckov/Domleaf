@@ -1,9 +1,8 @@
 use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const USAGE: &str = "usage: cargo xtask build [engine] [dotnet] [samples]
+const USAGE: &str = "usage: cargo xtask build [engine] [dotnet] [samples] [cpp-taskmrg]
        cargo xtask test [engine] [dotnet]";
 
 fn main() -> ExitCode {
@@ -21,15 +20,30 @@ fn run(args: &[String]) -> Result<(), String> {
     let (command, parts) = args.split_first().ok_or(USAGE)?;
     match command.as_str() {
         "build" => {
-            let parts = select(parts, &["engine", "dotnet", "samples"])?;
-            if parts.contains(&"engine") || parts.contains(&"samples") {
+            let parts = if parts.is_empty() {
+                vec!["engine", "dotnet", "samples"]
+            } else {
+                select(parts, &["engine", "dotnet", "samples", "cpp-taskmrg"])?
+            };
+            if parts.contains(&"engine")
+                || parts.contains(&"samples")
+                || parts.contains(&"cpp-taskmrg")
+            {
                 build_engine()?;
             }
             if parts.contains(&"dotnet") {
-                build_sharp()?;
+                dotnet(&["build", "hosts/dotnet/src/Domleaf", "-c", "Release"])?;
             }
             if parts.contains(&"samples") {
-                build_samples()?;
+                dotnet(&[
+                    "publish",
+                    "samples/dotnet-taskmgr/Taskmgr.csproj",
+                    "-c",
+                    "Release",
+                ])?;
+            }
+            if parts.contains(&"cpp-taskmrg") {
+                build_cpp_sample()?;
             }
             Ok(())
         }
@@ -70,35 +84,35 @@ fn build_engine() -> Result<(), String> {
     cargo(&["build", "--release", "--package", "domleaf-native"])
 }
 
-fn build_sharp() -> Result<(), String> {
-    dotnet(&["build", "hosts/dotnet/src/Domleaf", "-c", "Release"])?;
-    dotnet(&[
-        "build",
-        "hosts/dotnet/src/Domleaf.Generators",
-        "-c",
-        "Release",
-    ])
-}
-
-fn build_samples() -> Result<(), String> {
-    let mut samples: Vec<PathBuf> = fs::read_dir(root().join("samples"))
-        .map_err(|error| format!("cannot read samples: {error}"))?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.is_dir())
-        .collect();
-    samples.sort();
-    for sample in samples {
-        let project = fs::read_dir(&sample)
-            .map_err(|error| format!("cannot read {}: {error}", sample.display()))?
-            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .find(|path| {
-                path.extension()
-                    .is_some_and(|extension| extension == "csproj")
-            })
-            .ok_or_else(|| format!("{} has no project of a known kind", sample.display()))?;
-        dotnet(&["publish", &project.to_string_lossy(), "-c", "Release"])?;
+fn build_cpp_sample() -> Result<(), String> {
+    let vswhere = visual_studio_installer()
+        .map(|path| path.join("vswhere.exe"))
+        .ok_or("Cannot locate the Visual Studio Installer.")?;
+    let output = Command::new(vswhere)
+        .args([
+            "-latest",
+            "-products",
+            "*",
+            "-version",
+            "[18.0,19.0)",
+            "-requires",
+            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+            "-find",
+            "MSBuild/Current/Bin/amd64/MSBuild.exe",
+            "-utf8",
+        ])
+        .output()
+        .map_err(|error| format!("cannot locate MSBuild: {error}"))?;
+    let path = String::from_utf8(output.stdout)
+        .map_err(|error| format!("invalid MSBuild path: {error}"))?;
+    if !output.status.success() || path.trim().is_empty() {
+        return Err("Visual Studio 2026 with the MSVC x64 tools is required.".to_owned());
     }
-    Ok(())
+    execute(Command::new(path.trim()).args([
+        "samples/cpp-taskmrg/TaskmgrCpp.vcxproj",
+        "/p:Configuration=Release",
+        "/p:Platform=x64",
+    ]))
 }
 
 fn cargo(args: &[&str]) -> Result<(), String> {
@@ -108,10 +122,7 @@ fn cargo(args: &[&str]) -> Result<(), String> {
 fn dotnet(args: &[&str]) -> Result<(), String> {
     let mut command = Command::new("dotnet");
     command.args(args);
-    if let Some(installer) = env::var_os("ProgramFiles(x86)")
-        .map(|programs| Path::new(&programs).join("Microsoft Visual Studio/Installer"))
-        .filter(|installer| installer.is_dir())
-    {
+    if let Some(installer) = visual_studio_installer().filter(|installer| installer.is_dir()) {
         let paths = env::split_paths(&env::var_os("PATH").unwrap_or_default())
             .chain([installer])
             .collect::<Vec<_>>();
@@ -121,6 +132,11 @@ fn dotnet(args: &[&str]) -> Result<(), String> {
         );
     }
     execute(&mut command)
+}
+
+fn visual_studio_installer() -> Option<PathBuf> {
+    env::var_os("ProgramFiles(x86)")
+        .map(|programs| PathBuf::from(programs).join("Microsoft Visual Studio/Installer"))
 }
 
 fn execute(command: &mut Command) -> Result<(), String> {

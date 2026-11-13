@@ -31,7 +31,7 @@ internal static class Program
         services.AddSingleton<IStartupService, StartupService>();
         services.AddSingleton<ISystemSampler, SystemSampler>();
         services.AddSingleton<IUsageHistory, UsageHistory>();
-        services.AddSingleton<IPngWriter, PngWriter>();
+        services.AddSingleton<PngWriter>();
         services.AddSingleton<IProcessIcons, ProcessIcons>();
         services.AddSingleton<ISnapshotLoop, SnapshotLoop>();
         services.AddSingleton<ViewConverters>();

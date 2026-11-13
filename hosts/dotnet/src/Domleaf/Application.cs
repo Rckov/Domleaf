@@ -117,7 +117,7 @@ public sealed class Application : IDisposable
         ulong id;
         try
         {
-            id = _core.OpenWindow(Encoding.UTF8.GetString(bytes), ResourceAddress.For(path), root, window);
+            id = _core.OpenWindow(bytes, ResourceAddress.For(path), root, window);
         }
         catch
         {

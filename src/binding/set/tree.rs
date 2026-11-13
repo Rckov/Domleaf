@@ -38,10 +38,14 @@ pub(super) struct TreeRow {
     row: RowState,
 }
 
+pub(super) struct TreeEntry {
+    block: usize,
+    state: RowState,
+}
+
 #[derive(Default)]
 pub(super) struct Tree {
     expanded: HashSet<Key>,
-    shown: Vec<RowState>,
 }
 
 impl Tree {
@@ -118,23 +122,20 @@ impl BindingSet {
         for entry in block.entries.split_off(kept) {
             self.remove_entry(document, entry);
         }
-        let Some(tree) = block.tree.as_mut() else {
-            return;
-        };
-        tree.shown.truncate(kept);
         for (index, TreeRow { item, row }) in rows.into_iter().enumerate() {
             if let Some(entry) = block.entries.get(index) {
                 self.rebind(entry, item);
-                if tree.shown[index] != row {
-                    show_row(document, entry.nodes[0], row);
-                    tree.shown[index] = row;
+                let node = entry.nodes[0];
+                let state = &mut self.rows.get_mut(&node).expect("tree entry is indexed").state;
+                if *state != row {
+                    show_row(document, node, row);
+                    *state = row;
                 }
             } else {
                 let entry = self.create_row(document, spec, &block.context, item, block.anchor);
                 show_row(document, entry.nodes[0], row);
-                self.rows.insert(entry.nodes[0], id);
+                self.rows.insert(entry.nodes[0], TreeEntry { block: id, state: row });
                 block.entries.push(entry);
-                tree.shown.push(row);
             }
         }
     }
@@ -175,24 +176,18 @@ impl BindingSet {
     }
 
     pub(crate) fn tree_row(&self, row: NodeId) -> Option<RowState> {
-        let block = self.blocks.get(*self.rows.get(&row)?)?.as_ref()?;
-        let index = block.entries.iter().position(|entry| entry.nodes[0] == row)?;
-        block.tree.as_ref()?.shown.get(index).copied()
+        self.rows.get(&row).map(|entry| entry.state)
     }
 
     pub(crate) fn expand(&mut self, row: NodeId, expanded: bool) {
-        let Some(&id) = self.rows.get(&row) else {
+        let Some(entry) = self.rows.get(&row) else {
             return;
         };
+        let id = entry.block;
         let Some(block) = self.blocks.get_mut(id).and_then(Option::as_mut) else {
             return;
         };
-        let Some(scope) = block
-            .entries
-            .iter()
-            .find(|entry| entry.nodes[0] == row)
-            .and_then(|entry| entry.scope.as_ref())
-        else {
+        let Some(scope) = self.items.get(&row) else {
             return;
         };
         let key = Key::of(&scope.value.borrow());

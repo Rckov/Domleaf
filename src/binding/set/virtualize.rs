@@ -117,9 +117,10 @@ impl BindingSet {
         let Some(virtualized) = block.virtualized.as_mut() else {
             return Ok(());
         };
-        let Some(bottom) = virtualized.spacers.as_ref().map(|spacers| spacers.bottom) else {
+        let Some(spacers) = &virtualized.spacers else {
             return Ok(());
         };
+        let bottom = spacers.bottom;
         let items = match &virtualized.list {
             Some(list) => (first..last)
                 .map(|index| list.item(index))
@@ -161,17 +162,12 @@ impl BindingSet {
             self.rebind(entry, item);
         }
 
-        let Some(virtualized) = block.virtualized.as_mut() else {
-            return Ok(());
-        };
         let item_height = virtualized.item_height;
         let heights = (
             first as f64 * item_height,
             (length - last) as f64 * item_height,
         );
-        if let Some(spacers) = &virtualized.spacers
-            && heights != virtualized.heights
-        {
+        if heights != virtualized.heights {
             set_spacer_height(document, spacers.top, spacers.top_size, heights.0);
             set_spacer_height(document, spacers.bottom, spacers.bottom_size, heights.1);
         }
@@ -183,22 +179,18 @@ impl BindingSet {
 
 fn create_spacers(document: &mut HtmlDocument, anchor: NodeId, blueprint: &Blueprint) -> Spacers {
     let row = blueprint.roots.first().and_then(|root| {
-        let element = document.get_node(*root)?.element_data()?;
+        let node = document.get_node(*root)?;
+        let element = node.element_data()?;
         (&*element.name.local == "tr").then(|| {
-            document
-                .get_node(*root)
-                .map(|node| {
-                    node.children
-                        .iter()
-                        .filter(|child| {
-                            document
-                                .get_node(**child)
-                                .and_then(|child| child.element_data())
-                                .is_some_and(|cell| matches!(&*cell.name.local, "td" | "th"))
-                        })
-                        .count()
+            node.children
+                .iter()
+                .filter(|child| {
+                    document
+                        .get_node(**child)
+                        .and_then(|child| child.element_data())
+                        .is_some_and(|cell| matches!(&*cell.name.local, "td" | "th"))
                 })
-                .unwrap_or(0)
+                .count()
                 .max(1)
         })
     });

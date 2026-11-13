@@ -1,0 +1,76 @@
+.settings {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 960px;
+    overflow: auto;
+}
+
+.group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.group-title {
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.settings-panel {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface);
+}
+
+.setting {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-height: 64px;
+    padding: 10px 16px;
+}
+
+.setting + .setting {
+    border-top: 1px solid var(--border);
+}
+
+.setting-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: var(--surface-active);
+    color: var(--accent);
+    font-size: 17px;
+}
+
+.setting-text {
+    flex: 1;
+    font-weight: 500;
+}
+
+.setting-text small {
+    display: block;
+    margin-top: 2px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.facts {
+    display: grid;
+    flex: 1;
+    grid-template-columns: 140px minmax(0, 1fr);
+    gap: 8px 16px;
+    font-size: 13px;
+}
+
+.facts span:nth-child(odd) {
+    color: var(--text-secondary);
+}

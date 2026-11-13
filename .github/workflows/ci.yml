@@ -17,7 +17,7 @@ concurrency:
 jobs:
   windows:
     name: Build and test on Windows x64
-    runs-on: windows-2025
+    runs-on: windows-2025-vs2026
     timeout-minutes: 45
 
     steps:
@@ -32,8 +32,11 @@ jobs:
       - name: Verify Cargo.lock
         run: cargo metadata --locked --format-version 1 > $null
 
-      - name: Build
-        run: cargo xtask build
+      - name: Build Task Manager samples
+        run: cargo xtask build samples cpp-taskmrg
 
-      - name: Test
-        run: cargo xtask test
+      - name: Test Rust workspace
+        run: cargo xtask test engine
+
+      - name: Test .NET host
+        run: dotnet test hosts/dotnet/tests/Domleaf.Tests.csproj -c Release

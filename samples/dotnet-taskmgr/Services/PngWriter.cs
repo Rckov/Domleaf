@@ -1,10 +1,9 @@
 ﻿using System.Buffers.Binary;
 using System.IO.Compression;
-using Taskmgr.Abstractions;
 
 namespace Taskmgr.Services;
 
-internal class PngWriter : IPngWriter
+internal class PngWriter
 {
     private static readonly byte[] s_signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
     private readonly uint[] _crcTable = new uint[256];
