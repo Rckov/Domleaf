@@ -60,7 +60,10 @@ jobs:
           dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o artifacts
           dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o artifacts
 
-      - name: Build an app from the packaged template
+      - name: Package Visual Studio project template
+        run: dotnet msbuild templates/cpp-app/pack/Domleaf.Templates.proj "/p:OutputPath=$env:GITHUB_WORKSPACE/artifacts/"
+
+      - name: Build an app from the packaged .NET template
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -133,6 +136,7 @@ jobs:
           path: |
             artifacts/*.nupkg
             artifacts/dotnet-taskmgr-win-x64.zip
+            artifacts/Domleaf.Cpp.Templates.vsix
           if-no-files-found: error
 
   publish:
@@ -165,3 +169,30 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: gh release create "$TAG" dotnet-taskmgr-win-x64.zip --verify-tag --generate-notes --title "Domleaf $TAG"
+
+  publish-vsix:
+    name: Publish C++ template to Visual Studio Marketplace
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: publish
+    runs-on: windows-2025-vs2026
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-artifacts
+          path: artifacts
+
+      - name: Publish VSIX with OIDC
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
+          $publisher = & $vswhere -latest -requires Microsoft.VisualStudio.Component.VSSDK -find VSSDK/VisualStudioIntegration/Tools/Bin/VsixPublisher.exe
+          if (!$publisher) { throw "VsixPublisher.exe is missing from the Visual Studio SDK." }
+          & $publisher publish -oidc -payload artifacts/Domleaf.Cpp.Templates.vsix -publishManifest templates/cpp-app/pack/publishManifest.json

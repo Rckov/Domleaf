@@ -25,7 +25,8 @@
     </PropertyGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
     <PropertyGroup>
-        <DomleafNativeDir>$(DomleafRoot)\target\release</DomleafNativeDir>
+        <VcpkgEnableManifest>true</VcpkgEnableManifest>
+        <VcpkgTriplet>x64-windows</VcpkgTriplet>
     </PropertyGroup>
     <ItemDefinitionGroup>
         <ClCompile>
@@ -34,12 +35,10 @@
             <ConformanceMode>true</ConformanceMode>
             <ExceptionHandling>Sync</ExceptionHandling>
             <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-            <AdditionalIncludeDirectories>$(DomleafRoot)\hosts\cpp\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
         </ClCompile>
         <Link>
             <SubSystem>Windows</SubSystem>
-            <AdditionalLibraryDirectories>$(DomleafNativeDir);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
-            <AdditionalDependencies>domleafnative.dll.lib;ole32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+            <AdditionalDependencies>ole32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
         </Link>
     </ItemDefinitionGroup>
     <ItemGroup>
@@ -47,18 +46,8 @@
         <ResourceCompile Include="views.rc" />
         <None Include="Views\MainView.html" />
         <None Include="Views\MainView.css" />
-        <ProjectReference Include="$(DomleafRoot)\hosts\cpp\DomleafCpp.vcxproj" Condition="'$(DomleafRoot)' != ''">
-            <Project>{077BBD1C-819C-492D-AF17-F2C95EF75A7D}</Project>
-        </ProjectReference>
+        <None Include="vcpkg.json" />
+        <None Include="vcpkg-configuration.json" />
     </ItemGroup>
-    <Target Name="CheckDomleaf" BeforeTargets="PrepareForBuild">
-        <Error Condition="!Exists('$(DomleafRoot)\hosts\cpp\DomleafCpp.vcxproj')"
-               Text="Set DomleafRoot to the root directory of a local Domleaf checkout." />
-        <Error Condition="!Exists('$(DomleafNativeDir)\domleafnative.dll') Or !Exists('$(DomleafNativeDir)\domleafnative.dll.lib')"
-               Text="Build the native library from the Domleaf checkout with cargo xtask build engine." />
-    </Target>
-    <Target Name="CopyDomleafRuntime" AfterTargets="Build">
-        <Copy SourceFiles="$(DomleafNativeDir)\domleafnative.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
-    </Target>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

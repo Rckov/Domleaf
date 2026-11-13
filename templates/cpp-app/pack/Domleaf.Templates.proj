@@ -1,0 +1,33 @@
+<Project DefaultTargets="Pack">
+    <Import Project="../../../hosts/dotnet/Directory.Build.props" />
+    <PropertyGroup>
+        <OutputPath Condition="'$(OutputPath)' == ''">bin/</OutputPath>
+        <IntermediateOutputPath Condition="'$(IntermediateOutputPath)' == ''">obj/</IntermediateOutputPath>
+        <TemplateDirectory>$(IntermediateOutputPath)template/</TemplateDirectory>
+        <ExtensionDirectory>$(IntermediateOutputPath)extension/</ExtensionDirectory>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <TemplateFile Include="../DomleafApp.*;../main.cpp;../views.rc;../vcpkg*.json" />
+        <ViewFile Include="../Views/*" />
+    </ItemGroup>
+
+    <Target Name="Pack">
+        <MakeDir Directories="$(OutputPath);$(ExtensionDirectory)ProjectTemplates" />
+        <Copy SourceFiles="@(TemplateFile)" DestinationFolder="$(TemplateDirectory)" />
+        <Copy SourceFiles="@(ViewFile)" DestinationFolder="$(TemplateDirectory)Views" />
+        <ZipDirectory SourceDirectory="$(TemplateDirectory)"
+                      DestinationFile="$(ExtensionDirectory)ProjectTemplates/DomleafApp.zip"
+                      Overwrite="true" />
+        <Copy SourceFiles="[Content_Types].xml;../DomleafApp.ico;../../../LICENSE"
+              DestinationFolder="$(ExtensionDirectory)" />
+        <Copy SourceFiles="source.extension.vsixmanifest" DestinationFiles="$(ExtensionDirectory)extension.vsixmanifest" />
+        <XmlPoke XmlInputPath="$(ExtensionDirectory)extension.vsixmanifest"
+                 Namespaces="&lt;Namespace Prefix='vs' Uri='http://schemas.microsoft.com/developer/vsx-schema/2011' /&gt;"
+                 Query="/vs:PackageManifest/vs:Metadata/vs:Identity/@Version"
+                 Value="$(Version)" />
+        <ZipDirectory SourceDirectory="$(ExtensionDirectory)"
+                      DestinationFile="$(OutputPath)Domleaf.Cpp.Templates.vsix"
+                      Overwrite="true" />
+    </Target>
+</Project>
