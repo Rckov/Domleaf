@@ -5,6 +5,8 @@ vcpkg_from_git(
 )
 
 find_program(CARGO cargo HINTS "$ENV{CARGO_HOME}/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
+get_filename_component(cargo_bin "${CARGO}" DIRECTORY)
+vcpkg_add_to_path(PREPEND "${cargo_bin}")
 set(native_dir "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-cargo/x86_64-pc-windows-msvc/release")
 vcpkg_execute_required_process(
     COMMAND "${CARGO}" build --locked --release --package domleaf-native
@@ -32,7 +34,7 @@ vcpkg_cmake_configure(
     OPTIONS "-DDOMLEAF_NATIVE_DIR=${native_dir}"
 )
 vcpkg_cmake_install()
-vcpkg_cmake_config_fixup(PACKAGE_NAME Domleaf CONFIG_PATH share/domleaf)
+vcpkg_cmake_config_fixup()
 vcpkg_copy_pdbs()
-file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/debug/include")
+file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/debug/include" "${CURRENT_PACKAGES_DIR}/debug/share")
 vcpkg_install_copyright(FILE_LIST "${SOURCE_PATH}/LICENSE")
