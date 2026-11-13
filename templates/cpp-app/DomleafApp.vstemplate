@@ -5,9 +5,9 @@
         <Icon>DomleafApp.ico</Icon>
         <ProjectType>VC</ProjectType>
         <DefaultName>DomleafApp</DefaultName>
-        <LanguageTag>C++</LanguageTag>
-        <PlatformTag>Windows</PlatformTag>
-        <ProjectTypeTag>Desktop</ProjectTypeTag>
+        <LanguageTag>cpp</LanguageTag>
+        <PlatformTag>windows</PlatformTag>
+        <ProjectTypeTag>desktop</ProjectTypeTag>
     </TemplateData>
     <TemplateContent>
         <Project File="DomleafApp.vcxproj" ReplaceParameters="true">
