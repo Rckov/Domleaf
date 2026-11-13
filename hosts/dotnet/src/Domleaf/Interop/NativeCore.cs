@@ -1,5 +1,7 @@
 ﻿using System.Text;
 
+using System.Text.Unicode;
+
 namespace Domleaf.Interop;
 
 /// <summary>
@@ -30,9 +32,13 @@ internal sealed unsafe class NativeCore : IDisposable
     /// <summary>
     /// Opens a window for a page; <paramref name="root"/> is 0 for a page without a model.
     /// </summary>
-    public ulong OpenWindow(string html, string uri, ulong root, Window window)
+    public ulong OpenWindow(ReadOnlySpan<byte> html, string uri, ulong root, Window window)
     {
-        using Utf8String htmlText = new(html);
+        if (!Utf8.IsValid(html))
+        {
+            html = Encoding.UTF8.GetBytes(Encoding.UTF8.GetString(html));
+        }
+
         using Utf8String address = new(uri);
         using Utf8String title = new(window.Title);
         using Utf8String iconPath = new(window.IconPath);
@@ -49,7 +55,12 @@ internal sealed unsafe class NativeCore : IDisposable
             IconPath = iconPath.View,
         };
         ulong id = 0;
-        Check(NativeMethods.OpenWindow(_handle, htmlText.View, address.View, root, &native, &id));
+        fixed (byte* data = html)
+        {
+            NativeStringView markup = new() { Data = data, Length = (nuint)html.Length };
+            Check(NativeMethods.OpenWindow(_handle, markup, address.View, root, &native, &id));
+        }
+
         return id;
     }
 
