@@ -7,6 +7,8 @@ vcpkg_from_git(
 find_program(CARGO cargo HINTS "$ENV{CARGO_HOME}/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
 get_filename_component(cargo_bin "${CARGO}" DIRECTORY)
 vcpkg_add_to_path(PREPEND "${cargo_bin}")
+vcpkg_find_acquire_program(PYTHON3)
+set(ENV{PYTHON3} "${PYTHON3}")
 set(native_dir "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-cargo/x86_64-pc-windows-msvc/release")
 vcpkg_execute_required_process(
     COMMAND "${CARGO}" build --locked --release --package domleaf-native
