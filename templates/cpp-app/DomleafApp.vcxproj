@@ -25,13 +25,11 @@
     </PropertyGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
     <PropertyGroup>
-        <UseBundledVcpkg Condition="'$(VcpkgPropsImported)' != 'true'">true</UseBundledVcpkg>
-        <VcpkgRoot Condition="'$(VcpkgRoot)' == ''">$(VCInstallDir)vcpkg\</VcpkgRoot>
-        <VcpkgEnableManifest>true</VcpkgEnableManifest>
-        <VcpkgTriplet>x64-windows</VcpkgTriplet>
-        <VcpkgInstalledDir Condition="'$(VcpkgInstalledDir)' == ''">$(MSBuildProjectDirectory)\vcpkg_installed\</VcpkgInstalledDir>
+        <DomleafPackagesDirectory Condition="'$(SolutionDir)' != '' and '$(SolutionDir)' != '*Undefined*'">$(SolutionDir)packages</DomleafPackagesDirectory>
+        <DomleafPackagesDirectory Condition="'$(DomleafPackagesDirectory)' == ''">$(MSBuildProjectDirectory)\packages</DomleafPackagesDirectory>
+        <DomleafPackageVersion>0.2.0</DomleafPackageVersion>
+        <DomleafPackageTargets>$(DomleafPackagesDirectory)\Domleaf.Cpp.$(DomleafPackageVersion)\build\native\Domleaf.Cpp.targets</DomleafPackageTargets>
     </PropertyGroup>
-    <Import Project="$(VcpkgRoot)scripts\buildsystems\msbuild\vcpkg.props" Condition="'$(UseBundledVcpkg)' == 'true'" />
     <ItemDefinitionGroup>
         <ClCompile>
             <LanguageStandard>stdcpp20</LanguageStandard>
@@ -50,9 +48,13 @@
         <ResourceCompile Include="views.rc" />
         <None Include="Views\MainView.html" />
         <None Include="Views\MainView.css" />
-        <None Include="vcpkg.json" />
-        <None Include="vcpkg-configuration.json" />
+        <None Include="packages.config" />
     </ItemGroup>
     <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
-    <Import Project="$(VcpkgRoot)scripts\buildsystems\msbuild\vcpkg.targets" Condition="'$(UseBundledVcpkg)' == 'true'" />
+    <ImportGroup Label="ExtensionTargets">
+        <Import Project="$(DomleafPackageTargets)" Condition="Exists('$(DomleafPackageTargets)')" />
+    </ImportGroup>
+    <Target Name="EnsureNuGetPackageBuildImports" BeforeTargets="PrepareForBuild">
+        <Error Condition="!Exists('$(DomleafPackageTargets)')" Text="Restore the Domleaf.Cpp NuGet package before building. Missing file: $(DomleafPackageTargets)" />
+    </Target>
 </Project>

@@ -13,8 +13,7 @@
         <Project File="DomleafApp.vcxproj" ReplaceParameters="true">
             <ProjectItem>main.cpp</ProjectItem>
             <ProjectItem>views.rc</ProjectItem>
-            <ProjectItem>vcpkg.json</ProjectItem>
-            <ProjectItem>vcpkg-configuration.json</ProjectItem>
+            <ProjectItem>packages.config</ProjectItem>
             <ProjectItem TargetFileName="Views\MainView.html">Views\MainView.html</ProjectItem>
             <ProjectItem TargetFileName="Views\MainView.css">Views\MainView.css</ProjectItem>
         </Project>

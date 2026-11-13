@@ -54,6 +54,8 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Build and pack
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           cargo build --locked --release --package domleaf-native
@@ -73,6 +75,7 @@ jobs:
 
           dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o artifacts
           dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o artifacts
+          nuget pack hosts/cpp/pack/Domleaf.Cpp.nuspec -BasePath "$env:GITHUB_WORKSPACE" -Properties sdk=target/cpp-sdk -Version $env:VERSION -OutputDirectory artifacts -NonInteractive
 
       - name: Get Microsoft VSSDK BuildTools
         run: |
@@ -216,13 +219,13 @@ jobs:
           name: release-artifacts
           path: artifacts
 
-      - name: Wait for Domleaf on NuGet
+      - name: Wait for Domleaf.Cpp on NuGet
         timeout-minutes: 15
         run: |
           $version = $env:GITHUB_REF_NAME.Substring(1)
           $index = Invoke-RestMethod https://api.nuget.org/v3/index.json
           $baseUrl = ($index.resources | Where-Object { $_.'@type' -eq 'PackageBaseAddress/3.0.0' }).'@id'
-          $url = "${baseUrl}domleaf/$version/domleaf.$version.nupkg"
+          $url = "${baseUrl}domleaf.cpp/$version/domleaf.cpp.$version.nupkg"
           do {
               $response = Invoke-WebRequest $url -Method Head -SkipHttpErrorCheck
               if ($response.StatusCode -eq 200) { break }

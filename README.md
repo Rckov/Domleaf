@@ -59,7 +59,7 @@ dotnet new domleaf-app -n MyApp
 
 Install [Domleaf C++ Templates](https://marketplace.visualstudio.com/items?itemName=Rckov.domleaf-cpp-templates) from Visual Studio Marketplace. In Visual Studio 2026, choose **Create a new project** and select **Domleaf C++ App**.
 
-Build the project for x64. On the first build, vcpkg restores the prebuilt Domleaf libraries automatically.
+Build and run for x64. Visual Studio automatically restores the prebuilt [Domleaf.Cpp](https://www.nuget.org/packages/Domleaf.Cpp) package.
 
 ## Language support
 
