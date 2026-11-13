@@ -60,7 +60,7 @@ jobs:
           cargo install --locked --version 0.9.3 --features cli cargo-about
           cargo about generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
           dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o artifacts
-          dotnet pack templates/Domleaf.Templates.csproj -c Release -o artifacts
+          dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o artifacts
 
       - name: Build an app from the packaged template
         env:
