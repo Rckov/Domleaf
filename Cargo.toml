@@ -1,6 +1,6 @@
 [package]
 name = "domleaf-core"
-version = "0.1.0"
+version.workspace = true
 edition = "2024"
 rust-version = "1.91"
 publish = false
@@ -8,6 +8,9 @@ publish = false
 [workspace]
 members = ["native", "xtask"]
 resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
 
 [dependencies]
 blitz-dom = { git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874ff52acac6f2eecedfbb13886f77194", default-features = false, features = ["system-fonts", "complex-scripts", "svg", "woff", "text-transform-icu", "floats", "writing-mode", "scrollbars"] }
