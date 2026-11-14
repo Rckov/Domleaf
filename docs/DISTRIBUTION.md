@@ -50,7 +50,7 @@ NuGet restores Domleaf and its dependencies. The native DLL is included in the p
 There are two workflows:
 
 1. **CI** (`ci.yml`) runs on master pushes, pull requests and manual dispatch. It validates versions, builds/tests Rust, tests .NET, builds both samples, packs the SDKs and verifies clean .NET/C++ consumers and publication recovery. A successful master run uploads the six-file `release-candidates` artifact.
-2. **Publish verified release** (`publish.yml`) is manually dispatched from master with that CI run's `candidate_run_id`. It publishes the exact verified files to NuGet and GitHub, then installs the public packages and C++ template. It does not build or pack again.
+2. **Publish verified release** (`release.yml`) is manually dispatched from master with that CI run's `candidate_run_id`. It publishes the exact verified files to NuGet and GitHub, then installs the public packages and C++ template. It does not build or pack again.
 
 Third-party Rust dependencies are restored from Cargo's locked sources and compiled into the native DLL. They are not republished as separate packages. C++ consumers download only the SDK; .NET consumers use normal NuGet restore.
 
@@ -59,7 +59,7 @@ Before a release, synchronize Cargo, `hosts/dotnet/Directory.Build.props` and th
 ```powershell
 git tag -a v0.4.0 <verified-ci-commit> -m "Release 0.4.0"
 git push origin v0.4.0
-gh workflow run publish.yml --ref master -f candidate_run_id=<ci-run-id>
+gh workflow run release.yml --ref master -f candidate_run_id=<ci-run-id>
 ```
 
 A tag push alone does not publish. Never move an existing release tag. Publish accepts only a successful master CI run from this repository, verifies its commit is an ancestor of trusted master, and checks the remote tag before requesting credentials. Publishing scripts come from master, not the downloaded artifact.
@@ -72,7 +72,7 @@ CI caches Cargo downloads and Release build outputs. Rust tests use the same Rel
 
 Candidates have 90-day retention. Keep an exact verified copy before expiry if publication is unfinished. Never rebuild or modify a candidate set after publication has started.
 
-NuGet Trusted Publishing uses owner `Rckov`, repository `Rckov/Domleaf`, workflow `publish.yml`, an empty environment and scopes `Domleaf` and `Domleaf.Templates`. Only the publish job has `contents: write` and `id-token: write`. No long-lived API key is stored.
+NuGet Trusted Publishing uses owner `Rckov`, repository `Rckov/Domleaf`, workflow `release.yml`, an empty environment and scopes `Domleaf` and `Domleaf.Templates`. Only the publish job has `contents: write` and `id-token: write`. No long-lived API key is stored.
 
 Publication first checks existing packages/assets, creates a draft and uploads the checksum inventory before pushing any NuGet package. Existing NuGet packages must pass `dotnet nuget verify --all` and match the candidate's exact ZIP entry names and uncompressed bytes, excluding only the repository signature. GitHub assets must match whole-file SHA-256. Any conflict stops publication.
 
