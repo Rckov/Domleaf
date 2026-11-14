@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string] $NativeArchive,
     [Parameter(Mandatory)][string] $TemplateArchive,
     [Parameter(Mandatory)][string] $WorkDirectory,
-    [string] $LocalRegistry
+    [string] $LocalRegistry,
+    [switch] $Public
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -35,8 +36,8 @@ $env:VCPKG_DEFAULT_BINARY_CACHE = "$work/binary-cache"
 $env:X_VCPKG_REGISTRIES_CACHE = "$work/registry-cache"
 $env:X_VCPKG_ASSET_SOURCES = 'clear'
 $env:VCPKG_ROOT = "$template/.vcpkg"
-$null = New-Item -ItemType Directory -Force $env:VCPKG_DOWNLOADS
-Copy-Item $nativeArchivePath $env:VCPKG_DOWNLOADS
+$null = New-Item -ItemType Directory -Force $env:VCPKG_DOWNLOADS, $env:X_VCPKG_REGISTRIES_CACHE, $env:VCPKG_DEFAULT_BINARY_CACHE
+if (!$Public) { Copy-Item $nativeArchivePath $env:VCPKG_DOWNLOADS }
 & "$template/bootstrap-vcpkg.ps1"
 Push-Location $template
 try {

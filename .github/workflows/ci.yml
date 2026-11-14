@@ -65,6 +65,14 @@ jobs:
           if (!$msbuild) { throw 'MSBuild is missing from Visual Studio.' }
           & $msbuild samples/cpp-taskmrg/TaskmgrCpp.vcxproj /p:Configuration=Release /p:Platform=x64
 
+      - name: Test partial publication recovery and repository signing
+        run: |
+          $assets = Get-Content samples/dotnet-taskmgr/obj/project.assets.json -Raw | ConvertFrom-Json
+          $toolkit = $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'CommunityToolkit.Mvvm/*' }
+          $directory = Join-Path $assets.project.restore.packagesPath $toolkit.ToLowerInvariant()
+          $signed = Get-ChildItem $directory -Filter '*.nupkg'
+          ./tests/distribution/Recovery.Tests.ps1 -WorkDirectory "$env:RUNNER_TEMP/recovery-tests" -SignedPackage $signed.FullName
+
       - name: Verify Debug and Release CMake consumers
         run: |
           $PSNativeCommandUseErrorActionPreference = $true

@@ -1,12 +1,16 @@
 name: Release
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
+    inputs:
+      native_run_id:
+        description: Successful Native candidate run registered in the port
+        required: true
+        type: string
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -36,32 +40,52 @@ jobs:
           "rust-target=$($release.NativeTarget.rustTarget)" >> $env:GITHUB_OUTPUT
 
   build-native:
-    name: Build native Windows x64 artifact
+    name: Retrieve frozen native candidate
     needs: validate
     runs-on: windows-2025-vs2026
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Build native core and license bundle
+          fetch-depth: 0
+      - name: Verify source run
         env:
-          RUST_TARGET: ${{ needs.validate.outputs.rust-target }}
+          GH_TOKEN: ${{ github.token }}
+          NATIVE_RUN: ${{ inputs.native_run_id }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $native = "target/$env:RUST_TARGET/release"
-          cargo build --locked --release --package domleaf-native --target $env:RUST_TARGET
-          cargo install --locked --version 0.9.3 --features cli cargo-about
-          cargo about generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file "$native/THIRD-PARTY-LICENSES.txt" native/licenses.hbs
-          $stage = New-Item -ItemType Directory -Force artifacts/native
-          Copy-Item "$native/domleafnative.dll", "$native/domleafnative.dll.lib", "$native/THIRD-PARTY-LICENSES.txt" $stage
-          Copy-Item native/include/domleaf.h, LICENSE, NOTICE $stage
-
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:NATIVE_RUN" | ConvertFrom-Json
+          if ($run.conclusion -cne 'success' -or $run.path -cne '.github/workflows/native.yml' -or $run.event -cne 'workflow_dispatch') {
+              throw 'Expected a successful Native candidate workflow run.'
+          }
+          git merge-base --is-ancestor $run.head_sha HEAD
+          git diff --exit-code $run.head_sha HEAD -- Cargo.toml Cargo.lock rust-toolchain.toml .cargo native src vendor hosts/cpp tests/cpp-package
+          ./distribution/validate-registry.ps1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-candidate
+          path: frozen
+          run-id: ${{ inputs.native_run_id }}
+          github-token: ${{ github.token }}
+      - name: Check frozen SDK and stage identical native files
+        run: |
+          $release = Get-Content ports/domleaf/native-release.json -Raw | ConvertFrom-Json
+          $archive = "frozen/$($release.archive)"
+          if ((Get-FileHash $archive -Algorithm SHA512).Hash -ine $release.sha512) { throw 'Native candidate differs from the registered port.' }
+          Expand-Archive $archive extracted
+          $sdk = (Get-ChildItem extracted -Directory).FullName
+          $stage = New-Item -ItemType Directory -Force target/release
+          Copy-Item "$sdk/bin/domleafnative.dll", "$sdk/lib/domleafnative.dll.lib", "$sdk/licenses/THIRD-PARTY-LICENSES.txt", "$sdk/include/domleaf.h", "$sdk/LICENSE", "$sdk/NOTICE" $stage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-${{ needs.validate.outputs.native-id }}
-          path: artifacts/native
+          path: target/release
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: frozen-native
+          path: frozen
           if-no-files-found: error
 
   test:
@@ -137,38 +161,24 @@ jobs:
           if (!$msbuild) { throw 'MSBuild is missing from Visual Studio.' }
           & $msbuild samples/cpp-taskmrg/TaskmgrCpp.vcxproj /p:Configuration=Release /p:Platform=x64
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: frozen-native
+          path: frozen
+
       - name: Archive native SDK, C++ template, and samples
         env:
           VERSION: ${{ needs.validate.outputs.version }}
+          NATIVE_RUN: ${{ inputs.native_run_id }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $distribution = Get-Content distribution/manifest.json -Raw | ConvertFrom-Json
-          $target = $distribution.nativeTargets[0]
           $staging = New-Item -ItemType Directory -Force artifacts/staging
-          $nativeName = "domleaf-native-$env:VERSION-$($target.id)"
-          $native = New-Item -ItemType Directory -Force (Join-Path $staging $nativeName)
-          foreach ($directory in @('bin', 'lib', 'include', 'licenses')) {
-              $null = New-Item -ItemType Directory -Force (Join-Path $native $directory)
-          }
-          Copy-Item target/release/domleafnative.dll (Join-Path $native bin)
-          Copy-Item target/release/domleafnative.dll.lib (Join-Path $native lib)
-          Copy-Item target/release/domleaf.h (Join-Path $native include)
-          Copy-Item target/release/THIRD-PARTY-LICENSES.txt (Join-Path $native licenses)
-          Copy-Item target/release/LICENSE, target/release/NOTICE $native
+          Copy-Item frozen/*.zip artifacts/release
           [ordered]@{
-              schemaVersion = 1
-              component = 'domleaf-native'
               version = $env:VERSION
-              abiVersion = $target.abiVersion
-              rustTarget = $target.rustTarget
-              runtimeIdentifier = $target.runtimeIdentifier
-              operatingSystem = $target.operatingSystem
-              architecture = $target.architecture
-              abi = $target.abi
-              configuration = 'Release'
-              symbolsIncluded = $false
-          } | ConvertTo-Json | Set-Content (Join-Path $native domleaf-native.json)
-          Compress-Archive -Path $native -DestinationPath "artifacts/release/$nativeName.zip"
+              commit = $env:GITHUB_SHA
+              nativeRun = $env:NATIVE_RUN
+          } | ConvertTo-Json | Set-Content artifacts/release/release-set.json
 
           $templateName = "domleaf-cpp-template-$env:VERSION"
           $template = New-Item -ItemType Directory -Force (Join-Path $staging $templateName)
@@ -216,6 +226,7 @@ jobs:
           name: release-candidates
           path: artifacts/release
           if-no-files-found: error
+          retention-days: 90
 
   verify:
     name: Verify release candidates
@@ -236,224 +247,16 @@ jobs:
           name: release-candidates
           path: artifacts
 
-      - name: Verify checksums and native metadata
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
-          NATIVE_ID: ${{ needs.validate.outputs.native-id }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          foreach ($line in Get-Content artifacts/SHA256SUMS.txt) {
-              if ($line -notmatch '^([0-9A-F]{64})  (.+)$') { throw "Invalid checksum line: $line" }
-              $path = Join-Path artifacts $Matches[2]
-              if ((Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash -cne $Matches[1]) {
-                  throw "Checksum mismatch for $($Matches[2])."
-              }
-          }
-          $nativeArchive = "artifacts/domleaf-native-$env:VERSION-$env:NATIVE_ID.zip"
-          $nativeWork = Join-Path $env:RUNNER_TEMP native-sdk
-          Expand-Archive -LiteralPath $nativeArchive -DestinationPath $nativeWork
-          $metadataPath = Get-ChildItem $nativeWork -Filter domleaf-native.json -Recurse | Select-Object -ExpandProperty FullName
-          $metadata = Get-Content $metadataPath -Raw | ConvertFrom-Json
-          if ($metadata.version -cne $env:VERSION -or $metadata.abiVersion -ne 6 -or
-              $metadata.configuration -cne 'Release' -or $metadata.symbolsIncluded) {
-              throw 'Native archive metadata is inconsistent.'
-          }
-
-      - name: Build an app from local .NET packages
+      - name: Verify checksums and package consumers
         env:
           VERSION: ${{ needs.validate.outputs.version }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $feed = (Resolve-Path artifacts).Path
-          $work = Join-Path $env:RUNNER_TEMP dotnet-package-smoke
-          $app = Join-Path $work app
-          $hive = Join-Path $work templates
-          $env:NUGET_PACKAGES = Join-Path $work packages
-          dotnet new install "$feed/Domleaf.Templates.$env:VERSION.nupkg" --debug:custom-hive $hive
-          dotnet new domleaf-app -n Domleaf-Smoke -o $app --debug:custom-hive $hive
-          $project = Join-Path $app Domleaf-Smoke.csproj
-          [xml] $manifest = Get-Content -LiteralPath $project -Raw
-          $reference = $manifest.SelectSingleNode('/Project/ItemGroup/PackageReference[@Include="Domleaf"]')
-          if ($reference.Version -cne $env:VERSION -or $manifest.SelectSingleNode('//ProjectReference')) {
-              throw "The generated app must use Domleaf $env:VERSION from NuGet."
-          }
-          $escapedFeed = [Security.SecurityElement]::Escape($feed)
-          $config = Join-Path $work NuGet.Config
-          @"
-          <configuration>
-            <packageSources>
-              <clear />
-              <add key="local" value="$escapedFeed" />
-              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-            </packageSources>
-            <packageSourceMapping>
-              <packageSource key="local"><package pattern="Domleaf" /></packageSource>
-              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
-            </packageSourceMapping>
-          </configuration>
-          "@ | Set-Content $config
-          dotnet restore $project --configfile $config
-          dotnet publish $project -c Release --no-restore -o "$work/publish"
-          if (!(Test-Path "$work/publish/Domleaf-Smoke.exe") -or !(Test-Path "$work/publish/domleafnative.dll")) {
-              throw 'The .NET template did not publish the executable and native library.'
-          }
-
-      - name: Build and run the packaged C++ template
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $work = Join-Path $env:RUNNER_TEMP cpp-package-smoke
-          Expand-Archive -LiteralPath "artifacts/domleaf-cpp-template-$env:VERSION.zip" -DestinationPath $work
-          $template = Get-ChildItem $work -Directory | Select-Object -First 1
-          & "$($template.FullName)/bootstrap-vcpkg.ps1"
-          Push-Location $template.FullName
-          try {
-              cmake --preset default
-              cmake --build --preset release
-              $exe = Resolve-Path out/build/release/DomleafApp.exe
-              if (!(Test-Path out/build/release/domleafnative.dll)) {
-                  throw 'The C++ template did not copy domleafnative.dll.'
-              }
-              $process = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden
-              Start-Sleep -Seconds 8
-              $process.Refresh()
-              if ($process.HasExited) { throw "The C++ template exited with code $($process.ExitCode)." }
-              Stop-Process -Id $process.Id -Force
-          } finally {
-              Pop-Location
-          }
-
-  publish:
-    name: Publish NuGet packages and GitHub release
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [validate, package, verify]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: write
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-candidates
-          path: artifacts
-
-      - name: Refuse an existing release or package version
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-          VERSION: ${{ needs.validate.outputs.version }}
-        shell: pwsh
-        run: |
-          if (gh release view $env:TAG 2>$null) {
-              throw "GitHub release $env:TAG already exists."
-          }
-          foreach ($id in @('domleaf', 'domleaf.templates')) {
-              $url = "https://api.nuget.org/v3-flatcontainer/$id/$env:VERSION/$id.$env:VERSION.nupkg"
-              $response = Invoke-WebRequest -Method Head -Uri $url -SkipHttpErrorCheck
-              if ($response.StatusCode -eq 200) { throw "$id $env:VERSION already exists on NuGet.org." }
-              if ($response.StatusCode -ne 404) { throw "NuGet preflight returned HTTP $($response.StatusCode) for $id." }
-          }
-
-      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
-        id: nuget
-        with:
-          user: Rckov
-
-      - name: Publish exact NuGet packages
-        env:
-          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
-          VERSION: ${{ needs.validate.outputs.version }}
-        shell: pwsh
-        run: |
-          dotnet nuget push "artifacts/Domleaf.$env:VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key $env:NUGET_API_KEY
-          dotnet nuget push "artifacts/Domleaf.Templates.$env:VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key $env:NUGET_API_KEY
-
-      - name: Create GitHub release last
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" artifacts/* --verify-tag --generate-notes --title "Domleaf $TAG"
-
-  smoke:
-    name: Smoke test published release
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [validate, publish]
-    runs-on: windows-2025-vs2026
-    timeout-minutes: 45
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Wait for exact NuGet packages
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
-        run: |
-          $deadline = (Get-Date).AddMinutes(15)
-          do {
-              $ready = $true
-              foreach ($id in @('domleaf', 'domleaf.templates')) {
-                  $url = "https://api.nuget.org/v3-flatcontainer/$id/$env:VERSION/$id.$env:VERSION.nupkg"
-                  $response = Invoke-WebRequest -Method Head -Uri $url -SkipHttpErrorCheck
-                  $ready = $ready -and $response.StatusCode -eq 200
-              }
-              if ($ready) { break }
-              if ((Get-Date) -ge $deadline) { throw 'NuGet packages did not become available within 15 minutes.' }
-              Start-Sleep -Seconds 15
-          } while ($true)
-
-      - name: Verify GitHub release checksums
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          $release = New-Item -ItemType Directory -Force release
-          gh release download $env:TAG --dir $release
-          foreach ($line in Get-Content release/SHA256SUMS.txt) {
-              if ($line -notmatch '^([0-9A-F]{64})  (.+)$') { throw "Invalid checksum line: $line" }
-              $path = Join-Path release $Matches[2]
-              if ((Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash -cne $Matches[1]) {
-                  throw "Checksum mismatch for $($Matches[2])."
-              }
-          }
-
-      - name: Install and run the published .NET template
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
-        run: |
-          $work = Join-Path $env:RUNNER_TEMP published-dotnet-smoke
-          dotnet new install "Domleaf.Templates::$env:VERSION"
-          dotnet new domleaf-app -n Domleaf-Published -o $work
-          dotnet publish "$work/Domleaf-Published.csproj" -c Release -o "$work/publish"
-          if (!(Test-Path "$work/publish/Domleaf-Published.exe") -or !(Test-Path "$work/publish/domleafnative.dll")) {
-              throw 'The published .NET template did not produce a complete app.'
-          }
-
-      - name: Install and run the published C++ template
-        env:
-          VERSION: ${{ needs.validate.outputs.version }}
-        run: |
-          $work = Join-Path $env:RUNNER_TEMP published-cpp-smoke
-          Expand-Archive -LiteralPath "release/domleaf-cpp-template-$env:VERSION.zip" -DestinationPath $work
-          $template = Get-ChildItem $work -Directory | Select-Object -First 1
-          & "$($template.FullName)/bootstrap-vcpkg.ps1"
-          Push-Location $template.FullName
-          try {
-              cmake --preset default
-              cmake --build --preset release
-              $exe = Resolve-Path out/build/release/DomleafApp.exe
-              $process = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden
-              Start-Sleep -Seconds 8
-              $process.Refresh()
-              if ($process.HasExited) { throw "The published C++ template exited with code $($process.ExitCode)." }
-              Stop-Process -Id $process.Id -Force
-          } finally {
-              Pop-Location
-          }
+          Import-Module ./distribution/Release.psm1
+          Get-ReleaseCandidates artifacts | Out-Null
+          .\distribution\verify-dotnet.ps1 -Candidates artifacts -WorkDirectory "$env:RUNNER_TEMP/dotnet-consumer"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -property installationPath
+          & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          .\distribution\verify-cpp.ps1 -NativeArchive "artifacts/domleaf-native-$env:VERSION-windows-x64-msvc.zip" -TemplateArchive "artifacts/domleaf-cpp-template-$env:VERSION.zip" -WorkDirectory "$env:RUNNER_TEMP/cpp-consumer"
+          ./tests/distribution/Download.Tests.ps1 -VcpkgRoot "$env:RUNNER_TEMP/cpp-consumer/template/domleaf-cpp-template-$env:VERSION/.vcpkg" -Archive "artifacts/domleaf-native-$env:VERSION-windows-x64-msvc.zip" -WorkDirectory "$env:RUNNER_TEMP/download-tests"

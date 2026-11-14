@@ -1,4 +1,7 @@
-use crate::{EngineAttribute, EngineBytes, EngineHostCallbacks, EngineStringView, EngineValue, EngineWindowOptions};
+use crate::{
+    EngineAttribute, EngineBytes, EngineHostCallbacks, EngineStringView, EngineValue,
+    EngineWindowOptions,
+};
 use std::mem::{offset_of, size_of};
 
 #[test]
