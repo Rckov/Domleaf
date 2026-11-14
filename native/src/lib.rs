@@ -15,6 +15,9 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 mod app;
 mod model;
 
+#[cfg(test)]
+mod abi_tests;
+
 pub use model::*;
 
 use app::{App, WindowOptions};
