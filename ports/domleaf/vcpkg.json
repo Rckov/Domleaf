@@ -1,6 +1,6 @@
 {
   "name": "domleaf",
-  "version-semver": "0.2.0",
+  "version-semver": "0.4.0",
   "description": "C++ bindings for the Domleaf desktop UI framework.",
   "homepage": "https://github.com/Rckov/Domleaf",
   "license": "MIT",
