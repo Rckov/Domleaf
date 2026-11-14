@@ -15,7 +15,7 @@ Expand-Archive $NativeArchive "$work/native"
 $template = (Get-ChildItem "$work/template" -Directory).FullName
 $sdk = (Get-ChildItem "$work/native" -Directory).FullName
 $null = New-Item -ItemType Directory "$work/abi-source"
-Copy-Item "$PSScriptRoot/../tests/cpp-package/CMakeLists.txt", "$PSScriptRoot/../tests/cpp-package/main.cpp" "$work/abi-source"
+Copy-Item "$PSScriptRoot/../cpp-package/CMakeLists.txt", "$PSScriptRoot/../cpp-package/main.cpp" "$work/abi-source"
 if (!$Public) {
     $metadata = Get-Content "$sdk/domleaf-native.json" -Raw | ConvertFrom-Json
     $url = "https://github.com/Rckov/Domleaf/releases/download/v$($metadata.version)/$(Split-Path $nativeArchivePath -Leaf)"

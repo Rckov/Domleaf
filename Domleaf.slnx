@@ -3,12 +3,7 @@
     <Platform Name="x64" />
   </Configurations>
   <Folder Name="/distribution/">
-    <File Path="distribution/validate.ps1" />
     <File Path="distribution/pack.ps1" />
-    <File Path="distribution/verify-cpp.ps1" />
-    <File Path="distribution/verify-dotnet.ps1" />
-    <File Path="distribution/Release.psm1" />
-    <File Path="distribution/publish.ps1" />
   </Folder>
   <Folder Name="/docs/">
     <File Path="docs/DISTRIBUTION.md" />
@@ -84,8 +79,8 @@
     <File Path="tests/binding.rs" />
     <File Path="tests/cpp-package/CMakeLists.txt" />
     <File Path="tests/cpp-package/main.cpp" />
-    <File Path="tests/distribution/Recovery.Tests.ps1" />
-    <File Path="tests/distribution/Download.Tests.ps1" />
+    <File Path="tests/distribution/CppConsumer.Tests.ps1" />
+    <File Path="tests/distribution/DotNetConsumer.Tests.ps1" />
   </Folder>
   <Folder Name="/xtask/">
     <File Path="xtask/Cargo.toml" />

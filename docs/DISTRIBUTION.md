@@ -10,9 +10,9 @@ Domleaf 0.4.0 supports Windows x64/MSVC and C ABI 6. CI builds the native core o
 | NuGet | `Domleaf.Templates` | The `dotnet new domleaf-app` template |
 | GitHub Release | `domleaf-native-0.4.0-windows-x64-msvc.zip` | Native DLL, import library, C header, C++ wrapper sources, CMake files and licenses |
 | GitHub Release | `domleaf-cpp-template-0.4.0.zip` | Small CMake application with views, icon, resources and Debug/Release presets |
-| GitHub Release | `release-set.json`, `SHA256SUMS.txt` | Candidate identity and checksums for verification and publication recovery |
+| GitHub Release | `SHA256SUMS.txt` | SHA-256 checksums for the two ZIP archives |
 
-The public release has four assets. NuGet packages are published to NuGet.org. Sample executables, PDBs, Rust sources, tests and release scripts are not included in the SDK archives. GitHub also provides its usual source archives for the tag; those are not ready-built SDKs.
+The public release has three assets. NuGet packages are published to NuGet.org. Sample executables, PDBs, Rust sources, tests and release scripts are not included in the SDK archives. GitHub also provides its usual source archives for the tag; those are not ready-built SDKs.
 
 ## C++ applications
 
@@ -47,36 +47,30 @@ NuGet restores Domleaf and its dependencies. The native DLL is included in the p
 
 ## Preparing and publishing a release
 
-There are two workflows:
+**CI** (`ci.yml`) runs on master pushes and pull requests. It builds/tests Rust, tests .NET and builds both sample applications.
 
-1. **CI** (`ci.yml`) runs on master pushes, pull requests and manual dispatch. It validates versions, builds/tests Rust, tests .NET, builds both samples, packs the SDKs and verifies clean .NET/C++ consumers and publication recovery. A successful master run uploads the six-file `release-candidates` artifact.
-2. **Publish verified release** (`release.yml`) is manually dispatched from master with that CI run's `candidate_run_id`. It publishes the exact verified files to NuGet and GitHub, then installs the public packages and C++ template. It does not build or pack again.
+**Release** (`release.yml`) runs when a `vX.Y.Z` tag is pushed. It builds the native core, collects dependency licenses, packs both SDKs and templates, and tests clean .NET/C++ installations. It then creates a GitHub draft with the ZIPs and checksums, publishes each NuGet package in its own job, makes the release public and tests the public downloads.
 
-Third-party Rust dependencies are restored from Cargo's locked sources and compiled into the native DLL. They are not republished as separate packages. C++ consumers download only the SDK; .NET consumers use normal NuGet restore.
+The native core is built once within Release and shared by both SDKs. CI and Release use the same Cargo cache. Third-party Rust dependencies are compiled into the DLL; they are not republished as separate packages.
 
-Before a release, synchronize Cargo, `hosts/dotnet/Directory.Build.props` and the .NET template's package reference. `distribution/validate.ps1` checks these versions. Push master and wait for CI success, then tag the exact verified commit:
+To release:
+
+1. Set the same version in Cargo, `hosts/dotnet/Directory.Build.props` and the .NET template's Domleaf package reference.
+2. Push master and wait for CI success.
+3. Create and push an annotated tag on that commit:
 
 ```powershell
-git tag -a v0.4.0 <verified-ci-commit> -m "Release 0.4.0"
+git tag -a v0.4.0 -m "Release 0.4.0"
 git push origin v0.4.0
-gh workflow run release.yml --ref master -f candidate_run_id=<ci-run-id>
 ```
 
-A tag push alone does not publish. Never move an existing release tag. Publish accepts only a successful master CI run from this repository, verifies its commit is an ancestor of trusted master, and checks the remote tag before requesting credentials. Publishing scripts come from master, not the downloaded artifact.
+The tag must match the package version. No workflow inputs or CI run IDs are required. Never move a tag for an already published release.
 
-CI caches Cargo downloads and Release build outputs. Rust tests use the same Release dependency compilation as the native build. Each run still executes Cargo, all checks and packaging. Consumer tests use fresh directories and caches. The pinned `cargo-about` executable is downloaded with a verified checksum to collect dependency licenses.
+`distribution/pack.ps1` is the only packaging script. It creates two ZIPs, two NuGet packages and `SHA256SUMS.txt`. Release keeps this five-file set as the `packages` Actions artifact for 90 days. Only the ZIPs and checksum file are attached to GitHub Releases.
 
-## Candidate files and recovery
+NuGet Trusted Publishing uses owner `Rckov`, repository `Rckov/Domleaf`, workflow `release.yml`, an empty environment and scopes `Domleaf` and `Domleaf.Templates`. Only the NuGet jobs request an OIDC token. No long-lived API key is stored.
 
-`distribution/pack.ps1` writes exactly six files: the two ZIPs, two NuGet packages, `release-set.json` and `SHA256SUMS.txt`. The schema-2 manifest records the version, source commit and hashes of all four payloads. The public checksum file covers the two ZIPs and the manifest; its manifest digest also pins the internal NuGet candidates.
-
-Candidates have 90-day retention. Keep an exact verified copy before expiry if publication is unfinished. Never rebuild or modify a candidate set after publication has started.
-
-NuGet Trusted Publishing uses owner `Rckov`, repository `Rckov/Domleaf`, workflow `release.yml`, an empty environment and scopes `Domleaf` and `Domleaf.Templates`. Only the publish job has `contents: write` and `id-token: write`. No long-lived API key is stored.
-
-Publication first checks existing packages/assets, creates a draft and uploads the checksum inventory before pushing any NuGet package. Existing NuGet packages must pass `dotnet nuget verify --all` and match the candidate's exact ZIP entry names and uncompressed bytes, excluding only the repository signature. GitHub assets must match whole-file SHA-256. Any conflict stops publication.
-
-After a partial push, upload failure or interrupted smoke test, rerun Publish with the **same candidate_run_id**, or rerun its failed jobs. It performs only missing operations. It never uses `--skip-duplicate`, rebuilds packages or overwrites uploaded files. Only an exact-name, zero-byte GitHub `starter` upload in a draft may be removed and retried. NuGet and GitHub publication are not one atomic transaction.
+If a job fails, the workflow stops. Use GitHub's **Re-run failed jobs** after resolving the cause; successful package jobs are not repeated. If a request failed after the server accepted a package or draft upload, inspect the server state before retrying. Duplicate package versions and existing release assets are not silently skipped or overwritten. There is no custom recovery engine. Retain the original artifacts until the release is complete.
 
 ## Binary compatibility
 
@@ -90,6 +84,6 @@ Status-returning native exports catch unwinding panics. Allocation failure may t
 
 ## Verification
 
-`verify-cpp.ps1` extracts the packaged template outside the checkout and removes Rust tools from PATH. Before publication it substitutes the local candidate archive path for the public URL, retaining the checksum check. It builds Debug/Release, installs and tests a separate `find_package` ABI consumer, compares DLLs and starts each app. Public smoke uses the unchanged release URL. Download tests reject missing and corrupted SDK archives.
+`tests/distribution/CppConsumer.Tests.ps1` extracts the packaged template outside the checkout, removes Rust tools from PATH and tests Debug/Release builds, an installed CMake ABI consumer, native DLL identity and application startup. Before publication it uses the local SDK archive with the template's checksum; after publication it uses the public URL.
 
-`verify-dotnet.ps1` uses an isolated template hive and package cache, restores the candidate package, performs NativeAOT publish, compares the DLL with the SDK ZIP and starts the app. `Recovery.Tests.ps1` covers partial failures, lost responses, repeated completion, candidate/signature/content conflicts and a real repository-signed package.
+`tests/distribution/DotNetConsumer.Tests.ps1` installs the template into an isolated hive, restores packages in a fresh cache, publishes with NativeAOT, compares the native DLL and starts the application. Public NuGet packages also pass `dotnet nuget verify --all`.

@@ -1,15 +1,20 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string] $NativeDirectory,
-    [Parameter(Mandatory)][string] $OutputDirectory,
-    [Parameter(Mandatory)][string] $Commit
+    [Parameter(Mandatory)][string] $OutputDirectory
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-Import-Module "$PSScriptRoot/Release.psm1" -Force
-$release = & "$PSScriptRoot/validate.ps1"
-$version = $release.Version
-if ($Commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid candidate commit.' }
+[xml] $props = Get-Content hosts/dotnet/Directory.Build.props -Raw
+$version = [string] $props.Project.PropertyGroup.Version
+$metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+$templateProject = [xml] (Get-Content templates/dotnet-app/StarterApp.1.csproj -Raw)
+$templateVersion = $templateProject.SelectSingleNode('/Project/ItemGroup/PackageReference[@Include="Domleaf"]').Version
+$abi = [regex]::Match((Get-Content native/include/domleaf.h -Raw), '#define DOMLEAF_ABI_VERSION ([0-9]+)u').Groups[1].Value
+if ($version -notmatch '^\d+\.\d+\.\d+$' -or !$abi -or
+    @($metadata.packages | Where-Object version -cne $version).Count -or $templateVersion -cne $version) {
+    throw 'Cargo, .NET and the template must use the same version; the native ABI must be defined.'
+}
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 $stage = "$output-staging"
 if ((Test-Path $output) -or (Test-Path $stage)) { throw 'Use new candidate and staging directories.' }
@@ -33,7 +38,7 @@ Copy-Item hosts/cpp/src/*.cpp "$sdk/cpp/src"
     schemaVersion = 1
     component = 'domleaf-native'
     version = $version
-    abiVersion = $release.AbiVersion
+    abiVersion = [int] $abi
     rustTarget = 'x86_64-pc-windows-msvc'
     runtimeIdentifier = 'win-x64'
     operatingSystem = 'windows'
@@ -61,19 +66,7 @@ $cmake.Replace('@DOMLEAF_VERSION@', $version).Replace('@DOMLEAF_SDK_SHA256@',
 $null = New-Item -ItemType Directory "$template/Views"
 Copy-Item templates/cpp-app/Views/*.html, templates/cpp-app/Views/*.css "$template/Views"
 Compress-Archive -LiteralPath $template -DestinationPath "$output/$templateName.zip"
-$files = @(
-    foreach ($name in (Get-ReleasePayloadNames $version | Sort-Object)) {
-        [ordered]@{ name = $name; sha256 = (Get-FileHash "$output/$name").Hash }
-    }
-)
-[ordered]@{
-    schemaVersion = 2
-    version = $version
-    commit = $Commit
-    files = $files
-} | ConvertTo-Json -Depth 4 | Set-Content "$output/release-set.json"
-@(Get-ReleasePayloadNames $version -Public) + 'release-set.json' | Sort-Object | ForEach-Object {
+@("$nativeName.zip", "$templateName.zip") | Sort-Object | ForEach-Object {
     "$((Get-FileHash "$output/$_").Hash)  $_"
 } | Set-Content "$output/SHA256SUMS.txt"
-Get-ReleaseCandidates $output | Out-Null
-Write-Host "Verified candidates: $output"
+Write-Host "Packages: $output"

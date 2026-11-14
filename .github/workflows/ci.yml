@@ -1,107 +1,46 @@
 name: CI
-
 on:
   pull_request:
     branches: [master]
   push:
     branches: [master]
-  workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
-  build-and-test:
-    name: Build, test, and verify packages
+  test:
     runs-on: windows-2025-vs2026
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
-
-      - name: Validate versions and ABI
-        id: release
-        run: |
-          $release = ./distribution/validate.ps1
-          "version=$($release.Version)" >> $env:GITHUB_OUTPUT
-          "image=$env:ImageVersion" >> $env:GITHUB_OUTPUT
-
+      - name: Read runner image
+        id: runner
+        run: '"image=$env:ImageVersion" >> $env:GITHUB_OUTPUT'
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
             target/release
-          key: cargo-${{ runner.os }}-${{ steps.release.outputs.image }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.github/workflows/ci.yml') }}-${{ github.sha }}
-          restore-keys: cargo-${{ runner.os }}-${{ steps.release.outputs.image }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '.github/workflows/ci.yml') }}-
-
-      - name: Build the native core
-        run: cargo build --locked --release --package domleaf-native
-
-      - name: Test Rust with the same Release dependencies
-        run: cargo test --workspace --locked --release
-
-      - name: Collect native dependency licenses
+          key: cargo-${{ runner.os }}-${{ steps.runner.outputs.image }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '**/Cargo.toml', '.cargo/config.toml') }}-${{ github.sha }}
+          restore-keys: cargo-${{ runner.os }}-${{ steps.runner.outputs.image }}-
+      - name: Build and test Rust
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $archive = "$env:RUNNER_TEMP/cargo-about.tar.gz"
-          Invoke-WebRequest 'https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-pc-windows-msvc.tar.gz' -OutFile $archive
-          if ((Get-FileHash $archive).Hash -ine '9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02') {
-              throw 'cargo-about checksum mismatch.'
-          }
-          tar -xzf $archive -C $env:RUNNER_TEMP
-          & "$env:RUNNER_TEMP/cargo-about-0.9.3-x86_64-pc-windows-msvc/cargo-about.exe" generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
-
-      - name: Test the .NET host and build samples
+          cargo build --locked --release --package domleaf-native
+          cargo test --workspace --locked --release
+      - name: Test .NET and build samples
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           dotnet test hosts/dotnet/tests/Domleaf.Tests.csproj -c Release
           dotnet publish samples/dotnet-taskmgr/Taskmgr.csproj -c Release -o artifacts/taskmgr
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
           $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild/Current/Bin/amd64/MSBuild.exe
-          if (!$msbuild) { throw 'MSBuild is missing from Visual Studio.' }
           & $msbuild samples/cpp-taskmrg/TaskmgrCpp.vcxproj /p:Configuration=Release /p:Platform=x64
-
-      - name: Pack the release candidates once
-        run: ./distribution/pack.ps1 -NativeDirectory target/release -OutputDirectory artifacts/candidates -Commit $env:GITHUB_SHA
-
-      - name: Verify the packaged .NET SDK and template
-        run: ./distribution/verify-dotnet.ps1 -Candidates artifacts/candidates -WorkDirectory "$env:RUNNER_TEMP/dotnet-consumer"
-
-      - name: Verify CMake consumers and rejected downloads
-        env:
-          VERSION: ${{ steps.release.outputs.version }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-          $vs = & $vswhere -latest -property installationPath
-          & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
-          $native = "artifacts/candidates/domleaf-native-$env:VERSION-windows-x64-msvc.zip"
-          $template = "artifacts/candidates/domleaf-cpp-template-$env:VERSION.zip"
-          ./distribution/verify-cpp.ps1 -NativeArchive $native -TemplateArchive $template -WorkDirectory "$env:RUNNER_TEMP/cpp-consumer"
-          ./tests/distribution/Download.Tests.ps1 -NativeArchive $native -TemplateArchive $template -WorkDirectory "$env:RUNNER_TEMP/download-tests"
-
-      - name: Verify partial publication recovery and repository signing
-        run: |
-          $assets = Get-Content samples/dotnet-taskmgr/obj/project.assets.json -Raw | ConvertFrom-Json
-          $toolkit = $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'CommunityToolkit.Mvvm/*' }
-          $directory = Join-Path $assets.project.restore.packagesPath $toolkit.ToLowerInvariant()
-          $signed = Get-ChildItem $directory -Filter '*.nupkg'
-          ./tests/distribution/Recovery.Tests.ps1 -WorkDirectory "$env:RUNNER_TEMP/recovery-tests" -SignedPackage $signed.FullName
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-        with:
-          name: release-candidates
-          path: artifacts/candidates/*
-          if-no-files-found: error
-          retention-days: 90
