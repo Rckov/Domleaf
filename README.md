@@ -57,9 +57,16 @@ dotnet new domleaf-app -n MyApp
 
 ### C++
 
-Install [Domleaf C++ Templates](https://marketplace.visualstudio.com/items?itemName=Rckov.domleaf-cpp-templates) from Visual Studio Marketplace. In Visual Studio 2026, choose **Create a new project** and select **Domleaf C++ App**.
+Download `domleaf-cpp-template-<version>.zip` from the matching [GitHub release](https://github.com/Rckov/Domleaf/releases). Extract it, open an x64 Native Tools PowerShell, and run:
 
-Build and run for x64. The template installs the prebuilt [Domleaf.Cpp](https://www.nuget.org/packages/Domleaf.Cpp) package when you create the project.
+```powershell
+.\bootstrap-vcpkg.ps1
+cmake --preset default
+cmake --build --preset release
+.\out\build\release\DomleafApp.exe
+```
+
+The template pins vcpkg and installs Domleaf from the repository's versioned vcpkg registry. CMake consumers use `find_package(Domleaf CONFIG REQUIRED)` and link `Domleaf::Cpp`.
 
 ## Language support
 
@@ -81,6 +88,7 @@ Build and run for x64. The template installs the prebuilt [Domleaf.Cpp](https://
 ## Documentation
 
 - [Markup, bindings and controls](docs/MARKUP.md)
+- [SDK distribution and releases](docs/DISTRIBUTION.md)
 - [C++ bindings](hosts/cpp)
 - [.NET bindings](hosts/dotnet/src/Domleaf)
 - [C API](native/include/domleaf.h)
