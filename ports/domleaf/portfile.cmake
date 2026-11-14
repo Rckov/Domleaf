@@ -1,7 +1,7 @@
 vcpkg_from_git(
     OUT_SOURCE_PATH SOURCE_PATH
     URL https://github.com/Rckov/Domleaf.git
-    REF 283d1ba6204777cdc3b6657841fd2f90dcee4b34
+    REF 0be94baa60f01d7a8ef3574fc8d9978b865004f0
 )
 
 find_program(CARGO cargo HINTS "$ENV{CARGO_HOME}/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
