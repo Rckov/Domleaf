@@ -7,6 +7,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
+    <OS Condition="'$(OS)' == ''">Windows_NT</OS>
     <ApplicationIcon>DomleafApp.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
