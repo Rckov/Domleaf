@@ -4,6 +4,7 @@
   </Configurations>
   <Folder Name="/distribution/">
     <File Path="distribution/manifest.json" />
+    <File Path="distribution/validate.ps1" />
   </Folder>
   <Folder Name="/docs/">
     <File Path="docs/DISTRIBUTION.md" />
