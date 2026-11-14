@@ -55,8 +55,6 @@
     <File Path="templates/cpp-app/bootstrap-vcpkg.ps1" />
     <File Path="templates/cpp-app/CMakeLists.txt" />
     <File Path="templates/cpp-app/CMakePresets.json" />
-    <File Path="templates/cpp-app/DomleafApp.vcxproj" />
-    <File Path="templates/cpp-app/DomleafApp.vstemplate" />
     <File Path="templates/cpp-app/DomleafApp.ico" />
     <File Path="templates/cpp-app/main.cpp" />
     <File Path="templates/cpp-app/README.md" />
