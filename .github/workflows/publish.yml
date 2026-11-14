@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       candidate_run_id:
-        description: Successful Release run whose immutable candidates will be published or resumed
+        description: Successful CI run whose verified candidates will be published or resumed
         required: true
         type: string
 permissions:
@@ -34,13 +34,15 @@ jobs:
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CANDIDATE_RUN" | ConvertFrom-Json
-          if ($run.conclusion -cne 'success' -or $run.path -cne '.github/workflows/release.yml' -or $run.event -cne 'workflow_dispatch' -or
-              $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY) { throw 'Expected a successful Release run from this repository.' }
+          if ($run.conclusion -cne 'success' -or $run.path -cne '.github/workflows/ci.yml' -or
+              $run.head_branch -cne 'master' -or $run.event -cnotin @('push', 'workflow_dispatch') -or
+              $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY) { throw 'Expected a successful master CI run from this repository.' }
           git merge-base --is-ancestor $run.head_sha HEAD
-          $native = git show "$($run.head_sha):ports/domleaf/native-release.json" | ConvertFrom-Json
-          if ($native.version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version.' }
+          [xml] $props = (git show "$($run.head_sha):hosts/dotnet/Directory.Build.props") -join "`n"
+          $version = [string] $props.Project.PropertyGroup.Version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version.' }
           "commit=$($run.head_sha)" >> $env:GITHUB_OUTPUT
-          "version=$($native.version)" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
 
   publish:
     needs: identity
@@ -67,6 +69,7 @@ jobs:
       - name: Verify immutable candidate identity
         env:
           EXPECTED_COMMIT: ${{ needs.identity.outputs.commit }}
+          EXPECTED_VERSION: ${{ needs.identity.outputs.version }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: pwsh
@@ -75,6 +78,7 @@ jobs:
           Get-ReleaseCandidates candidates | Out-Null
           $identity = Get-Content candidates/release-set.json -Raw | ConvertFrom-Json
           if ($identity.commit -cne $env:EXPECTED_COMMIT) { throw 'Candidate commit differs from the successful run.' }
+          if ($identity.version -cne $env:EXPECTED_VERSION) { throw 'Candidate version differs from the successful run.' }
           Assert-ReleaseTag $identity
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: nuget

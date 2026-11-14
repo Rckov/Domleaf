@@ -1,23 +1,19 @@
 # Domleaf C++ app
 
-## Prerequisites
+Install Visual Studio 2022 or later with **Desktop development with C++**, the Windows SDK and **C++ CMake tools for Windows** (CMake 3.24+ and Ninja).
 
-- Windows x64
-- Visual Studio Build Tools 2022 or later with Desktop development with C++ and CMake tools for Windows
-- CMake 3.24 or later, Ninja, Git, and Windows PowerShell 5.1 or later
-- Current Microsoft Visual C++ x64 Redistributable on deployment machines
+Open this folder in Visual Studio, select the `release` or `debug` preset, and build `DomleafApp`.
 
-Open an x64 Native Tools PowerShell and run:
+From an x64 Native Tools shell:
 
 ```powershell
-.\bootstrap-vcpkg.ps1
-cmake --preset default
+cmake --preset release
 cmake --build --preset release
 .\out\build\release\DomleafApp.exe
 ```
 
-The bootstrap script installs the pinned vcpkg revision into `.vcpkg`. The manifest installs Domleaf 0.4.0 from the versioned Domleaf registry. The executable and `domleafnative.dll` are written to `out/build/release`.
+For Debug, run `cmake --preset debug` and `cmake --build --preset debug`.
 
-The port downloads the versioned native SDK with a pinned SHA-512 and compiles only the C++ wrapper. Rust, Cargo and a Domleaf source checkout are not required. Missing or mismatched archives fail installation without a source-build fallback.
+CMake FetchContent downloads the versioned native SDK with the SHA-256 recorded in `CMakeLists.txt` and compiles the C++ wrapper. Rust and a Domleaf source checkout are not required. The executable and `domleafnative.dll` are written to `out/build/release` or `out/build/debug`.
 
-For Debug, run `cmake --preset debug` and `cmake --build --preset debug`. Both configurations use the same Release Rust DLL; the wrapper uses the matching consumer CRT. MinGW, ARM64, UWP and static CRT are not supported.
+Both configurations use the same Release native DLL; the wrapper uses the matching dynamic MSVC CRT. Deployment machines need the Microsoft Visual C++ x64 Redistributable. Only Windows x64 with an MSVC-compatible compiler is supported.

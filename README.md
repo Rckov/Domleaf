@@ -57,16 +57,15 @@ dotnet new domleaf-app -n MyApp
 
 ### C++
 
-Download `domleaf-cpp-template-<version>.zip` from the matching [GitHub release](https://github.com/Rckov/Domleaf/releases). Extract it, open an x64 Native Tools PowerShell, and run:
+Download `domleaf-cpp-template-<version>.zip` from the matching [GitHub release](https://github.com/Rckov/Domleaf/releases). Extract it and open the folder in Visual Studio with C++ and CMake tools installed. Or use an x64 Native Tools shell:
 
 ```powershell
-.\bootstrap-vcpkg.ps1
-cmake --preset default
+cmake --preset release
 cmake --build --preset release
 .\out\build\release\DomleafApp.exe
 ```
 
-The template pins vcpkg and installs Domleaf from the repository's versioned vcpkg registry. The port downloads the ready-built Rust DLL and compiles only the C++ wrapper; Rust and a Domleaf checkout are not required. CMake consumers use `find_package(Domleaf CONFIG REQUIRED)` and link `Domleaf::Cpp`. See [SDK distribution](docs/DISTRIBUTION.md) for prerequisites, Debug builds and release preparation.
+CMake FetchContent downloads the versioned SDK with a pinned SHA-256 and compiles the C++ wrapper. The native DLL is ready-built; Rust and a Domleaf checkout are not required. The application links `Domleaf::Cpp`. See [SDK distribution](docs/DISTRIBUTION.md) for prerequisites, Debug builds and release preparation.
 
 ## Language support
 

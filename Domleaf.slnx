@@ -3,11 +3,8 @@
     <Platform Name="x64" />
   </Configurations>
   <Folder Name="/distribution/">
-    <File Path="distribution/manifest.json" />
     <File Path="distribution/validate.ps1" />
-    <File Path="distribution/validate-registry.ps1" />
-    <File Path="distribution/pack-native.ps1" />
-    <File Path="distribution/register-native.ps1" />
+    <File Path="distribution/pack.ps1" />
     <File Path="distribution/verify-cpp.ps1" />
     <File Path="distribution/verify-dotnet.ps1" />
     <File Path="distribution/Release.psm1" />
@@ -65,15 +62,12 @@
   </Folder>
   <Folder Name="/templates/cpp-app/">
     <File Path="templates/cpp-app/.gitignore" />
-    <File Path="templates/cpp-app/bootstrap-vcpkg.ps1" />
-    <File Path="templates/cpp-app/CMakeLists.txt" />
+    <File Path="templates/cpp-app/CMakeLists.txt.in" />
     <File Path="templates/cpp-app/CMakePresets.json" />
     <File Path="templates/cpp-app/DomleafApp.ico" />
     <File Path="templates/cpp-app/main.cpp" />
     <File Path="templates/cpp-app/README.md" />
     <File Path="templates/cpp-app/views.rc" />
-    <File Path="templates/cpp-app/vcpkg.json" />
-    <File Path="templates/cpp-app/vcpkg-configuration.json" />
   </Folder>
   <Folder Name="/templates/cpp-app/Views/">
     <File Path="templates/cpp-app/Views/MainView.html" />

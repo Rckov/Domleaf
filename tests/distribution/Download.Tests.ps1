@@ -1,37 +1,33 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string] $VcpkgRoot,
-    [Parameter(Mandatory)][string] $Archive,
+    [Parameter(Mandatory)][string] $NativeArchive,
+    [Parameter(Mandatory)][string] $TemplateArchive,
     [Parameter(Mandatory)][string] $WorkDirectory
 )
 $ErrorActionPreference = 'Stop'
 $work = [IO.Path]::GetFullPath($WorkDirectory)
 if (Test-Path $work) { throw 'Download test directory must be empty.' }
 $null = New-Item -ItemType Directory $work
-$metadata = Get-Content "$PSScriptRoot/../../ports/domleaf/native-release.json" -Raw | ConvertFrom-Json
-$helper = (Resolve-Path "$VcpkgRoot/scripts/cmake/vcpkg_download_distfile.cmake").Path.Replace('\', '/')
-$downloads = $work.Replace('\', '/')
-@"
-include("$helper")
-set(DOWNLOADS "$downloads")
-set(_VCPKG_NO_DOWNLOADS ON)
-z_vcpkg_download_distfile(archive URLS "https://github.com/Rckov/Domleaf/releases/download/v$($metadata.version)/$($metadata.archive)" FILENAME "$($metadata.archive)" SHA512 "$($metadata.sha512)")
-"@ | Set-Content "$work/check.cmake"
-$primary = Join-Path $work $metadata.archive
-Copy-Item $Archive $primary
-cmake -P "$work/check.cmake"
-if ($LASTEXITCODE -ne 0) { throw 'Correct frozen archive was rejected.' }
-$extensionIndex = $metadata.archive.IndexOf('.')
-$stem = $metadata.archive.Substring(0, $extensionIndex)
-$extension = $metadata.archive.Substring($extensionIndex)
-$hashed = Join-Path $work "$stem-$($metadata.sha512.Substring(0, 8))$extension"
-'corrupted archive' | Set-Content $primary
-Copy-Item $primary $hashed
+$archiveName = Split-Path $NativeArchive -Leaf
+$version = [regex]::Match($archiveName, '^domleaf-native-(\d+\.\d+\.\d+)-windows-x64-msvc.zip$').Groups[1].Value
+$url = "https://github.com/Rckov/Domleaf/releases/download/v$version/$archiveName"
 $PSNativeCommandUseErrorActionPreference = $false
-$output = cmake -P "$work/check.cmake" 2>&1 | Out-String
-if ($LASTEXITCODE -eq 0 -or $output -notmatch 'unexpected hash') { throw 'Corrupted archive did not fail checksum verification.' }
-Remove-Item -LiteralPath $primary, $hashed
-$output = cmake -P "$work/check.cmake" 2>&1 | Out-String
-if ($LASTEXITCODE -eq 0 -or $output -notmatch 'does not exist') { throw 'Missing archive was not rejected.' }
+foreach ($case in @('corrupt', 'missing')) {
+    Expand-Archive $TemplateArchive "$work/$case"
+    $template = (Get-ChildItem "$work/$case" -Directory).FullName
+    $archive = "$work/$case.zip"
+    if ($case -eq 'corrupt') { 'corrupted archive' | Set-Content $archive }
+    $cmake = Get-Content "$template/CMakeLists.txt" -Raw
+    if (!$cmake.Contains($url)) { throw 'Template does not reference the candidate SDK.' }
+    $cmake.Replace($url, $archive.Replace('\', '/')) | Set-Content "$template/CMakeLists.txt" -NoNewline
+    Push-Location $template
+    try {
+        $output = cmake --preset release 2>&1 | Out-String
+        $expected = if ($case -eq 'corrupt') { 'does not match expected value' } else { 'does not exist|not found' }
+        if ($LASTEXITCODE -eq 0 -or $output -notmatch $expected) {
+            throw "CMake did not reject the $case SDK archive as expected:`n$output"
+        }
+    } finally { Pop-Location }
+}
 $global:LASTEXITCODE = 0
-Write-Host 'PASS real vcpkg download helper: exact archive accepted; corruption and missing archive rejected.'
+Write-Host 'PASS packaged CMake template: corrupted and missing SDK archives rejected.'

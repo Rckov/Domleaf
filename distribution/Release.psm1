@@ -41,8 +41,8 @@ function Get-ReleaseCandidates {
     param([string] $Directory, [switch] $Public)
     $identityPath = (Resolve-Path "$Directory/release-set.json").Path
     $identity = Get-Content $identityPath -Raw | ConvertFrom-Json
-    if ($identity.schemaVersion -ne 1 -or $identity.version -cnotmatch '^\d+\.\d+\.\d+$' -or
-        $identity.commit -cnotmatch '^[0-9a-f]{40}$' -or $identity.nativeRun -cnotmatch '^(local|[0-9]+)$') {
+    if ($identity.schemaVersion -ne 2 -or $identity.version -cnotmatch '^\d+\.\d+\.\d+$' -or
+        $identity.commit -cnotmatch '^[0-9a-f]{40}$') {
         throw 'Invalid release identity.'
     }
     $expected = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)

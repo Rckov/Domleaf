@@ -21,10 +21,9 @@ $inventory = @(
     }
 )
 [ordered]@{
-    schemaVersion = 1
+    schemaVersion = 2
     version = '0.4.0'
     commit = '0123456789012345678901234567890123456789'
-    nativeRun = 'local'
     files = $inventory
 } | ConvertTo-Json -Depth 4 | Set-Content "$work/candidates/release-set.json"
 @(Get-ReleasePayloadNames '0.4.0' -Public) + 'release-set.json' | Sort-Object | ForEach-Object {
