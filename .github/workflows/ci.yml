@@ -15,11 +15,50 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  windows:
-    name: Build and test on Windows x64
+  validate:
+    name: Validate distribution metadata
     runs-on: windows-2025-vs2026
-    timeout-minutes: 45
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
+      - name: Validate versions and ABI metadata
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          [xml] $props = Get-Content hosts/dotnet/Directory.Build.props -Raw
+          $version = [string] $props.Project.PropertyGroup.Version
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          $port = Get-Content ports/domleaf/vcpkg.json -Raw | ConvertFrom-Json
+          $template = [xml] (Get-Content templates/dotnet-app/StarterApp.1.csproj -Raw)
+          $templateVersion = $template.SelectSingleNode('/Project/ItemGroup/PackageReference[@Include="Domleaf"]').Version
+          $distribution = Get-Content distribution/manifest.json -Raw | ConvertFrom-Json
+          $header = Get-Content native/include/domleaf.h -Raw
+          $abi = [regex]::Match($header, '#define DOMLEAF_ABI_VERSION ([0-9]+)u').Groups[1].Value
+
+          if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or
+              @($metadata.packages | Where-Object version -cne $version).Count -or
+              $port.'version-semver' -cne $version -or
+              $templateVersion -cne $version) {
+              throw 'Cargo, .NET, vcpkg, and the .NET starter must use one MAJOR.MINOR.PATCH version.'
+          }
+          if ($distribution.schemaVersion -ne 1 -or $distribution.nativeTargets.Count -ne 1 -or
+              [string] $distribution.nativeTargets[0].abiVersion -cne $abi) {
+              throw 'Distribution metadata does not match the public native ABI.'
+          }
+          foreach ($component in $distribution.components) {
+              if (-not (Test-Path -LiteralPath $component.project)) {
+                  throw "Distribution component '$($component.id)' points to a missing project."
+              }
+          }
+
+  build-and-test:
+    name: Build, test, and verify packages
+    needs: validate
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,14 +68,74 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Verify Cargo.lock
-        run: cargo metadata --locked --format-version 1 > $null
+      - name: Test Rust and build the native core once
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo test --workspace --locked
+          $native = 'target/x86_64-pc-windows-msvc/release'
+          cargo build --locked --release --package domleaf-native --target x86_64-pc-windows-msvc
+          $runtime = New-Item -ItemType Directory -Force target/release
+          Copy-Item "$native/domleafnative.dll", "$native/domleafnative.dll.lib" $runtime
+          cargo install --locked --version 0.9.3 --features cli cargo-about
+          cargo about generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
 
-      - name: Build Task Manager samples
-        run: cargo xtask build samples cpp-taskmrg
+      - name: Test the .NET host and build samples
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet test hosts/dotnet/tests/Domleaf.Tests.csproj -c Release
+          dotnet publish samples/dotnet-taskmgr/Taskmgr.csproj -c Release -o artifacts/taskmgr
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild/Current/Bin/amd64/MSBuild.exe
+          if (!$msbuild) { throw 'MSBuild is missing from Visual Studio.' }
+          & $msbuild samples/cpp-taskmrg/TaskmgrCpp.vcxproj /p:Configuration=Release /p:Platform=x64
 
-      - name: Test Rust workspace
-        run: cargo xtask test engine
+      - name: Verify Debug and Release CMake consumers
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $build = 'target/cpp-sdk-ci'
+          cmake -S hosts/cpp -B $build -G 'Visual Studio 18 2026' -A x64
+          foreach ($configuration in @('Debug', 'Release')) {
+              cmake --build $build --config $configuration
+              $prefix = "target/cpp-install-$($configuration.ToLowerInvariant())"
+              cmake --install $build --config $configuration --prefix $prefix
+              $consumer = "target/cpp-consumer-$($configuration.ToLowerInvariant())"
+              cmake -S tests/cpp-package -B $consumer -G 'Visual Studio 18 2026' -A x64 "-DCMAKE_PREFIX_PATH=$prefix"
+              cmake --build $consumer --config $configuration
+              ctest --test-dir $consumer -C $configuration --output-on-failure
+          }
 
-      - name: Test .NET host
-        run: dotnet test hosts/dotnet/tests/Domleaf.Tests.csproj -c Release
+      - name: Verify local NuGet packages and .NET template
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          [xml] $props = Get-Content hosts/dotnet/Directory.Build.props -Raw
+          $version = [string] $props.Project.PropertyGroup.Version
+          $feed = (New-Item -ItemType Directory -Force artifacts/packages).FullName
+          dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o $feed
+          dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o $feed
+          $work = Join-Path $env:RUNNER_TEMP domleaf-ci-template
+          $app = Join-Path $work app
+          $hive = Join-Path $work templates
+          $env:NUGET_PACKAGES = Join-Path $work packages
+          dotnet new install "$feed/Domleaf.Templates.$version.nupkg" --debug:custom-hive $hive
+          dotnet new domleaf-app -n Domleaf-Smoke -o $app --debug:custom-hive $hive
+          $config = Join-Path $work NuGet.Config
+          $escapedFeed = [Security.SecurityElement]::Escape($feed)
+          @"
+          <configuration>
+            <packageSources>
+              <clear />
+              <add key="local" value="$escapedFeed" />
+              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+            </packageSources>
+            <packageSourceMapping>
+              <packageSource key="local"><package pattern="Domleaf" /></packageSource>
+              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+            </packageSourceMapping>
+          </configuration>
+          "@ | Set-Content $config
+          $project = Join-Path $app Domleaf-Smoke.csproj
+          dotnet restore $project --configfile $config
+          dotnet publish $project -c Release --no-restore -o "$work/publish"
+          if (!(Test-Path "$work/publish/Domleaf-Smoke.exe") -or !(Test-Path "$work/publish/domleafnative.dll")) {
+              throw 'The .NET template did not publish the executable and native library.'
+          }

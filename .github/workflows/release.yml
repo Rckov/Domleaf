@@ -8,15 +8,241 @@ on:
 permissions:
   contents: read
 
-env:
-  VSSDK_VERSION: 18.12.1606
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
 
 jobs:
-  build:
-    name: Build release artifacts
+  validate:
+    name: Validate release metadata
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      native-id: ${{ steps.version.outputs.native-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify versions, tag, and ABI metadata
+        id: version
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          [xml] $props = Get-Content hosts/dotnet/Directory.Build.props -Raw
+          $version = [string] $props.Project.PropertyGroup.Version
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          $port = Get-Content ports/domleaf/vcpkg.json -Raw | ConvertFrom-Json
+          $template = [xml] (Get-Content templates/dotnet-app/StarterApp.1.csproj -Raw)
+          $templateVersion = $template.SelectSingleNode('/Project/ItemGroup/PackageReference[@Include="Domleaf"]').Version
+          $distribution = Get-Content distribution/manifest.json -Raw | ConvertFrom-Json
+          $header = Get-Content native/include/domleaf.h -Raw
+          $abi = [regex]::Match($header, '#define DOMLEAF_ABI_VERSION ([0-9]+)u').Groups[1].Value
+
+          if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or
+              @($metadata.packages | Where-Object version -cne $version).Count -or
+              $port.'version-semver' -cne $version -or
+              $templateVersion -cne $version) {
+              throw 'Cargo, .NET, vcpkg, and the .NET starter must use one MAJOR.MINOR.PATCH version.'
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_NAME -cne "v$version") {
+              throw "Expected tag v$version."
+          }
+          if ($distribution.schemaVersion -ne 1 -or $distribution.nativeTargets.Count -ne 1 -or
+              [string] $distribution.nativeTargets[0].abiVersion -cne $abi) {
+              throw 'Distribution metadata does not match the public native ABI.'
+          }
+          foreach ($component in $distribution.components) {
+              if (-not (Test-Path -LiteralPath $component.project)) {
+                  throw "Distribution component '$($component.id)' points to a missing project."
+              }
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "native-id=$($distribution.nativeTargets[0].id)" >> $env:GITHUB_OUTPUT
+
+  build-native:
+    name: Build native Windows x64 artifact
+    needs: validate
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build native core and license bundle
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $native = 'target/x86_64-pc-windows-msvc/release'
+          cargo build --locked --release --package domleaf-native --target x86_64-pc-windows-msvc
+          cargo install --locked --version 0.9.3 --features cli cargo-about
+          cargo about generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file "$native/THIRD-PARTY-LICENSES.txt" native/licenses.hbs
+          $stage = New-Item -ItemType Directory -Force artifacts/native
+          Copy-Item "$native/domleafnative.dll", "$native/domleafnative.dll.lib", "$native/THIRD-PARTY-LICENSES.txt" $stage
+          Copy-Item native/include/domleaf.h, LICENSE, NOTICE $stage
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-${{ needs.validate.outputs.native-id }}
+          path: artifacts/native
+          if-no-files-found: error
+
+  test:
+    name: Test SDK contracts
+    needs: [validate, build-native]
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-${{ needs.validate.outputs.native-id }}
+          path: target/release
+
+      - name: Test Rust and .NET
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo test --workspace --locked
+          dotnet test hosts/dotnet/tests/Domleaf.Tests.csproj -c Release
+
+      - name: Test Debug and Release CMake packages
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $build = 'target/cpp-sdk-release'
+          cmake -S hosts/cpp -B $build -G 'Visual Studio 18 2026' -A x64
+          foreach ($configuration in @('Debug', 'Release')) {
+              cmake --build $build --config $configuration
+              $prefix = "target/cpp-install-$($configuration.ToLowerInvariant())"
+              cmake --install $build --config $configuration --prefix $prefix
+              $consumer = "target/cpp-consumer-$($configuration.ToLowerInvariant())"
+              cmake -S tests/cpp-package -B $consumer -G 'Visual Studio 18 2026' -A x64 "-DCMAKE_PREFIX_PATH=$prefix"
+              cmake --build $consumer --config $configuration
+              ctest --test-dir $consumer -C $configuration --output-on-failure
+          }
+
+  package:
+    name: Package release candidates
+    needs: [validate, build-native, test]
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: native-${{ needs.validate.outputs.native-id }}
+          path: target/release
+
+      - name: Build packages and samples
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $release = New-Item -ItemType Directory -Force artifacts/release
+          dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o $release
+          dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o $release
+          dotnet publish samples/dotnet-taskmgr/Taskmgr.csproj -c Release -o artifacts/taskmgr
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild/Current/Bin/amd64/MSBuild.exe
+          if (!$msbuild) { throw 'MSBuild is missing from Visual Studio.' }
+          & $msbuild samples/cpp-taskmrg/TaskmgrCpp.vcxproj /p:Configuration=Release /p:Platform=x64
+
+      - name: Archive native SDK, C++ template, and samples
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $distribution = Get-Content distribution/manifest.json -Raw | ConvertFrom-Json
+          $target = $distribution.nativeTargets[0]
+          $staging = New-Item -ItemType Directory -Force artifacts/staging
+          $nativeName = "domleaf-native-$env:VERSION-$($target.id)"
+          $native = New-Item -ItemType Directory -Force (Join-Path $staging $nativeName)
+          foreach ($directory in @('bin', 'lib', 'include', 'licenses')) {
+              $null = New-Item -ItemType Directory -Force (Join-Path $native $directory)
+          }
+          Copy-Item target/release/domleafnative.dll (Join-Path $native bin)
+          Copy-Item target/release/domleafnative.dll.lib (Join-Path $native lib)
+          Copy-Item target/release/domleaf.h (Join-Path $native include)
+          Copy-Item target/release/THIRD-PARTY-LICENSES.txt (Join-Path $native licenses)
+          Copy-Item target/release/LICENSE, target/release/NOTICE $native
+          [ordered]@{
+              schemaVersion = 1
+              component = 'domleaf-native'
+              version = $env:VERSION
+              abiVersion = $target.abiVersion
+              rustTarget = $target.rustTarget
+              runtimeIdentifier = $target.runtimeIdentifier
+              operatingSystem = $target.operatingSystem
+              architecture = $target.architecture
+              abi = $target.abi
+              configuration = 'Release'
+              symbolsIncluded = $false
+          } | ConvertTo-Json | Set-Content (Join-Path $native domleaf-native.json)
+          Compress-Archive -Path $native -DestinationPath "artifacts/release/$nativeName.zip"
+
+          $templateName = "domleaf-cpp-template-$env:VERSION"
+          $template = New-Item -ItemType Directory -Force (Join-Path $staging $templateName)
+          Copy-Item templates/cpp-app/.gitignore, templates/cpp-app/bootstrap-vcpkg.ps1,
+              templates/cpp-app/CMakeLists.txt, templates/cpp-app/CMakePresets.json,
+              templates/cpp-app/DomleafApp.ico, templates/cpp-app/main.cpp,
+              templates/cpp-app/README.md, templates/cpp-app/views.rc,
+              templates/cpp-app/vcpkg.json, templates/cpp-app/vcpkg-configuration.json $template
+          Copy-Item templates/cpp-app/Views $template -Recurse
+          Compress-Archive -Path $template -DestinationPath "artifacts/release/$templateName.zip"
+
+          $dotnet = 'artifacts/taskmgr'
+          $licenses = New-Item -ItemType Directory -Force "$dotnet/licenses"
+          Copy-Item LICENSE, NOTICE $dotnet
+          Copy-Item target/release/THIRD-PARTY-LICENSES.txt "$licenses/Domleaf-native.txt"
+          $assets = Get-Content samples/dotnet-taskmgr/obj/project.assets.json -Raw | ConvertFrom-Json
+          $packages = $assets.project.restore.packagesPath
+          $runtime = $assets.project.frameworks.PSObject.Properties.Value.downloadDependencies |
+              Where-Object name -eq 'Microsoft.NETCore.App.Runtime.NativeAOT.win-x64'
+          if ($runtime.version -notmatch '^\[([^,]+),\s*\1\]$') {
+              throw 'Could not determine the Windows x64 Native AOT runtime version.'
+          }
+          $runtimePath = Join-Path $packages "microsoft.netcore.app.runtime.nativeaot.win-x64/$($Matches[1])"
+          Copy-Item "$runtimePath/LICENSE.TXT" "$licenses/dotnet-LICENSE.txt"
+          Copy-Item "$runtimePath/THIRD-PARTY-NOTICES.TXT" "$licenses/dotnet-THIRD-PARTY-NOTICES.txt"
+          $toolkit = $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'CommunityToolkit.Mvvm/*' }
+          $toolkitPath = Join-Path $packages $toolkit.ToLowerInvariant()
+          Copy-Item "$toolkitPath/License.md" "$licenses/CommunityToolkit.Mvvm-LICENSE.md"
+          Copy-Item "$toolkitPath/ThirdPartyNotices.txt" "$licenses/CommunityToolkit.Mvvm-THIRD-PARTY-NOTICES.txt"
+          Compress-Archive -Path "$dotnet/Taskmgr.exe", "$dotnet/Taskmgr.ico", "$dotnet/domleafnative.dll",
+              "$dotnet/LICENSE", "$dotnet/NOTICE", $licenses -DestinationPath artifacts/release/dotnet-taskmgr-win-x64.zip
+
+          $cpp = 'samples/cpp-taskmrg/bin/Release/x64'
+          $cppStage = New-Item -ItemType Directory -Force artifacts/staging/cpp-taskmgr-win-x64
+          Copy-Item "$cpp/Taskmgr.exe", "$cpp/Taskmgr.ico", "$cpp/domleafnative.dll", LICENSE, NOTICE,
+              target/release/THIRD-PARTY-LICENSES.txt $cppStage
+          Compress-Archive -Path $cppStage -DestinationPath artifacts/release/cpp-taskmgr-win-x64.zip
+
+          Get-ChildItem artifacts/release -File | Sort-Object Name | ForEach-Object {
+              "$(Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName | Select-Object -ExpandProperty Hash)  $($_.Name)"
+          } | Set-Content artifacts/release/SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-candidates
+          path: artifacts/release
+          if-no-files-found: error
+
+  verify:
+    name: Verify release candidates
+    needs: [validate, package]
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     steps:
@@ -24,72 +250,45 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify release version
-        id: version
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          [xml] $props = Get-Content hosts/dotnet/Directory.Build.props -Raw
-          $version = [string] $props.Project.PropertyGroup.Version
-          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
-          if ($version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or
-              @($metadata.packages | Where-Object version -cne $version).Count) {
-              throw 'Cargo and .NET must use the same MAJOR.MINOR.PATCH release version.'
-          }
-          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_NAME -cne "v$version") {
-              throw "Expected tag v$version."
-          }
-          "version=$version" >> $env:GITHUB_OUTPUT
-
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
 
-      - name: Build and pack
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidates
+          path: artifacts
+
+      - name: Verify checksums and native metadata
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.validate.outputs.version }}
+          NATIVE_ID: ${{ needs.validate.outputs.native-id }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo build --locked --release --package domleaf-native
-          dotnet publish samples/dotnet-taskmgr/Taskmgr.csproj -c Release -o artifacts/taskmgr
-          cargo install --locked --version 0.9.3 --features cli cargo-about
-          cargo about generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
+          foreach ($line in Get-Content artifacts/SHA256SUMS.txt) {
+              if ($line -notmatch '^([0-9A-F]{64})  (.+)$') { throw "Invalid checksum line: $line" }
+              $path = Join-Path artifacts $Matches[2]
+              if ((Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash -cne $Matches[1]) {
+                  throw "Checksum mismatch for $($Matches[2])."
+              }
+          }
+          $nativeArchive = "artifacts/domleaf-native-$env:VERSION-$env:NATIVE_ID.zip"
+          $nativeWork = Join-Path $env:RUNNER_TEMP native-sdk
+          Expand-Archive -LiteralPath $nativeArchive -DestinationPath $nativeWork
+          $metadataPath = Get-ChildItem $nativeWork -Filter domleaf-native.json -Recurse | Select-Object -ExpandProperty FullName
+          $metadata = Get-Content $metadataPath -Raw | ConvertFrom-Json
+          if ($metadata.version -cne $env:VERSION -or $metadata.abiVersion -ne 6 -or
+              $metadata.configuration -cne 'Release' -or $metadata.symbolsIncluded) {
+              throw 'Native archive metadata is inconsistent.'
+          }
 
-          $cppBuild = 'target/cpp-sdk'
-          cmake -S hosts/cpp -B $cppBuild -G 'Visual Studio 18 2026' -A x64 `
-              -DCMAKE_POLICY_DEFAULT_CMP0141=NEW '-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=$<$<CONFIG:Debug>:Embedded>'
-          cmake --build $cppBuild --config Debug
-          cmake --build $cppBuild --config Release
-
-          dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o artifacts
-          dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o artifacts
-          nuget pack hosts/cpp/pack/Domleaf.Cpp.nuspec -BasePath "$env:GITHUB_WORKSPACE" -Properties "cppBuild=$cppBuild" -Version $env:VERSION -OutputDirectory artifacts -NonInteractive
-
-      - name: Get Microsoft VSSDK BuildTools
-        run: |
-          $sdk = Join-Path $env:RUNNER_TEMP "domleaf-vssdk"
-          $version = $env:VSSDK_VERSION
-          $package = Join-Path $env:RUNNER_TEMP "domleaf-vssdk.zip"
-          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$version/microsoft.vssdk.buildtools.$version.nupkg" -OutFile $package
-          Expand-Archive -LiteralPath $package -DestinationPath $sdk
-          "VSSDK_PATH=$sdk/tools/VSSDK" >> $env:GITHUB_ENV
-
-      - name: Build the C++ sample and package the Visual Studio template
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
-          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild/Current/Bin/amd64/MSBuild.exe
-          if (!$msbuild) { throw "MSBuild is missing from Visual Studio." }
-          & $msbuild samples/cpp-taskmrg/TaskmgrCpp.vcxproj /p:Configuration=Release /p:Platform=x64
-          & $msbuild templates/cpp-app/pack/Domleaf.Templates.proj "/p:VsSdkPath=$env:VSSDK_PATH" "/p:OutputPath=$env:GITHUB_WORKSPACE/artifacts/"
-
-      - name: Build an app from the packaged .NET template
+      - name: Build an app from local .NET packages
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $feed = (Resolve-Path artifacts).Path
-          $work = Join-Path $env:RUNNER_TEMP domleaf-package-check
-          $null = New-Item -ItemType Directory -Path $work
+          $work = Join-Path $env:RUNNER_TEMP dotnet-package-smoke
           $app = Join-Path $work app
           $hive = Join-Path $work templates
           $env:NUGET_PACKAGES = Join-Path $work packages
@@ -98,17 +297,16 @@ jobs:
           $project = Join-Path $app Domleaf-Smoke.csproj
           [xml] $manifest = Get-Content -LiteralPath $project -Raw
           $reference = $manifest.SelectSingleNode('/Project/ItemGroup/PackageReference[@Include="Domleaf"]')
-          if ($reference.Version -ne $env:VERSION -or $manifest.SelectSingleNode('//ProjectReference')) {
+          if ($reference.Version -cne $env:VERSION -or $manifest.SelectSingleNode('//ProjectReference')) {
               throw "The generated app must use Domleaf $env:VERSION from NuGet."
           }
-
-          $feed = [Security.SecurityElement]::Escape($feed)
+          $escapedFeed = [Security.SecurityElement]::Escape($feed)
           $config = Join-Path $work NuGet.Config
           @"
           <configuration>
             <packageSources>
               <clear />
-              <add key="local" value="$feed" />
+              <add key="local" value="$escapedFeed" />
               <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
             </packageSources>
             <packageSourceMapping>
@@ -120,120 +318,165 @@ jobs:
           dotnet restore $project --configfile $config
           dotnet publish $project -c Release --no-restore -o "$work/publish"
           if (!(Test-Path "$work/publish/Domleaf-Smoke.exe") -or !(Test-Path "$work/publish/domleafnative.dll")) {
-              throw 'The template did not publish the executable and native library.'
+              throw 'The .NET template did not publish the executable and native library.'
           }
 
-      - name: Archive the Task Manager samples
+      - name: Build and run the packaged C++ template
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          $publish = 'artifacts/taskmgr'
-          $null = New-Item -ItemType Directory "$publish/licenses"
-          Copy-Item LICENSE, NOTICE $publish
-          Copy-Item target/release/THIRD-PARTY-LICENSES.txt "$publish/licenses/Domleaf-native.txt"
-
-          $assets = Get-Content samples/dotnet-taskmgr/obj/project.assets.json -Raw | ConvertFrom-Json
-          $packages = $assets.project.restore.packagesPath
-          $runtime = $assets.project.frameworks.PSObject.Properties.Value.downloadDependencies |
-              Where-Object name -eq 'Microsoft.NETCore.App.Runtime.NativeAOT.win-x64'
-          if ($runtime.version -notmatch '^\[([^,]+),\s*\1\]$') {
-              throw 'Could not determine the Windows x64 Native AOT runtime version.'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $work = Join-Path $env:RUNNER_TEMP cpp-package-smoke
+          Expand-Archive -LiteralPath "artifacts/domleaf-cpp-template-$env:VERSION.zip" -DestinationPath $work
+          $template = Get-ChildItem $work -Directory | Select-Object -First 1
+          & "$($template.FullName)/bootstrap-vcpkg.ps1"
+          Push-Location $template.FullName
+          try {
+              cmake --preset default
+              cmake --build --preset release
+              $exe = Resolve-Path out/build/release/DomleafApp.exe
+              if (!(Test-Path out/build/release/domleafnative.dll)) {
+                  throw 'The C++ template did not copy domleafnative.dll.'
+              }
+              $process = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden
+              Start-Sleep -Seconds 8
+              $process.Refresh()
+              if ($process.HasExited) { throw "The C++ template exited with code $($process.ExitCode)." }
+              Stop-Process -Id $process.Id -Force
+          } finally {
+              Pop-Location
           }
-          $runtimePath = Join-Path $packages "microsoft.netcore.app.runtime.nativeaot.win-x64/$($Matches[1])"
-          Copy-Item "$runtimePath/LICENSE.TXT" "$publish/licenses/dotnet-LICENSE.txt"
-          Copy-Item "$runtimePath/THIRD-PARTY-NOTICES.TXT" "$publish/licenses/dotnet-THIRD-PARTY-NOTICES.txt"
-
-          $toolkit = $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'CommunityToolkit.Mvvm/*' }
-          $toolkitPath = Join-Path $packages $toolkit.ToLowerInvariant()
-          Copy-Item "$toolkitPath/License.md" "$publish/licenses/CommunityToolkit.Mvvm-LICENSE.md"
-          Copy-Item "$toolkitPath/ThirdPartyNotices.txt" "$publish/licenses/CommunityToolkit.Mvvm-THIRD-PARTY-NOTICES.txt"
-
-          Compress-Archive -Path "$publish/Taskmgr.exe", "$publish/Taskmgr.ico", "$publish/domleafnative.dll",
-              "$publish/LICENSE", "$publish/NOTICE", "$publish/licenses" -DestinationPath artifacts/dotnet-taskmgr-win-x64.zip
-
-          $cpp = 'samples/cpp-taskmrg/bin/Release/x64'
-          Compress-Archive -Path "$cpp/Taskmgr.exe", "$cpp/Taskmgr.ico", "$cpp/domleafnative.dll",
-              LICENSE, NOTICE, target/release/THIRD-PARTY-LICENSES.txt -DestinationPath artifacts/cpp-taskmgr-win-x64.zip
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-artifacts
-          path: |
-            artifacts/*.nupkg
-            artifacts/dotnet-taskmgr-win-x64.zip
-            artifacts/cpp-taskmgr-win-x64.zip
-            artifacts/Domleaf.Cpp.Templates.vsix
-          if-no-files-found: error
 
   publish:
-    name: Publish to NuGet and GitHub
+    name: Publish NuGet packages and GitHub release
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
+    needs: [validate, package, verify]
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     permissions:
       contents: write
       id-token: write
-
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: release-artifacts
+          name: release-candidates
+          path: artifacts
+
+      - name: Refuse an existing release or package version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        shell: pwsh
+        run: |
+          if (gh release view $env:TAG 2>$null) {
+              throw "GitHub release $env:TAG already exists."
+          }
+          foreach ($id in @('domleaf', 'domleaf.templates')) {
+              $url = "https://api.nuget.org/v3-flatcontainer/$id/$env:VERSION/$id.$env:VERSION.nupkg"
+              $response = Invoke-WebRequest -Method Head -Uri $url -SkipHttpErrorCheck
+              if ($response.StatusCode -eq 200) { throw "$id $env:VERSION already exists on NuGet.org." }
+              if ($response.StatusCode -ne 404) { throw "NuGet preflight returned HTTP $($response.StatusCode) for $id." }
+          }
 
       - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
         id: nuget
         with:
           user: Rckov
 
-      - name: Publish NuGet packages
+      - name: Publish exact NuGet packages
         env:
           NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push "*.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+          VERSION: ${{ needs.validate.outputs.version }}
+        shell: pwsh
+        run: |
+          dotnet nuget push "artifacts/Domleaf.$env:VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key $env:NUGET_API_KEY
+          dotnet nuget push "artifacts/Domleaf.Templates.$env:VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key $env:NUGET_API_KEY
 
-      - name: Create GitHub release
+      - name: Create GitHub release last
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dotnet-taskmgr-win-x64.zip cpp-taskmgr-win-x64.zip --verify-tag --generate-notes --title "Domleaf $TAG"
+        run: gh release create "$TAG" artifacts/* --verify-tag --generate-notes --title "Domleaf $TAG"
 
-  publish-vsix:
-    name: Publish C++ template to Visual Studio Marketplace
+  smoke:
+    name: Smoke test published release
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: publish
+    needs: [validate, publish]
     runs-on: windows-2025-vs2026
+    timeout-minutes: 45
     permissions:
       contents: read
-      id-token: write
-
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          persist-credentials: false
+          dotnet-version: '10.0.x'
 
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: release-artifacts
-          path: artifacts
-
-      - name: Get Microsoft VSSDK BuildTools
+      - name: Wait for exact NuGet packages
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
         run: |
-          $sdk = Join-Path $env:RUNNER_TEMP "domleaf-vssdk"
-          $version = $env:VSSDK_VERSION
-          $package = Join-Path $env:RUNNER_TEMP "domleaf-vssdk.zip"
-          Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.vssdk.buildtools/$version/microsoft.vssdk.buildtools.$version.nupkg" -OutFile $package
-          Expand-Archive -LiteralPath $package -DestinationPath $sdk
-          "VSSDK_PATH=$sdk/tools/VSSDK" >> $env:GITHUB_ENV
+          $deadline = (Get-Date).AddMinutes(15)
+          do {
+              $ready = $true
+              foreach ($id in @('domleaf', 'domleaf.templates')) {
+                  $url = "https://api.nuget.org/v3-flatcontainer/$id/$env:VERSION/$id.$env:VERSION.nupkg"
+                  $response = Invoke-WebRequest -Method Head -Uri $url -SkipHttpErrorCheck
+                  $ready = $ready -and $response.StatusCode -eq 200
+              }
+              if ($ready) { break }
+              if ((Get-Date) -ge $deadline) { throw 'NuGet packages did not become available within 15 minutes.' }
+              Start-Sleep -Seconds 15
+          } while ($true)
 
-      - name: Publish VSIX with OIDC
+      - name: Verify GitHub release checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
-          $manifest = 'templates/cpp-app/pack/publishManifest.json'
-          $publisher = (Get-Content $manifest -Raw | ConvertFrom-Json).publisher
-          $oidc = Invoke-RestMethod "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=marketplace.visualstudio.com" -Headers @{
-              Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+          $release = New-Item -ItemType Directory -Force release
+          gh release download $env:TAG --dir $release
+          foreach ($line in Get-Content release/SHA256SUMS.txt) {
+              if ($line -notmatch '^([0-9A-F]{64})  (.+)$') { throw "Invalid checksum line: $line" }
+              $path = Join-Path release $Matches[2]
+              if ((Get-FileHash -Algorithm SHA256 -LiteralPath $path).Hash -cne $Matches[1]) {
+                  throw "Checksum mismatch for $($Matches[2])."
+              }
           }
-          Write-Output "::add-mask::$($oidc.value)"
-          # VsixPublisher 18.12 omits the API version in its OIDC exchange.
-          $session = Invoke-RestMethod 'https://marketplace.visualstudio.com/_apis/gallery/token?api-version=7.2-preview.1' -Method Post -Headers @{
-              Authorization = "FederatedToken $($oidc.value)"
-              'X-Market-CI-Provider' = 'github-actions'
-          } -ContentType 'application/json' -Body (@{ publisherName = $publisher } | ConvertTo-Json)
-          Write-Output "::add-mask::$($session.credential)"
-          & "$env:VSSDK_PATH/bin/VsixPublisher.exe" publish -payload artifacts/Domleaf.Cpp.Templates.vsix -publishManifest $manifest -personalAccessToken $session.credential
+
+      - name: Install and run the published .NET template
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP published-dotnet-smoke
+          dotnet new install "Domleaf.Templates::$env:VERSION"
+          dotnet new domleaf-app -n Domleaf-Published -o $work
+          dotnet publish "$work/Domleaf-Published.csproj" -c Release -o "$work/publish"
+          if (!(Test-Path "$work/publish/Domleaf-Published.exe") -or !(Test-Path "$work/publish/domleafnative.dll")) {
+              throw 'The published .NET template did not produce a complete app.'
+          }
+
+      - name: Install and run the published C++ template
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP published-cpp-smoke
+          Expand-Archive -LiteralPath "release/domleaf-cpp-template-$env:VERSION.zip" -DestinationPath $work
+          $template = Get-ChildItem $work -Directory | Select-Object -First 1
+          & "$($template.FullName)/bootstrap-vcpkg.ps1"
+          Push-Location $template.FullName
+          try {
+              cmake --preset default
+              cmake --build --preset release
+              $exe = Resolve-Path out/build/release/DomleafApp.exe
+              $process = Start-Process -FilePath $exe -PassThru -WindowStyle Hidden
+              Start-Sleep -Seconds 8
+              $process.Refresh()
+              if ($process.HasExited) { throw "The published C++ template exited with code $($process.ExitCode)." }
+              Stop-Process -Id $process.Id -Force
+          } finally {
+              Pop-Location
+          }
