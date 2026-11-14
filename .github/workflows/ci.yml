@@ -91,35 +91,9 @@ jobs:
       - name: Verify local NuGet packages and .NET template
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          [xml] $props = Get-Content hosts/dotnet/Directory.Build.props -Raw
-          $version = [string] $props.Project.PropertyGroup.Version
           $feed = (New-Item -ItemType Directory -Force artifacts/packages).FullName
           dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o $feed
           dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o $feed
-          $work = Join-Path $env:RUNNER_TEMP domleaf-ci-template
-          $app = Join-Path $work app
-          $hive = Join-Path $work templates
-          $env:NUGET_PACKAGES = Join-Path $work packages
-          dotnet new install "$feed/Domleaf.Templates.$version.nupkg" --debug:custom-hive $hive
-          dotnet new domleaf-app -n Domleaf-Smoke -o $app --debug:custom-hive $hive
-          $config = Join-Path $work NuGet.Config
-          $escapedFeed = [Security.SecurityElement]::Escape($feed)
-          @"
-          <configuration>
-            <packageSources>
-              <clear />
-              <add key="local" value="$escapedFeed" />
-              <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
-            </packageSources>
-            <packageSourceMapping>
-              <packageSource key="local"><package pattern="Domleaf" /></packageSource>
-              <packageSource key="nuget.org"><package pattern="*" /></packageSource>
-            </packageSourceMapping>
-          </configuration>
-          "@ | Set-Content $config
-          $project = Join-Path $app Domleaf-Smoke.csproj
-          dotnet restore $project --configfile $config
-          dotnet publish $project -c Release --no-restore -o "$work/publish"
-          if (!(Test-Path "$work/publish/Domleaf-Smoke.exe") -or !(Test-Path "$work/publish/domleafnative.dll")) {
-              throw 'The .NET template did not publish the executable and native library.'
-          }
+          $native = ./distribution/pack-native.ps1 -NativeDirectory target/release -OutputDirectory artifacts/native
+          Copy-Item $native.FullName $feed
+          ./distribution/verify-dotnet.ps1 -Candidates $feed -WorkDirectory "$env:RUNNER_TEMP/dotnet-consumer"
