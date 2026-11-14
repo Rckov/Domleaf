@@ -2,7 +2,7 @@
   "version": 5,
   "configurePresets": [
     {
-      "name": "default",
+      "name": "release",
       "displayName": "Windows x64 Release",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/release",
@@ -11,12 +11,29 @@
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/.vcpkg/scripts/buildsystems/vcpkg.cmake",
         "VCPKG_TARGET_TRIPLET": "x64-windows"
       }
+    },
+    {
+      "name": "default",
+      "inherits": "release"
+    },
+    {
+      "name": "debug",
+      "inherits": "release",
+      "displayName": "Windows x64 Debug",
+      "binaryDir": "${sourceDir}/out/build/debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
     }
   ],
   "buildPresets": [
     {
       "name": "release",
-      "configurePreset": "default"
+      "configurePreset": "release"
+    },
+    {
+      "name": "debug",
+      "configurePreset": "debug"
     }
   ]
 }

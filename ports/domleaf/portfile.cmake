@@ -1,40 +1,32 @@
-vcpkg_from_git(
-    OUT_SOURCE_PATH SOURCE_PATH
-    URL https://github.com/Rckov/Domleaf.git
-    REF 0be94baa60f01d7a8ef3574fc8d9978b865004f0
-)
+vcpkg_check_linkage(ONLY_DYNAMIC_CRT)
+if(NOT VCPKG_TARGET_IS_WINDOWS OR VCPKG_TARGET_IS_MINGW OR
+   NOT VCPKG_TARGET_ARCHITECTURE STREQUAL "x64")
+    message(FATAL_ERROR "Domleaf requires Windows x64 with MSVC and the dynamic CRT.")
+endif()
 
-find_program(CARGO cargo HINTS "$ENV{CARGO_HOME}/bin" "$ENV{USERPROFILE}/.cargo/bin" REQUIRED)
-get_filename_component(cargo_bin "${CARGO}" DIRECTORY)
-vcpkg_add_to_path(PREPEND "${cargo_bin}")
-vcpkg_find_acquire_program(PYTHON3)
-set(ENV{PYTHON3} "${PYTHON3}")
-set(native_dir "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-cargo/x86_64-pc-windows-msvc/release")
-vcpkg_execute_required_process(
-    COMMAND "${CARGO}" build --locked --release --package domleaf-native
-        --target x86_64-pc-windows-msvc --target-dir "${CURRENT_BUILDTREES_DIR}/${TARGET_TRIPLET}-cargo"
-    WORKING_DIRECTORY "${SOURCE_PATH}"
-    LOGNAME cargo-${TARGET_TRIPLET}
+file(READ "${CMAKE_CURRENT_LIST_DIR}/native-release.json" release)
+string(JSON archive GET "${release}" archive)
+string(JSON sha512 GET "${release}" sha512)
+string(JSON version GET "${release}" version)
+if(NOT version STREQUAL VERSION)
+    message(FATAL_ERROR "Domleaf port and native archive versions differ.")
+endif()
+vcpkg_download_distfile(ARCHIVE
+    URLS "https://github.com/Rckov/Domleaf/releases/download/v${VERSION}/${archive}"
+    FILENAME "${archive}"
+    SHA512 "${sha512}"
 )
-
-set(license_tools "${CURRENT_BUILDTREES_DIR}/cargo-about")
-vcpkg_execute_required_process(
-    COMMAND "${CARGO}" install --locked --version 0.9.3 --features cli --root "${license_tools}" cargo-about
-    WORKING_DIRECTORY "${SOURCE_PATH}"
-    LOGNAME cargo-about-install-${TARGET_TRIPLET}
-)
-vcpkg_execute_required_process(
-    COMMAND "${license_tools}/bin/cargo-about.exe" about generate --locked --fail
-        --manifest-path native/Cargo.toml --config native/about.toml
-        --output-file "${native_dir}/THIRD-PARTY-LICENSES.txt" native/licenses.hbs
-    WORKING_DIRECTORY "${SOURCE_PATH}"
-    LOGNAME cargo-about-generate-${TARGET_TRIPLET}
-)
-
-vcpkg_cmake_configure(
-    SOURCE_PATH "${SOURCE_PATH}/hosts/cpp"
-    OPTIONS "-DDOMLEAF_NATIVE_DIR=${native_dir}"
-)
+vcpkg_extract_source_archive(SOURCE_PATH ARCHIVE "${ARCHIVE}")
+file(READ "${SOURCE_PATH}/domleaf-native.json" metadata)
+string(JSON sdk_version GET "${metadata}" version)
+string(JSON abi GET "${metadata}" abiVersion)
+string(JSON target GET "${metadata}" rustTarget)
+string(JSON configuration GET "${metadata}" configuration)
+if(NOT sdk_version STREQUAL VERSION OR NOT abi EQUAL 6 OR
+   NOT target STREQUAL "x86_64-pc-windows-msvc" OR NOT configuration STREQUAL "Release")
+    message(FATAL_ERROR "The Domleaf native SDK does not match Windows x64 Release ABI 6.")
+endif()
+vcpkg_cmake_configure(SOURCE_PATH "${SOURCE_PATH}/cpp")
 vcpkg_cmake_install()
 vcpkg_cmake_config_fixup()
 file(REMOVE_RECURSE "${CURRENT_PACKAGES_DIR}/debug/include" "${CURRENT_PACKAGES_DIR}/debug/share")

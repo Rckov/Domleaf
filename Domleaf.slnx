@@ -5,6 +5,13 @@
   <Folder Name="/distribution/">
     <File Path="distribution/manifest.json" />
     <File Path="distribution/validate.ps1" />
+    <File Path="distribution/validate-registry.ps1" />
+    <File Path="distribution/pack-native.ps1" />
+    <File Path="distribution/register-native.ps1" />
+    <File Path="distribution/verify-cpp.ps1" />
+    <File Path="distribution/verify-dotnet.ps1" />
+    <File Path="distribution/Release.psm1" />
+    <File Path="distribution/publish.ps1" />
   </Folder>
   <Folder Name="/docs/">
     <File Path="docs/DISTRIBUTION.md" />
@@ -28,6 +35,7 @@
     <File Path="native/src/lib.rs" />
     <File Path="native/src/app.rs" />
     <File Path="native/src/model.rs" />
+    <File Path="native/src/abi_tests.rs" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/cpp-taskmrg/TaskmgrCpp.vcxproj" Id="d332b18d-897b-4d8c-bf92-06d768115d02" />
@@ -82,6 +90,8 @@
     <File Path="tests/binding.rs" />
     <File Path="tests/cpp-package/CMakeLists.txt" />
     <File Path="tests/cpp-package/main.cpp" />
+    <File Path="tests/distribution/Recovery.Tests.ps1" />
+    <File Path="tests/distribution/Download.Tests.ps1" />
   </Folder>
   <Folder Name="/xtask/">
     <File Path="xtask/Cargo.toml" />
