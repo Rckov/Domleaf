@@ -12,7 +12,7 @@ $archive = Join-Path $output "$name.zip"
 if (Test-Path $archive) { throw "Frozen archive already exists: $archive" }
 $stage = Join-Path $output $name
 if (Test-Path $stage) { throw "Staging directory already exists: $stage" }
-foreach ($directory in @('bin', 'lib', 'include', 'licenses', 'cpp', 'tests')) {
+foreach ($directory in @('bin', 'lib', 'include', 'licenses', 'cpp/include/domleaf/detail', 'cpp/src')) {
     $null = New-Item -ItemType Directory -Force (Join-Path $stage $directory)
 }
 Copy-Item "$NativeDirectory/domleafnative.dll" "$stage/bin"
@@ -21,8 +21,9 @@ Copy-Item "$NativeDirectory/THIRD-PARTY-LICENSES.txt" "$stage/licenses"
 Copy-Item native/include/domleaf.h "$stage/include"
 Copy-Item LICENSE, NOTICE $stage
 Copy-Item hosts/cpp/CMakeLists.txt, hosts/cpp/DomleafConfig.cmake.in "$stage/cpp"
-Copy-Item hosts/cpp/include, hosts/cpp/src "$stage/cpp" -Recurse
-Copy-Item tests/cpp-package "$stage/tests" -Recurse
+Copy-Item hosts/cpp/include/domleaf/*.hpp "$stage/cpp/include/domleaf"
+Copy-Item hosts/cpp/include/domleaf/detail/*.hpp "$stage/cpp/include/domleaf/detail"
+Copy-Item hosts/cpp/src/*.cpp "$stage/cpp/src"
 [ordered]@{
     schemaVersion = 1
     component = 'domleaf-native'

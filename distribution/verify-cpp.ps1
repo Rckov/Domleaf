@@ -15,6 +15,8 @@ Expand-Archive $TemplateArchive "$work/template"
 Expand-Archive $NativeArchive "$work/native"
 $template = (Get-ChildItem "$work/template" -Directory).FullName
 $sdk = (Get-ChildItem "$work/native" -Directory).FullName
+$null = New-Item -ItemType Directory "$work/abi-source"
+Copy-Item "$PSScriptRoot/../tests/cpp-package/CMakeLists.txt", "$PSScriptRoot/../tests/cpp-package/main.cpp" "$work/abi-source"
 if ($LocalRegistry) {
     $configuration = Get-Content "$template/vcpkg-configuration.json" -Raw | ConvertFrom-Json
     $configuration.registries[0].repository = $LocalRegistry
@@ -46,7 +48,7 @@ try {
         cmake --build --preset $configuration
         $prefix = "$template/out/build/$configuration/vcpkg_installed/x64-windows"
         $test = "$work/abi-$configuration"
-        cmake -S "$sdk/tests/cpp-package" -B $test -G Ninja "-DCMAKE_BUILD_TYPE=$configuration" "-DCMAKE_PREFIX_PATH=$prefix"
+        cmake -S "$work/abi-source" -B $test -G Ninja "-DCMAKE_BUILD_TYPE=$configuration" "-DCMAKE_PREFIX_PATH=$prefix"
         cmake --build $test
         ctest --test-dir $test --output-on-failure
         $nativeHash = (Get-FileHash "$sdk/bin/domleafnative.dll").Hash

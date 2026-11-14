@@ -27,27 +27,50 @@ function Assert-PackageContent {
     } finally { $left.Dispose(); $right.Dispose() }
 }
 
-function Get-ReleaseCandidates {
-    param([string] $Directory)
-    $files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
-    $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    foreach ($line in Get-Content "$Directory/SHA256SUMS.txt") {
-        if ($line -notmatch '^([0-9A-Fa-f]{64})  ([A-Za-z0-9._-]+)$') { throw 'Invalid candidate checksum line.' }
-        $hash = $Matches[1]
-        $name = $Matches[2]
-        if (!$names.Add($name) -or (Get-FileHash "$Directory/$name").Hash -ine $hash) {
-            throw "Duplicate or changed candidate: $name"
-        }
-        $files[$name] = (Resolve-Path "$Directory/$name").Path
+function Get-ReleasePayloadNames {
+    param([string] $Version, [switch] $Public)
+    "domleaf-native-$Version-windows-x64-msvc.zip"
+    "domleaf-cpp-template-$Version.zip"
+    if (!$Public) {
+        "Domleaf.$Version.nupkg"
+        "Domleaf.Templates.$Version.nupkg"
     }
-    $actual = @(Get-ChildItem $Directory -File)
-    if ($actual.Count -ne $files.Count + 1) { throw 'Unlisted candidate files.' }
-    if (!$files.ContainsKey('release-set.json')) { throw 'Missing release identity.' }
-    $identity = Get-Content $files['release-set.json'] -Raw | ConvertFrom-Json
-    foreach ($id in @('Domleaf', 'Domleaf.Templates')) {
-        if (!$files.ContainsKey("$id.$($identity.version).nupkg")) { throw "Missing $id candidate." }
+}
+
+function Get-ReleaseCandidates {
+    param([string] $Directory, [switch] $Public)
+    $identityPath = (Resolve-Path "$Directory/release-set.json").Path
+    $identity = Get-Content $identityPath -Raw | ConvertFrom-Json
+    if ($identity.schemaVersion -ne 1 -or $identity.version -cnotmatch '^\d+\.\d+\.\d+$' -or
+        $identity.commit -cnotmatch '^[0-9a-f]{40}$' -or $identity.nativeRun -cnotmatch '^(local|[0-9]+)$') {
+        throw 'Invalid release identity.'
+    }
+    $expected = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($name in Get-ReleasePayloadNames $identity.version) { $null = $expected.Add($name) }
+    $hashes = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    foreach ($file in $identity.files) {
+        if (!$expected.Remove($file.name) -or $file.sha256 -cnotmatch '^[0-9A-F]{64}$') {
+            throw "Unexpected, duplicate, or invalid candidate: $($file.name)"
+        }
+        $hashes[$file.name] = $file.sha256
+    }
+    if ($expected.Count) { throw 'Missing candidate inventory entries.' }
+    $hashes['release-set.json'] = (Get-FileHash $identityPath).Hash
+    $checksums = @(
+        foreach ($name in (@(Get-ReleasePayloadNames $identity.version -Public) + 'release-set.json' | Sort-Object)) {
+            "$($hashes[$name])  $name"
+        }
+    )
+    $actualChecksums = @(Get-Content "$Directory/SHA256SUMS.txt")
+    if (($actualChecksums -join "`n") -cne ($checksums -join "`n")) { throw 'Public checksum inventory differs from release identity.' }
+    $files = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    foreach ($name in (@(Get-ReleasePayloadNames $identity.version -Public:$Public) + 'release-set.json')) {
+        $path = (Resolve-Path "$Directory/$name").Path
+        if ((Get-FileHash $path).Hash -cne $hashes[$name]) { throw "Changed candidate: $name" }
+        $files[$name] = $path
     }
     $files['SHA256SUMS.txt'] = (Resolve-Path "$Directory/SHA256SUMS.txt").Path
+    if (@(Get-ChildItem $Directory -Force).Count -ne $files.Count) { throw 'Unlisted candidate files or directories.' }
     return $files
 }
 
@@ -57,6 +80,7 @@ function Publish-ReleaseCandidates {
     param([string] $Directory, [hashtable] $Transport)
     $files = Get-ReleaseCandidates $Directory
     $identity = Get-Content $files['release-set.json'] -Raw | ConvertFrom-Json
+    $assets = @(Get-ReleasePayloadNames $identity.version -Public) + 'release-set.json', 'SHA256SUMS.txt'
     $existing = & $Transport.GetRelease $identity
     $missingPackages = @()
     foreach ($id in @('Domleaf', 'Domleaf.Templates')) {
@@ -70,9 +94,9 @@ function Publish-ReleaseCandidates {
     $missingAssets = @()
     if ($existing) {
         foreach ($asset in $existing.assets) {
-            if (!$files.ContainsKey($asset.name)) { throw "Unverified release asset: $($asset.name)" }
+            if ($assets -cnotcontains $asset.name) { throw "Unverified release asset: $($asset.name)" }
         }
-        foreach ($name in $files.Keys) {
+        foreach ($name in $assets) {
             $remote = & $Transport.GetAsset $identity $name
             if ($remote) {
                 if ((Get-FileHash $remote).Hash -cne (Get-FileHash $files[$name]).Hash) {
@@ -82,7 +106,7 @@ function Publish-ReleaseCandidates {
         }
         if (!$existing.draft -and $missingAssets.Count) { throw 'A public release is missing verified assets.' }
     } else {
-        $missingAssets = @($files.Keys)
+        $missingAssets = $assets
     }
     if (!$existing) { & $Transport.CreateDraft $identity }
     # This manifest pins the entire set before the first non-transactional package push.
@@ -109,4 +133,4 @@ function Assert-ReleaseTag {
         throw 'Remote tag must point to the verified candidate commit.'
     }
 }
-Export-ModuleMember -Function Assert-PackageContent, Get-ReleaseCandidates, Publish-ReleaseCandidates, Assert-ReleaseTag
+Export-ModuleMember -Function Assert-PackageContent, Get-ReleasePayloadNames, Get-ReleaseCandidates, Publish-ReleaseCandidates, Assert-ReleaseTag
