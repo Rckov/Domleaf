@@ -96,7 +96,7 @@ jobs:
           cmake -S hosts/cpp -B $build -G 'Visual Studio 18 2026' -A x64
           foreach ($configuration in @('Debug', 'Release')) {
               cmake --build $build --config $configuration
-              $prefix = "target/cpp-install-$($configuration.ToLowerInvariant())"
+              $prefix = Join-Path $env:GITHUB_WORKSPACE "target/cpp-install-$($configuration.ToLowerInvariant())"
               cmake --install $build --config $configuration --prefix $prefix
               $consumer = "target/cpp-consumer-$($configuration.ToLowerInvariant())"
               cmake -S tests/cpp-package -B $consumer -G 'Visual Studio 18 2026' -A x64 "-DCMAKE_PREFIX_PATH=$prefix"
