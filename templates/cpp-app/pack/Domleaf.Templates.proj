@@ -8,6 +8,7 @@
     </PropertyGroup>
 
     <UsingTask TaskName="GenerateFileManifest" AssemblyFile="$(VsSdkPath)/Microsoft.VisualStudio.Sdk.BuildTasks.dll" />
+    <UsingTask TaskName="ReadFileManifest" AssemblyFile="$(VsSdkPath)/Microsoft.VisualStudio.Sdk.BuildTasks.dll" />
 
     <ItemGroup>
         <TemplateFile Include="../DomleafApp.*;../main.cpp;../views.rc;$(OutputPath)Domleaf.Cpp.$(Version).nupkg" />
@@ -34,8 +35,13 @@
                  Value="$(Version)" />
         <ItemGroup>
             <VsixSourceItem Include="$(ExtensionDirectory)DomleafApp.ico;$(ExtensionDirectory)LICENSE" />
-            <VsixSourceItem Include="$(ExtensionDirectory)ProjectTemplates/DomleafApp.zip" VSIXSubPath="ProjectTemplates" />
+            <VsixSourceItem Include="$(ExtensionDirectory)ProjectTemplates/DomleafApp.zip" VSIXSubPath="ProjectTemplates\VC\1033" />
         </ItemGroup>
+        <GenerateFileManifest FileItems="@(VsixSourceItem)" FileManifest="$(IntermediateOutputPath)files.json" />
+        <Exec Command="&quot;$(VsSdkPath)/bin/VsixUtil.exe&quot; createTemplateManifests -files &quot;$(IntermediateOutputPath)files.json&quot; -outputDirectory &quot;$(IntermediateOutputPath)generated&quot; -outputFileManifest &quot;$(IntermediateOutputPath)templates.json&quot;" />
+        <ReadFileManifest FileManifest="$(IntermediateOutputPath)templates.json">
+            <Output TaskParameter="ContentFiles" ItemName="VsixSourceItem" />
+        </ReadFileManifest>
         <GenerateFileManifest FileItems="@(VsixSourceItem)" FileManifest="$(IntermediateOutputPath)files.json" />
         <Exec Command="&quot;$(VsSdkPath)/bin/VsixUtil.exe&quot; package -sourceManifest &quot;$(ExtensionDirectory)extension.vsixmanifest&quot; -files &quot;$(IntermediateOutputPath)files.json&quot; -outputPath &quot;$(OutputPath)Domleaf.Cpp.Templates.vsix&quot; -vsixSchemaPath &quot;$(VsSdkPath)/schemas&quot; -is64BitBuild -targetSdkVersion 18.12" />
     </Target>
