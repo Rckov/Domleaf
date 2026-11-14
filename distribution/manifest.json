@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "nativeTargets": [
+    {
+      "id": "windows-x64-msvc",
+      "rustTarget": "x86_64-pc-windows-msvc",
+      "runtimeIdentifier": "win-x64",
+      "operatingSystem": "windows",
+      "architecture": "x64",
+      "abi": "msvc",
+      "abiVersion": 6
+    }
+  ],
+  "components": [
+    {
+      "id": "Domleaf",
+      "channel": "nuget",
+      "project": "hosts/dotnet/src/Domleaf/Domleaf.csproj"
+    },
+    {
+      "id": "Domleaf.Templates",
+      "channel": "nuget",
+      "project": "templates/dotnet-app/pack/Domleaf.Templates.csproj"
+    },
+    {
+      "id": "domleaf",
+      "channel": "vcpkg",
+      "project": "ports/domleaf/vcpkg.json"
+    },
+    {
+      "id": "domleaf-native",
+      "channel": "github-release",
+      "project": "native/Cargo.toml"
+    },
+    {
+      "id": "domleaf-cpp-template",
+      "channel": "github-release",
+      "project": "templates/cpp-app/CMakeLists.txt"
+    }
+  ]
+}

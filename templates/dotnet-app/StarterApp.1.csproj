@@ -7,10 +7,11 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
+    <OS Condition="'$(OS)' == ''">Windows_NT</OS>
     <ApplicationIcon>DomleafApp.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Domleaf" Version="0.3.0" />
+    <PackageReference Include="Domleaf" Version="0.4.0" />
     <None Update="DomleafApp.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Views/*.html;Views/*.css" LogicalName="Views/%(Filename)%(Extension)" />
   </ItemGroup>

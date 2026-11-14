@@ -2,6 +2,21 @@
   <Configurations>
     <Platform Name="x64" />
   </Configurations>
+  <Folder Name="/distribution/">
+    <File Path="distribution/manifest.json" />
+    <File Path="distribution/validate.ps1" />
+    <File Path="distribution/validate-registry.ps1" />
+    <File Path="distribution/pack-native.ps1" />
+    <File Path="distribution/register-native.ps1" />
+    <File Path="distribution/verify-cpp.ps1" />
+    <File Path="distribution/verify-dotnet.ps1" />
+    <File Path="distribution/Release.psm1" />
+    <File Path="distribution/publish.ps1" />
+  </Folder>
+  <Folder Name="/docs/">
+    <File Path="docs/DISTRIBUTION.md" />
+    <File Path="docs/MARKUP.md" />
+  </Folder>
   <Folder Name="/hosts/">
     <Project Path="hosts/cpp/DomleafCpp.vcxproj" Id="077bbd1c-819c-492d-af17-f2c95ef75a7d" />
     <Project Path="hosts/dotnet/src/Domleaf/Domleaf.csproj" />
@@ -20,6 +35,7 @@
     <File Path="native/src/lib.rs" />
     <File Path="native/src/app.rs" />
     <File Path="native/src/model.rs" />
+    <File Path="native/src/abi_tests.rs" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/cpp-taskmrg/TaskmgrCpp.vcxproj" Id="d332b18d-897b-4d8c-bf92-06d768115d02" />
@@ -48,10 +64,13 @@
     <File Path="src/controls/tabs.rs" />
   </Folder>
   <Folder Name="/templates/cpp-app/">
-    <File Path="templates/cpp-app/DomleafApp.vcxproj" />
-    <File Path="templates/cpp-app/DomleafApp.vstemplate" />
+    <File Path="templates/cpp-app/.gitignore" />
+    <File Path="templates/cpp-app/bootstrap-vcpkg.ps1" />
+    <File Path="templates/cpp-app/CMakeLists.txt" />
+    <File Path="templates/cpp-app/CMakePresets.json" />
     <File Path="templates/cpp-app/DomleafApp.ico" />
     <File Path="templates/cpp-app/main.cpp" />
+    <File Path="templates/cpp-app/README.md" />
     <File Path="templates/cpp-app/views.rc" />
     <File Path="templates/cpp-app/vcpkg.json" />
     <File Path="templates/cpp-app/vcpkg-configuration.json" />
@@ -69,6 +88,10 @@
   </Folder>
   <Folder Name="/tests/">
     <File Path="tests/binding.rs" />
+    <File Path="tests/cpp-package/CMakeLists.txt" />
+    <File Path="tests/cpp-package/main.cpp" />
+    <File Path="tests/distribution/Recovery.Tests.ps1" />
+    <File Path="tests/distribution/Download.Tests.ps1" />
   </Folder>
   <Folder Name="/xtask/">
     <File Path="xtask/Cargo.toml" />

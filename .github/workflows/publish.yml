@@ -1,0 +1,146 @@
+name: Publish verified release
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: Successful Release run whose immutable candidates will be published or resumed
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: domleaf-publication
+jobs:
+  identity:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.run.outputs.commit }}
+      version: ${{ steps.run.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify candidate run provenance
+        id: run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run_id }}
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CANDIDATE_RUN" | ConvertFrom-Json
+          if ($run.conclusion -cne 'success' -or $run.path -cne '.github/workflows/release.yml' -or $run.event -cne 'workflow_dispatch' -or
+              $run.head_repository.full_name -cne $env:GITHUB_REPOSITORY) { throw 'Expected a successful Release run from this repository.' }
+          git merge-base --is-ancestor $run.head_sha HEAD
+          $native = git show "$($run.head_sha):ports/domleaf/native-release.json" | ConvertFrom-Json
+          if ($native.version -notmatch '^\d+\.\d+\.\d+$') { throw 'Invalid release version.' }
+          "commit=$($run.head_sha)" >> $env:GITHUB_OUTPUT
+          "version=$($native.version)" >> $env:GITHUB_OUTPUT
+
+  publish:
+    needs: identity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidates
+          path: candidates
+          run-id: ${{ inputs.candidate_run_id }}
+          github-token: ${{ github.token }}
+      - name: Verify immutable candidate identity
+        env:
+          EXPECTED_COMMIT: ${{ needs.identity.outputs.commit }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: pwsh
+        run: |
+          Import-Module ./distribution/Release.psm1
+          Get-ReleaseCandidates candidates | Out-Null
+          $identity = Get-Content candidates/release-set.json -Raw | ConvertFrom-Json
+          if ($identity.commit -cne $env:EXPECTED_COMMIT) { throw 'Candidate commit differs from the successful run.' }
+          Assert-ReleaseTag $identity
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        id: nuget
+        with:
+          user: Rckov
+      - name: Resume only missing publication operations
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
+        run: ./distribution/publish.ps1 -Candidates candidates -WorkDirectory "$env:RUNNER_TEMP/publication"
+
+  smoke:
+    needs: [identity, publish]
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidates
+          path: candidates
+          run-id: ${{ inputs.candidate_run_id }}
+          github-token: ${{ github.token }}
+      - name: Install exact public SDKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.identity.outputs.version }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = $env:VERSION
+          gh release download "v$version" --dir public
+          Import-Module ./distribution/Release.psm1
+          $candidates = Get-ReleaseCandidates candidates
+          $assets = Get-ReleaseCandidates public -Public
+          foreach ($name in $assets.Keys) {
+              if ((Get-FileHash $assets[$name]).Hash -cne (Get-FileHash $candidates[$name]).Hash) {
+                  throw "Public asset differs from verified candidates: $name"
+              }
+          }
+          $feed = New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/public-feed"
+          Copy-Item public/*.zip $feed
+          foreach ($id in @('Domleaf', 'Domleaf.Templates')) {
+              $url = "https://api.nuget.org/v3-flatcontainer/$($id.ToLowerInvariant())/$version/$($id.ToLowerInvariant()).$version.nupkg"
+              $deadline = (Get-Date).AddMinutes(15)
+              do {
+                  $response = Invoke-WebRequest $url -SkipHttpErrorCheck
+                  if ($response.StatusCode -eq 200) { break }
+                  if ($response.StatusCode -ne 404 -or (Get-Date) -ge $deadline) { throw "NuGet ingestion failed: HTTP $($response.StatusCode)" }
+                  Start-Sleep -Seconds 15
+              } while ($true)
+              $path = Join-Path $feed "$id.$version.nupkg"
+              [IO.File]::WriteAllBytes($path, $response.Content)
+              dotnet nuget verify $path --all
+              Assert-PackageContent $candidates["$id.$version.nupkg"] $path
+          }
+          ./distribution/verify-dotnet.ps1 -Candidates $feed -WorkDirectory "$env:RUNNER_TEMP/public-dotnet"
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $vs = & $vswhere -latest -property installationPath
+          & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          ./distribution/verify-cpp.ps1 -NativeArchive "public/domleaf-native-$version-windows-x64-msvc.zip" -TemplateArchive "public/domleaf-cpp-template-$version.zip" -WorkDirectory "$env:RUNNER_TEMP/public-cpp" -Public

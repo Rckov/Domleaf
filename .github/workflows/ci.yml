@@ -15,11 +15,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  windows:
-    name: Build and test on Windows x64
+  validate:
+    name: Validate distribution metadata
     runs-on: windows-2025-vs2026
-    timeout-minutes: 45
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
+      - name: Validate versions and ABI metadata
+        shell: pwsh
+        run: .\distribution\validate.ps1 | Out-Null
+
+  build-and-test:
+    name: Build, test, and verify packages
+    needs: validate
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -29,14 +42,58 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Verify Cargo.lock
-        run: cargo metadata --locked --format-version 1 > $null
+      - name: Test Rust and build the native core once
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo test --workspace --locked
+          $release = .\distribution\validate.ps1
+          $target = $release.NativeTarget.rustTarget
+          $native = "target/$target/release"
+          cargo build --locked --release --package domleaf-native --target $target
+          $runtime = New-Item -ItemType Directory -Force target/release
+          Copy-Item "$native/domleafnative.dll", "$native/domleafnative.dll.lib" $runtime
+          cargo install --locked --version 0.9.3 --features cli cargo-about
+          cargo about generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
 
-      - name: Build Task Manager samples
-        run: cargo xtask build samples cpp-taskmrg
+      - name: Test the .NET host and build samples
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          dotnet test hosts/dotnet/tests/Domleaf.Tests.csproj -c Release
+          dotnet publish samples/dotnet-taskmgr/Taskmgr.csproj -c Release -o artifacts/taskmgr
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild/Current/Bin/amd64/MSBuild.exe
+          if (!$msbuild) { throw 'MSBuild is missing from Visual Studio.' }
+          & $msbuild samples/cpp-taskmrg/TaskmgrCpp.vcxproj /p:Configuration=Release /p:Platform=x64
 
-      - name: Test Rust workspace
-        run: cargo xtask test engine
+      - name: Test partial publication recovery and repository signing
+        run: |
+          $assets = Get-Content samples/dotnet-taskmgr/obj/project.assets.json -Raw | ConvertFrom-Json
+          $toolkit = $assets.libraries.PSObject.Properties.Name | Where-Object { $_ -like 'CommunityToolkit.Mvvm/*' }
+          $directory = Join-Path $assets.project.restore.packagesPath $toolkit.ToLowerInvariant()
+          $signed = Get-ChildItem $directory -Filter '*.nupkg'
+          ./tests/distribution/Recovery.Tests.ps1 -WorkDirectory "$env:RUNNER_TEMP/recovery-tests" -SignedPackage $signed.FullName
 
-      - name: Test .NET host
-        run: dotnet test hosts/dotnet/tests/Domleaf.Tests.csproj -c Release
+      - name: Verify Debug and Release CMake consumers
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $build = 'target/cpp-sdk-ci'
+          cmake -S hosts/cpp -B $build -G 'Visual Studio 18 2026' -A x64
+          foreach ($configuration in @('Debug', 'Release')) {
+              cmake --build $build --config $configuration
+              $prefix = Join-Path $env:GITHUB_WORKSPACE "target/cpp-install-$($configuration.ToLowerInvariant())"
+              cmake --install $build --config $configuration --prefix $prefix
+              $consumer = "target/cpp-consumer-$($configuration.ToLowerInvariant())"
+              cmake -S tests/cpp-package -B $consumer -G 'Visual Studio 18 2026' -A x64 "-DCMAKE_PREFIX_PATH=$prefix"
+              cmake --build $consumer --config $configuration
+              ctest --test-dir $consumer -C $configuration --output-on-failure
+          }
+
+      - name: Verify local NuGet packages and .NET template
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $feed = (New-Item -ItemType Directory -Force artifacts/packages).FullName
+          dotnet pack hosts/dotnet/src/Domleaf/Domleaf.csproj -c Release -o $feed
+          dotnet pack templates/dotnet-app/pack/Domleaf.Templates.csproj -c Release -o $feed
+          $native = ./distribution/pack-native.ps1 -NativeDirectory target/release -OutputDirectory artifacts/native
+          Copy-Item $native.FullName $feed
+          ./distribution/verify-dotnet.ps1 -Candidates $feed -WorkDirectory "$env:RUNNER_TEMP/dotnet-consumer"
