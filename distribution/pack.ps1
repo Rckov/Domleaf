@@ -66,7 +66,14 @@ $cmake.Replace('@DOMLEAF_VERSION@', $version).Replace('@DOMLEAF_SDK_SHA256@',
 $null = New-Item -ItemType Directory "$template/Views"
 Copy-Item templates/cpp-app/Views/*.html, templates/cpp-app/Views/*.css "$template/Views"
 Compress-Archive -LiteralPath $template -DestinationPath "$output/$templateName.zip"
-@("$nativeName.zip", "$templateName.zip") | Sort-Object | ForEach-Object {
+$demoName = "domleaf-cpp-demo-$version-windows-x64"
+$demo = (New-Item -ItemType Directory "$stage/cpp-demo").FullName
+Copy-Item samples/cpp-taskmrg/bin/Release/x64/Taskmgr.exe,
+    samples/cpp-taskmrg/bin/Release/x64/Taskmgr.ico,
+    "$sdk/bin/domleafnative.dll", "$sdk/licenses/THIRD-PARTY-LICENSES.txt",
+    LICENSE, NOTICE $demo
+Compress-Archive -LiteralPath $demo -DestinationPath "$output/$demoName.zip"
+@("$nativeName.zip", "$templateName.zip", "$demoName.zip") | Sort-Object | ForEach-Object {
     "$((Get-FileHash "$output/$_").Hash)  $_"
 } | Set-Content "$output/SHA256SUMS.txt"
 Write-Host "Packages: $output"

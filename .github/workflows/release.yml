@@ -48,7 +48,13 @@ jobs:
           }
           tar -xzf $archive -C $env:RUNNER_TEMP
           & "$env:RUNNER_TEMP/cargo-about-0.9.3-x86_64-pc-windows-msvc/cargo-about.exe" generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
-      - name: Pack SDKs and templates
+      - name: Build C++ demo
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild/Current/Bin/amd64/MSBuild.exe
+          & $msbuild samples/cpp-taskmrg/TaskmgrCpp.vcxproj /p:Configuration=Release /p:Platform=x64
+      - name: Pack SDKs, templates and demo
         run: ./distribution/pack.ps1 -NativeDirectory target/release -OutputDirectory artifacts/packages
       - name: Test packaged SDKs
         env:
@@ -83,7 +89,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --draft --verify-tag --title "Domleaf $TAG" --notes "Windows x64 SDKs for .NET and C++. See docs/DISTRIBUTION.md for installation." packages/*.zip packages/SHA256SUMS.txt
+        run: gh release create "$TAG" --draft --verify-tag --title "Domleaf $TAG" --notes "Windows x64 SDKs for .NET and C++, plus a ready-to-run C++ demo. Extract the demo ZIP and run cpp-demo/Taskmgr.exe. Requires the Microsoft Visual C++ x64 Redistributable. See docs/DISTRIBUTION.md for SDK installation." packages/*.zip packages/SHA256SUMS.txt
 
   nuget:
     name: Publish ${{ matrix.package }}

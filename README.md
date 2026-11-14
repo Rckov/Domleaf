@@ -46,6 +46,8 @@ Typing in the search field updates `Query`. The application decides how to filte
 
 ## Getting started
 
+A C++ Task Manager demo is available in [GitHub Releases](https://github.com/Rckov/Domleaf/releases).
+
 ### .NET
 
 The .NET template is available as [Domleaf.Templates](https://www.nuget.org/packages/Domleaf.Templates).

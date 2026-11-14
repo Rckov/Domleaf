@@ -1,6 +1,6 @@
 # SDK distribution
 
-Domleaf 0.4.1 supports Windows x64/MSVC and C ABI 6. Release builds the native core once. NuGet and the C++ SDK contain the same Release DLL.
+Domleaf 0.4.2 supports Windows x64/MSVC and C ABI 6. Release builds the native core once. NuGet, the C++ SDK and the demo contain the same Release DLL.
 
 ## What users install
 
@@ -8,11 +8,16 @@ Domleaf 0.4.1 supports Windows x64/MSVC and C ABI 6. Release builds the native c
 | --- | --- | --- |
 | NuGet | `Domleaf` | .NET assembly, source generator, native DLL and licenses |
 | NuGet | `Domleaf.Templates` | The `dotnet new domleaf-app` template |
-| GitHub Release | `domleaf-native-0.4.1-windows-x64-msvc.zip` | Native DLL, import library, C header, C++ wrapper sources, CMake files and licenses |
-| GitHub Release | `domleaf-cpp-template-0.4.1.zip` | Small CMake application with views, icon, resources and Debug/Release presets |
-| GitHub Release | `SHA256SUMS.txt` | SHA-256 checksums for the two ZIP archives |
+| GitHub Release | `domleaf-native-0.4.2-windows-x64-msvc.zip` | Native DLL, import library, C header, C++ wrapper sources, CMake files and licenses |
+| GitHub Release | `domleaf-cpp-template-0.4.2.zip` | Small CMake application with views, icon, resources and Debug/Release presets |
+| GitHub Release | `domleaf-cpp-demo-0.4.2-windows-x64.zip` | Ready-to-run C++ Task Manager in a `cpp-demo` folder, with the native DLL, icon and licenses |
+| GitHub Release | `SHA256SUMS.txt` | SHA-256 checksums for the three ZIP archives |
 
-The public release has three assets. NuGet packages are published to NuGet.org. Sample executables, PDBs, Rust sources, tests and release scripts are not included in the SDK archives. GitHub also provides its usual source archives for the tag; those are not ready-built SDKs.
+The public release has four assets. NuGet packages are published to NuGet.org. The demo is a separate archive; SDK archives do not contain sample executables, PDBs, Rust sources, tests or release scripts. GitHub also provides its usual source archives for the tag; those are not ready-built SDKs.
+
+## C++ demo
+
+Download `domleaf-cpp-demo-0.4.2-windows-x64.zip`, extract it and run `cpp-demo/Taskmgr.exe`. Keep the native DLL and icon beside the executable. HTML, CSS and translations are embedded in the EXE. No SDK, compiler or Rust installation is needed; Windows x64 and the [Microsoft Visual C++ x64 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) are required.
 
 ## C++ applications
 
@@ -37,7 +42,7 @@ Debug and Release wrappers use the same Release Rust DLL and their matching dyna
 Install .NET SDK 10 and the Windows NativeAOT C++ prerequisites:
 
 ```powershell
-dotnet new install Domleaf.Templates::0.4.1
+dotnet new install Domleaf.Templates::0.4.2
 dotnet new domleaf-app -n MyApp
 dotnet publish .\MyApp\MyApp.csproj -c Release
 .\MyApp\bin\Release\net10.0-windows\win-x64\publish\MyApp.exe
@@ -49,7 +54,7 @@ NuGet restores Domleaf and its dependencies. The native DLL is included in the p
 
 **CI** (`ci.yml`) runs on master pushes and pull requests. It builds/tests Rust, tests .NET and builds both sample applications.
 
-**Release** (`release.yml`) runs when a `vX.Y.Z` tag is pushed. It builds the native core, collects dependency licenses, packs both SDKs and templates, and tests clean .NET/C++ installations. It then creates a GitHub draft with the ZIPs and checksums, publishes each NuGet package in its own job, makes the release public and tests the public downloads.
+**Release** (`release.yml`) runs when a `vX.Y.Z` tag is pushed. It builds the native core and C++ demo, collects dependency licenses, packs both SDKs, templates and the demo, and tests clean .NET/C++ installations. It then creates a GitHub draft with the ZIPs and checksums, publishes each NuGet package in its own job, makes the release public and tests the public downloads.
 
 The native core is built once within Release and shared by both SDKs. CI and Release use the same Cargo cache. Third-party Rust dependencies are compiled into the DLL; they are not republished as separate packages.
 
@@ -60,13 +65,13 @@ To release:
 3. Create and push an annotated tag on that commit:
 
 ```powershell
-git tag -a v0.4.1 -m "Release 0.4.1"
-git push origin v0.4.1
+git tag -a v0.4.2 -m "Release 0.4.2"
+git push origin v0.4.2
 ```
 
 The tag must match the package version. No workflow inputs or CI run IDs are required. Never move a tag for an already published release.
 
-`distribution/pack.ps1` is the only packaging script. It creates two ZIPs, two NuGet packages and `SHA256SUMS.txt`. Release keeps this five-file set as the `packages` Actions artifact for 90 days. Only the ZIPs and checksum file are attached to GitHub Releases.
+`distribution/pack.ps1` is the only packaging script. After the native core and C++ demo have been built in Release/x64, it creates three ZIPs, two NuGet packages and `SHA256SUMS.txt`. Release keeps this six-file set as the `packages` Actions artifact for 90 days. Only the ZIPs and checksum file are attached to GitHub Releases.
 
 NuGet Trusted Publishing uses owner `Rckov`, repository `Rckov/Domleaf`, workflow `release.yml`, an empty environment and scopes `Domleaf` and `Domleaf.Templates`. Only the NuGet jobs request an OIDC token. No long-lived API key is stored.
 
