@@ -1,6 +1,6 @@
 # SDK distribution
 
-Domleaf 0.4.0 supports Windows x64/MSVC and C ABI 6. CI builds the native core once. NuGet and the C++ SDK contain the same Release DLL.
+Domleaf 0.4.1 supports Windows x64/MSVC and C ABI 6. Release builds the native core once. NuGet and the C++ SDK contain the same Release DLL.
 
 ## What users install
 
@@ -8,8 +8,8 @@ Domleaf 0.4.0 supports Windows x64/MSVC and C ABI 6. CI builds the native core o
 | --- | --- | --- |
 | NuGet | `Domleaf` | .NET assembly, source generator, native DLL and licenses |
 | NuGet | `Domleaf.Templates` | The `dotnet new domleaf-app` template |
-| GitHub Release | `domleaf-native-0.4.0-windows-x64-msvc.zip` | Native DLL, import library, C header, C++ wrapper sources, CMake files and licenses |
-| GitHub Release | `domleaf-cpp-template-0.4.0.zip` | Small CMake application with views, icon, resources and Debug/Release presets |
+| GitHub Release | `domleaf-native-0.4.1-windows-x64-msvc.zip` | Native DLL, import library, C header, C++ wrapper sources, CMake files and licenses |
+| GitHub Release | `domleaf-cpp-template-0.4.1.zip` | Small CMake application with views, icon, resources and Debug/Release presets |
 | GitHub Release | `SHA256SUMS.txt` | SHA-256 checksums for the two ZIP archives |
 
 The public release has three assets. NuGet packages are published to NuGet.org. Sample executables, PDBs, Rust sources, tests and release scripts are not included in the SDK archives. GitHub also provides its usual source archives for the tag; those are not ready-built SDKs.
@@ -37,7 +37,7 @@ Debug and Release wrappers use the same Release Rust DLL and their matching dyna
 Install .NET SDK 10 and the Windows NativeAOT C++ prerequisites:
 
 ```powershell
-dotnet new install Domleaf.Templates::0.4.0
+dotnet new install Domleaf.Templates::0.4.1
 dotnet new domleaf-app -n MyApp
 dotnet publish .\MyApp\MyApp.csproj -c Release
 .\MyApp\bin\Release\net10.0-windows\win-x64\publish\MyApp.exe
@@ -60,8 +60,8 @@ To release:
 3. Create and push an annotated tag on that commit:
 
 ```powershell
-git tag -a v0.4.0 -m "Release 0.4.0"
-git push origin v0.4.0
+git tag -a v0.4.1 -m "Release 0.4.1"
+git push origin v0.4.1
 ```
 
 The tag must match the package version. No workflow inputs or CI run IDs are required. Never move a tag for an already published release.
