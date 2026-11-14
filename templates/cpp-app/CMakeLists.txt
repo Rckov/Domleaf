@@ -8,7 +8,7 @@ endif()
 
 find_package(Domleaf CONFIG REQUIRED)
 
-add_executable(DomleafApp WIN32 main.cpp views.rc)
+add_executable(DomleafApp WIN32 DomleafApp.ico main.cpp views.rc)
 target_compile_features(DomleafApp PRIVATE cxx_std_20)
 target_compile_definitions(DomleafApp PRIVATE NOMINMAX UNICODE WIN32_LEAN_AND_MEAN _UNICODE)
 target_compile_options(DomleafApp PRIVATE /W4 /permissive- /utf-8)
