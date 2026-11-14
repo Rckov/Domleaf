@@ -24,7 +24,7 @@
     </WizardExtension>
     <WizardData>
         <packages repository="template">
-            <package id="Domleaf.Cpp" version="0.2.0" />
+            <package id="Domleaf.Cpp" version="0.3.0" />
         </packages>
     </WizardData>
 </VSTemplate>
