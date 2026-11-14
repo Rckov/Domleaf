@@ -48,6 +48,7 @@
     <File Path="src/controls/tabs.rs" />
   </Folder>
   <Folder Name="/templates/cpp-app/">
+    <File Path="templates/cpp-app/CMakeLists.txt" />
     <File Path="templates/cpp-app/DomleafApp.vcxproj" />
     <File Path="templates/cpp-app/DomleafApp.vstemplate" />
     <File Path="templates/cpp-app/DomleafApp.ico" />
@@ -69,6 +70,8 @@
   </Folder>
   <Folder Name="/tests/">
     <File Path="tests/binding.rs" />
+    <File Path="tests/cpp-package/CMakeLists.txt" />
+    <File Path="tests/cpp-package/main.cpp" />
   </Folder>
   <Folder Name="/xtask/">
     <File Path="xtask/Cargo.toml" />
