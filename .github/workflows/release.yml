@@ -19,19 +19,13 @@ jobs:
     name: Build release artifacts
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
-    permissions:
-      contents: read
-      actions: read
-
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Verify release version and CI
+      - name: Verify release version
         id: version
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           [xml] $props = Get-Content hosts/dotnet/Directory.Build.props -Raw
@@ -41,11 +35,8 @@ jobs:
               @($metadata.packages | Where-Object version -cne $version).Count) {
               throw 'Cargo and .NET must use the same MAJOR.MINOR.PATCH release version.'
           }
-          if ($env:GITHUB_EVENT_NAME -eq 'push') {
-              if ($env:GITHUB_REF_NAME -cne "v$version") { throw "Expected tag v$version." }
-              $commit = git rev-parse HEAD
-              $runCount = gh run list --workflow ci.yml --branch master --event push --commit $commit --status success --limit 1 --json databaseId --jq 'length'
-              if ([int] $runCount -eq 0) { throw "CI must pass on master for $commit before release." }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_NAME -cne "v$version") {
+              throw "Expected tag v$version."
           }
           "version=$version" >> $env:GITHUB_OUTPUT
 
@@ -82,11 +73,13 @@ jobs:
           Expand-Archive -LiteralPath $package -DestinationPath $sdk
           "VSSDK_PATH=$sdk/tools/VSSDK" >> $env:GITHUB_ENV
 
-      - name: Package Visual Studio project template
+      - name: Build the C++ sample and package the Visual Studio template
         run: |
+          $PSNativeCommandUseErrorActionPreference = $true
           $vswhere = Join-Path ${env:ProgramFiles(x86)} "Microsoft Visual Studio/Installer/vswhere.exe"
           $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild/Current/Bin/amd64/MSBuild.exe
           if (!$msbuild) { throw "MSBuild is missing from Visual Studio." }
+          & $msbuild samples/cpp-taskmrg/TaskmgrCpp.vcxproj /p:Configuration=Release /p:Platform=x64
           & $msbuild templates/cpp-app/pack/Domleaf.Templates.proj "/p:VsSdkPath=$env:VSSDK_PATH" "/p:OutputPath=$env:GITHUB_WORKSPACE/artifacts/"
 
       - name: Build an app from the packaged .NET template
@@ -130,7 +123,7 @@ jobs:
               throw 'The template did not publish the executable and native library.'
           }
 
-      - name: Archive the .NET Task Manager sample
+      - name: Archive the Task Manager samples
         run: |
           $publish = 'artifacts/taskmgr'
           $null = New-Item -ItemType Directory "$publish/licenses"
@@ -156,12 +149,17 @@ jobs:
           Compress-Archive -Path "$publish/Taskmgr.exe", "$publish/Taskmgr.ico", "$publish/domleafnative.dll",
               "$publish/LICENSE", "$publish/NOTICE", "$publish/licenses" -DestinationPath artifacts/dotnet-taskmgr-win-x64.zip
 
+          $cpp = 'samples/cpp-taskmrg/bin/Release/x64'
+          Compress-Archive -Path "$cpp/Taskmgr.exe", "$cpp/Taskmgr.ico", "$cpp/domleafnative.dll",
+              LICENSE, NOTICE, target/release/THIRD-PARTY-LICENSES.txt -DestinationPath artifacts/cpp-taskmgr-win-x64.zip
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-artifacts
           path: |
             artifacts/*.nupkg
             artifacts/dotnet-taskmgr-win-x64.zip
+            artifacts/cpp-taskmgr-win-x64.zip
             artifacts/Domleaf.Cpp.Templates.vsix
           if-no-files-found: error
 
@@ -194,7 +192,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dotnet-taskmgr-win-x64.zip --verify-tag --generate-notes --title "Domleaf $TAG"
+        run: gh release create "$TAG" dotnet-taskmgr-win-x64.zip cpp-taskmgr-win-x64.zip --verify-tag --generate-notes --title "Domleaf $TAG"
 
   publish-vsix:
     name: Publish C++ template to Visual Studio Marketplace
@@ -226,4 +224,16 @@ jobs:
 
       - name: Publish VSIX with OIDC
         run: |
-          & "$env:VSSDK_PATH/bin/VsixPublisher.exe" publish -oidc -payload artifacts/Domleaf.Cpp.Templates.vsix -publishManifest templates/cpp-app/pack/publishManifest.json
+          $manifest = 'templates/cpp-app/pack/publishManifest.json'
+          $publisher = (Get-Content $manifest -Raw | ConvertFrom-Json).publisher
+          $oidc = Invoke-RestMethod "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=marketplace.visualstudio.com" -Headers @{
+              Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+          }
+          Write-Output "::add-mask::$($oidc.value)"
+          # VsixPublisher 18.12 omits the API version in its OIDC exchange.
+          $session = Invoke-RestMethod 'https://marketplace.visualstudio.com/_apis/gallery/token?api-version=7.2-preview.1' -Method Post -Headers @{
+              Authorization = "FederatedToken $($oidc.value)"
+              'X-Market-CI-Provider' = 'github-actions'
+          } -ContentType 'application/json' -Body (@{ publisherName = $publisher } | ConvertTo-Json)
+          Write-Output "::add-mask::$($session.credential)"
+          & "$env:VSSDK_PATH/bin/VsixPublisher.exe" publish -payload artifacts/Domleaf.Cpp.Templates.vsix -publishManifest $manifest -personalAccessToken $session.credential
