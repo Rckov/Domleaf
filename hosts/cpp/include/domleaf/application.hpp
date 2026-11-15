@@ -89,6 +89,7 @@ public:
     Application(const Application&) = delete;
     Application& operator=(const Application&) = delete;
 
+    // Register each name once on the UI thread before the loop ends, including while it runs.
     void add_component(std::string tag, Component factory);
     void add_converter(std::string name, Converter converter);
     // Replace or clear the handler for binding and resource errors.
@@ -100,7 +101,8 @@ public:
     // The engine retains the root until it closes the page or discards the pending open.
     WindowId show(std::string_view uri, ModelPtr root = {}, const WindowOptions& options = {});
     void close(WindowId window);
-    // Run once. Exceptions from commands, posted actions and event handlers end the loop
+    // Run once, returning when no windows or queued requests remain, or quit() is called.
+    // Exceptions from commands, posted actions and event handlers end the loop
     // and are rethrown by run().
     void run();
     void quit();

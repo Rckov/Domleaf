@@ -136,6 +136,14 @@ impl Shared {
     pub(crate) fn take(&self) -> Vec<Request> {
         std::mem::take(&mut *self.requests.lock().unwrap_or_else(PoisonError::into_inner))
     }
+
+    pub(crate) fn has_pending(&self) -> bool {
+        !self
+            .requests
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+    }
 }
 
 pub struct Engine {

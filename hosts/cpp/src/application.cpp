@@ -114,6 +114,13 @@ struct Application::State {
         }
     }
 
+    void verify_active() const {
+        verify_thread();
+        if (loop == Loop::ended) {
+            throw std::logic_error("The Domleaf application has ended.");
+        }
+    }
+
     std::uint64_t retain(ModelPtr model) {
         if (!model) {
             return 0;
@@ -341,7 +348,7 @@ Application::Application(ResourceLoader resources)
 Application::~Application() = default;
 
 void Application::add_component(std::string tag, Component factory) {
-    state_->verify_thread();
+    state_->verify_active();
     if (tag.empty() || !factory ||
         !state_->components.try_emplace(component_tag(std::move(tag)), std::move(factory)).second) {
         throw std::invalid_argument("Expected a new component tag and a component factory.");
@@ -349,7 +356,7 @@ void Application::add_component(std::string tag, Component factory) {
 }
 
 void Application::add_converter(std::string name, Converter converter) {
-    state_->verify_thread();
+    state_->verify_active();
     if (name.empty() || !converter ||
         !state_->converters.try_emplace(std::move(name), std::move(converter)).second) {
         throw std::invalid_argument("Expected a new converter name and a converter.");
@@ -368,10 +375,7 @@ void Application::on_window_closed(ClosedHandler handler) {
 
 WindowId Application::show(std::string_view uri, ModelPtr root, const WindowOptions& options) {
     auto& host = *state_;
-    host.verify_thread();
-    if (host.loop == State::Loop::ended) {
-        throw std::logic_error("The Domleaf application has ended.");
-    }
+    host.verify_active();
     auto html = host.resources(uri);
     if (!html) {
         throw std::runtime_error("Page not found: " + std::string(uri));

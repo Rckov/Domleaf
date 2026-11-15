@@ -69,24 +69,26 @@ public sealed class Application : IDisposable
     internal ObjectRegistry Objects { get; }
 
     /// <summary>
-    /// Registers a converter that pages apply with <c>{Value | name}</c>; a name registers once.
+    /// Registers a converter that pages apply with <c>{Value | name}</c>; a name registers once. Call on the UI thread before the message loop ends.
     /// </summary>
     /// <exception cref="ArgumentException">A converter with the name is already registered.</exception>
     public void AddConverter(string name, Func<object?, object?> converter)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(converter);
+        VerifyActive();
         _converters.Add(name, converter);
     }
 
     /// <summary>
-    /// Registers the factory of the model bound to each element with the tag; tags ignore case and register once.
+    /// Registers the factory of the model bound to each element with the tag; tags ignore case and register once. Call on the UI thread before the message loop ends.
     /// </summary>
     /// <exception cref="ArgumentException">A component with the tag is already registered.</exception>
     public void AddComponent(string tag, Func<ComponentContext, object> factory)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tag);
         ArgumentNullException.ThrowIfNull(factory);
+        VerifyActive();
         _components.Add(tag, factory);
     }
 
@@ -150,7 +152,7 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>
-    /// Runs the message loop until every window is closed or a failure ends it, then closes the windows still open.
+    /// Runs until no windows or queued requests remain, or a failure ends the loop, then closes the windows still open.
     /// </summary>
     /// <exception cref="InvalidOperationException">The call is not on the UI thread, Show or Run is active, or the message loop has already run.</exception>
     /// <exception cref="Exception">The first exception thrown by a command, posted work or an event handler.</exception>
