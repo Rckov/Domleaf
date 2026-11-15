@@ -1,6 +1,8 @@
 use std::fmt;
 use std::rc::Rc;
 
+use crate::{DomAccess, Event};
+
 /// The application side of a page: its model objects, commands, converters and components.
 ///
 /// Every method runs on the thread that owns the page and never nests. Objects are nonzero ids
@@ -14,6 +16,16 @@ pub trait ModelHost {
     fn set_property(&self, object: u64, name: &str, value: &Value) -> Result<(), String>;
     fn can_execute(&self, command: u64, parameter: &Value) -> Result<bool, String>;
     fn execute(&self, command: u64, parameter: &Value) -> Result<(), String>;
+    /// Executes an event action with callback-scoped DOM access. Legacy commands ignore the event.
+    fn execute_event(
+        &self,
+        command: u64,
+        parameter: &Value,
+        _event: &mut Event,
+        _document: &mut DomAccess<'_>,
+    ) -> Result<(), String> {
+        self.execute(command, parameter)
+    }
     fn convert(&self, converter: &str, value: &Value) -> Result<Value, String>;
     /// Returns the item count, or `None` when the object is not a collection.
     fn list_length(&self, object: u64) -> Result<Option<usize>, String>;

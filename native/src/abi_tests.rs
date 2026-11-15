@@ -1,6 +1,6 @@
 use crate::{
     EngineAttribute, EngineBytes, EngineHostCallbacks, EngineStringView, EngineValue,
-    EngineWindowOptions,
+    EngineWindowOptions, EngineEvent, EngineNodes, EnginePoint, EngineRect,
 };
 use std::mem::{offset_of, size_of};
 
@@ -15,7 +15,15 @@ fn windows_x64_c_layout() {
     assert_eq!(size_of::<EngineAttribute>(), 32);
     assert_eq!(size_of::<EngineWindowOptions>(), 56);
     assert_eq!(offset_of!(EngineWindowOptions, icon_path), 40);
-    assert_eq!(size_of::<EngineHostCallbacks>(), 144);
+    assert_eq!(size_of::<EngineHostCallbacks>(), 152);
+    assert_eq!(size_of::<EngineEvent>(), 272);
+    assert_eq!(offset_of!(EngineEvent, target), 80);
+    assert_eq!(offset_of!(EngineEvent, modifiers), 104);
+    assert_eq!(offset_of!(EngineEvent, client_x), 128);
+    assert_eq!(offset_of!(EngineEvent, cancelable), 264);
+    assert_eq!(size_of::<EngineNodes>(), 16);
+    assert_eq!(size_of::<EnginePoint>(), 16);
+    assert_eq!(size_of::<EngineRect>(), 32);
 }
 
 #[test]

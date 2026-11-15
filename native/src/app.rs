@@ -143,6 +143,20 @@ impl App {
                     let callbacks = &self.host.callbacks;
                     unsafe { (callbacks.dispatch_posted)(callbacks.user_data) };
                 }
+                Request::UpdateDom { window, request } => {
+                    let window_id = self.windows.iter().find_map(|(id, state)| (state.id == window).then_some(*id));
+                    let callbacks = &self.host.callbacks;
+                    if let Some(view) = window_id.and_then(|id| self.shell.windows.get_mut(&id)) {
+                        view.downcast_doc_mut::<Page>().update_dom(|document| {
+                            crate::dom::with_document(document, |document| unsafe {
+                                (callbacks.update_dom)(callbacks.user_data, request, document);
+                            });
+                        });
+                        view.poll();
+                    } else {
+                        unsafe { (callbacks.update_dom)(callbacks.user_data, request, std::ptr::null_mut()) };
+                    }
+                }
                 Request::Quit => event_loop.exit(),
             }
         }

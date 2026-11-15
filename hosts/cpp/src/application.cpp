@@ -1,5 +1,6 @@
 #include <domleaf/application.hpp>
 #include <domleaf.h>
+#include "dom_internal.hpp"
 
 #include <objbase.h>
 
@@ -16,6 +17,8 @@
 namespace domleaf {
 namespace {
 
+using detail::check;
+
 DomleafStringView bytes(std::string_view text) {
     return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
 }
@@ -25,17 +28,6 @@ std::string_view text(DomleafStringView view) {
         return {};
     }
     return {reinterpret_cast<const char*>(view.data), view.length};
-}
-
-void check(DomleafStatus status) {
-    if (status != DOMLEAF_STATUS_OK) {
-        const DomleafBytes message = domleaf_last_error_message();
-        struct Message {
-            DomleafBytes value;
-            ~Message() { domleaf_bytes_free(value); }
-        } owned{message};
-        throw Error(status, std::string(text({owned.value.data, owned.value.length})));
-    }
 }
 
 class Apartment {
@@ -166,6 +158,8 @@ struct Application::State {
     std::unordered_map<std::uint64_t, Reference> models;
     std::unordered_map<const Model*, std::uint64_t> ids;
     std::uint64_t next_id = 0;
+    std::uint64_t next_dom_request = 0;
+    std::unordered_map<std::uint64_t, std::function<void(Document&)>> dom_requests;
     std::map<std::string, Component, std::less<>> components;
     std::map<std::string, Converter, std::less<>> converters;
     std::shared_ptr<const ProblemHandler> problem;
@@ -364,8 +358,18 @@ struct Application::State {
             .can_execute = [](void* ctx, auto id, const auto* value, auto* result) noexcept {
                 return call(ctx, [&](State& h) { *result = h.command(id).can_execute(h.read(*value)); });
             },
-            .execute = [](void* ctx, auto id, const auto* value) noexcept {
-                dispatch(ctx, [&](State& h) { h.command(id).execute(h.read(*value)); });
+            .execute = [](void* ctx, auto id, const auto* value, auto* event, auto* document) noexcept {
+                dispatch(ctx, [&](State& h) {
+                    if (!event && !document) {
+                        h.command(id).execute(h.read(*value));
+                    } else if (event && document) {
+                        detail::DomAccess access(document);
+                        auto data = access.event(*event);
+                        h.command(id).execute(h.read(*value), data);
+                    } else {
+                        throw std::invalid_argument("A DOM event requires its document context.");
+                    }
+                });
                 return std::uint8_t{1};
             },
             .convert = [](void* ctx, auto name, const auto* value, auto* result) noexcept {
@@ -424,6 +428,16 @@ struct Application::State {
                 dispatch(ctx, [&](State& h) {
                     if (auto handler = h.closed) {
                         (*handler)(id);
+                    }
+                });
+            },
+            .update_dom = [](void* ctx, auto request, auto* document) noexcept {
+                dispatch(ctx, [&](State& h) {
+                    auto pending = h.dom_requests.extract(request);
+                    if (!pending.empty() && document) {
+                        detail::DomAccess access(document);
+                        auto view = access.document();
+                        pending.mapped()(view);
                     }
                 });
             },
@@ -504,6 +518,21 @@ void Application::quit() {
     check(domleaf_quit(state_->engine));
 }
 
+void Application::update_dom(WindowId window, std::function<void(Document&)> action) {
+    auto& host = *state_;
+    host.verify_active();
+    if (!action) {
+        throw std::invalid_argument("A DOM update requires an action.");
+    }
+    const auto request = ++host.next_dom_request;
+    host.dom_requests.emplace(request, std::move(action));
+    const auto status = domleaf_window_update_dom(host.engine, window, request);
+    if (status != DOMLEAF_STATUS_OK) {
+        host.dom_requests.erase(request);
+    }
+    check(status);
+}
+
 void Application::run() {
     auto& host = *state_;
     host.verify_thread();
@@ -521,6 +550,7 @@ void Application::run() {
         host.loop = State::Loop::ended;
         abandoned.swap(host.queue);
     }
+    host.dom_requests.clear();
     check(status);
     if (host.failure) {
         std::rethrow_exception(host.failure);

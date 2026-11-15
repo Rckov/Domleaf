@@ -121,6 +121,21 @@ impl Controls {
         }
     }
 
+    pub(crate) fn invalidate(&mut self) {
+        self.dirty = true;
+    }
+
+    pub(crate) fn prune_missing(&mut self, document: &mut HtmlDocument) {
+        let selections = self.selections.len();
+        self.selections.retain(|node, _| document.get_node(*node).is_some());
+        if let Some(level) = self.popups.iter().position(|popup| {
+            document.get_node(popup.owner).is_none() || document.get_node(popup.element).is_none()
+        }) {
+            self.close_from(document, level);
+        }
+        self.dirty |= selections != self.selections.len();
+    }
+
     /// Brings roles, selection and enabled state up to date; returns whether the document changed.
     pub(crate) fn sync(
         &mut self,
@@ -620,10 +635,12 @@ impl Controls {
                         self.move_active(document, level + 1, Command::Home);
                     }
                     None => {
-                        if let Some(bindings) = bindings {
-                            bindings.handle_event(document, item, EventKind::Click, None);
+                        let prevented = bindings.is_some_and(|bindings| {
+                            bindings.handle_event(document, item, EventKind::Click, None)
+                        });
+                        if !prevented {
+                            self.close_from(document, 0);
                         }
-                        self.close_from(document, 0);
                     }
                 }
             }
@@ -759,7 +776,7 @@ impl Controls {
 
     fn write_selection(
         &mut self,
-        document: &HtmlDocument,
+        document: &mut HtmlDocument,
         mut bindings: Option<&mut BindingSet>,
         selection: NodeId,
         value: Value,
@@ -895,6 +912,9 @@ impl Controls {
 }
 
 fn focus(document: &mut HtmlDocument, bindings: Option<&mut BindingSet>, node: NodeId) {
+    if document.get_node(node).is_none() {
+        return;
+    }
     let before = document.get_focussed_node_id();
     document.set_focus_to(node);
     if let Some(bindings) = bindings {
@@ -948,7 +968,7 @@ fn attribute<'a>(document: &'a HtmlDocument, node: NodeId, name: &str) -> Option
 }
 
 fn set(document: &mut HtmlDocument, node: NodeId, name: &str, value: Option<&str>) -> bool {
-    if attribute(document, node, name) == value {
+    if document.get_node(node).is_none() || attribute(document, node, name) == value {
         return false;
     }
     let mut mutator = document.mutate();

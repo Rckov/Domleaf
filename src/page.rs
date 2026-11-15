@@ -15,9 +15,133 @@ use keyboard_types::{Key, Modifiers, NamedKey};
 use crate::binding::{BindingSet, EventKind, ModelHost, Problem, Value};
 use crate::controls::{self, Controls};
 use crate::dom;
+use crate::{DomAccess, Event};
 
 const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);
 const DOUBLE_CLICK_DISTANCE: f32 = 2.0;
+
+struct Dispatch<'a> {
+    bindings: &'a mut Option<BindingSet>,
+    controls: &'a mut Controls,
+    drag_press: &'a mut Option<(Instant, f32, f32)>,
+}
+
+impl EventHandler for Dispatch<'_> {
+    fn handle_event(
+        &mut self,
+        _chain: &[NodeId],
+        event: &mut DomEvent,
+        document: &mut dyn Document,
+        state: &mut EventState,
+    ) {
+        let document = html_document(document);
+        if matches!(event.data, DomEventData::Click(_) | DomEventData::DoubleClick(_))
+            && controls::blocks(document, event.target)
+        {
+            state.prevent_default();
+            return;
+        }
+        if let Some(bindings) = self.bindings.as_mut() {
+            let mut snapshot = Event::from_dom(event);
+            snapshot.default_prevented = state.is_cancelled();
+            let bubbles = event.bubbles && event.data.kind() != EventKind::Input;
+            bindings.dispatch_event(document, event.data.kind(), &mut snapshot, bubbles);
+            if snapshot.current_target != 0 {
+                self.controls.invalidate();
+            }
+            if snapshot.cancelable && snapshot.default_prevented {
+                state.prevent_default();
+            }
+            bindings.prune_events(document);
+            bindings.flush_focus(document);
+        }
+        self.controls.prune_missing(document);
+    }
+
+    fn before_default(&mut self, event: &mut DomEvent, document: &mut dyn Document) -> bool {
+        let document = html_document(document);
+        match &event.data {
+            DomEventData::PointerDown(pointer) => {
+                let (x, y) = (pointer.coords.client_x, pointer.coords.client_y);
+                if pointer.button == MouseEventButton::Main
+                    && dom::closest_attribute(document, event.target, "data-window-action").is_none()
+                    && dom::closest_attribute(document, event.target, "data-window-drag").is_some()
+                {
+                    let repeated = self.drag_press.take().is_some_and(|(time, last_x, last_y)| {
+                        time.elapsed() < DOUBLE_CLICK_TIME
+                            && (last_x - x).abs() <= DOUBLE_CLICK_DISTANCE
+                            && (last_y - y).abs() <= DOUBLE_CLICK_DISTANCE
+                    });
+                    let shell = &document.shell_provider;
+                    if repeated {
+                        shell.set_window_maximized(!shell.is_window_maximized());
+                    } else {
+                        *self.drag_press = Some((Instant::now(), x, y));
+                        shell.drag_window();
+                    }
+                    return true;
+                }
+                self.controls.pointer_down(document, x, y);
+            }
+            DomEventData::PointerMove(pointer) => self.controls.pointer_move(
+                document, pointer.coords.client_x, pointer.coords.client_y,
+            ),
+            DomEventData::Wheel(wheel) => self.controls.wheel(
+                document, wheel.coords.client_x, wheel.coords.client_y,
+            ),
+            DomEventData::KeyDown(key) => {
+                if self.controls.key(document, self.bindings.as_mut(), &key.key, key.modifiers) {
+                    return true;
+                }
+                if key.key == Key::Named(NamedKey::Tab) {
+                    let before = document.get_focussed_node_id();
+                    if controls::redirect_tab_focus(document, key.modifiers.contains(Modifiers::SHIFT)) {
+                        let after = document.get_focussed_node_id();
+                        if let Some(bindings) = self.bindings.as_mut() {
+                            bindings.focus_changed(document, before, after);
+                        }
+                        return true;
+                    }
+                }
+            }
+            DomEventData::Click(_) => return controls::tab_click_target(document, event.target).is_some(),
+            _ => {}
+        }
+        false
+    }
+
+    fn after_default(&mut self, event: &mut DomEvent, document: &mut dyn Document) {
+        let document = html_document(document);
+        match &event.data {
+            DomEventData::Click(_) => {
+                self.controls.click(document, self.bindings.as_mut(), event.target);
+                let shell = &document.shell_provider;
+                match dom::closest_attribute(document, event.target, "data-window-action") {
+                    Some("minimize") => shell.set_window_minimized(true),
+                    Some("maximize") => shell.set_window_maximized(!shell.is_window_maximized()),
+                    Some("close") => shell.request_window_close(),
+                    _ => {}
+                }
+            }
+            DomEventData::DoubleClick(_) => self.controls.double_click(document, self.bindings.as_mut(), event.target),
+            DomEventData::ContextMenu(pointer) => self.controls.context_menu(
+                document, self.bindings.as_mut(), event.target,
+                pointer.coords.client_x, pointer.coords.client_y,
+            ),
+            _ => {}
+        }
+        if let Some(bindings) = self.bindings.as_mut() {
+            bindings.flush_focus(document);
+        }
+        self.controls.prune_missing(document);
+    }
+}
+
+fn html_document(document: &mut dyn Document) -> &mut HtmlDocument {
+    (document as &mut dyn std::any::Any)
+        .downcast_mut::<HtmlDocument>()
+        .expect("a page drives its HTML document")
+}
 
 /// Supplies the files a page refers to; the page calls it only on its own thread.
 pub trait ResourceLoader: Send + Sync + 'static {
@@ -28,9 +152,21 @@ pub trait ResourceLoader: Send + Sync + 'static {
 struct Resources {
     loader: Arc<dyn ResourceLoader>,
     failures: Mutex<Vec<String>>,
+    deferred: Mutex<Option<Vec<(Request, Box<dyn NetHandler>)>>>,
 }
 
 impl Resources {
+    fn begin_callbacks(&self) {
+        *self.deferred.lock().unwrap_or_else(PoisonError::into_inner) = Some(Vec::new());
+    }
+
+    fn finish_callbacks(&self) {
+        let requests = self.deferred.lock().unwrap_or_else(PoisonError::into_inner).take();
+        for (request, handler) in requests.into_iter().flatten() {
+            self.fetch(0, request, handler);
+        }
+    }
+
     fn read(&self, uri: &str) -> Result<Vec<u8>, String> {
         match self.loader.load(uri) {
             Ok(Some(bytes)) => Ok(bytes),
@@ -46,6 +182,12 @@ impl Resources {
 
 impl NetProvider for Resources {
     fn fetch(&self, _document: usize, request: Request, handler: Box<dyn NetHandler>) {
+        let mut deferred = self.deferred.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(requests) = deferred.as_mut() {
+            requests.push((request, handler));
+            return;
+        }
+        drop(deferred);
         let uri = request.url.to_string();
         match self.read(&uri) {
             Ok(bytes) => handler.bytes(uri, Bytes::from(bytes)),
@@ -57,61 +199,6 @@ impl NetProvider for Resources {
                 handler.error(uri, failure);
             }
         }
-    }
-}
-
-enum Captured {
-    Binding(NodeId, EventKind, Option<String>),
-    FocusChange(Option<NodeId>, Option<NodeId>),
-    ContextMenu(NodeId, f32, f32),
-    DoubleClick(NodeId),
-}
-
-struct Capture<'events> {
-    events: &'events mut Vec<Captured>,
-}
-
-impl EventHandler for Capture<'_> {
-    fn handle_event(
-        &mut self,
-        _chain: &[NodeId],
-        event: &mut DomEvent,
-        document: &mut dyn Document,
-        state: &mut EventState,
-    ) {
-        let target = event.target;
-        self.events.push(match &event.data {
-            DomEventData::Click(_) => {
-                if controls::tab_click_target(&document.inner(), target).is_some() {
-                    // A tab click moves focus through the control. Blitz would clear it first.
-                    state.prevent_default();
-                }
-                Captured::Binding(target, EventKind::Click, None)
-            }
-            DomEventData::Input(data) => {
-                Captured::Binding(target, EventKind::Input, Some(data.value.clone()))
-            }
-            DomEventData::Focus(_) => Captured::Binding(target, EventKind::Focus, None),
-            DomEventData::Blur(_) => Captured::Binding(target, EventKind::Blur, None),
-            DomEventData::ContextMenu(pointer) => {
-                Captured::ContextMenu(target, pointer.coords.client_x, pointer.coords.client_y)
-            }
-            DomEventData::DoubleClick(_) => Captured::DoubleClick(target),
-            DomEventData::KeyDown(key) if key.key == Key::Named(NamedKey::Tab) => {
-                let mut document = document.inner_mut();
-                let before = document.get_focussed_node_id();
-                if controls::redirect_tab_focus(
-                    &mut document,
-                    key.modifiers.contains(Modifiers::SHIFT),
-                ) {
-                    state.prevent_default();
-                    let after = document.get_focussed_node_id();
-                    self.events.push(Captured::FocusChange(before, after));
-                }
-                return;
-            }
-            _ => return,
-        });
     }
 }
 
@@ -138,6 +225,7 @@ impl Page {
         let resources = Arc::new(Resources {
             loader,
             failures: Mutex::default(),
+            deferred: Mutex::new(None),
         });
         let mut document = HtmlDocument::from_html(
             html,
@@ -188,75 +276,31 @@ impl Page {
         }
     }
 
-    fn handle_window_drag(&mut self, event: &UiEvent) -> bool {
-        let UiEvent::PointerDown(pointer) = event else {
-            return false;
-        };
-        if pointer.button != MouseEventButton::Main {
-            return false;
+    /// Runs a DOM transaction on the page's thread. Element access is valid only in the callback.
+    pub fn update_dom(&mut self, callback: impl FnOnce(&mut DomAccess<'_>)) {
+        self.resources.begin_callbacks();
+        let before = self.html.get_focussed_node_id();
+        let mut access = DomAccess::new(&mut self.html);
+        callback(&mut access);
+        let removed = access.has_removed_nodes();
+        drop(access);
+        self.controls.invalidate();
+        if let Some(bindings) = self.bindings.as_mut() {
+            if removed {
+                bindings.prune_missing(&mut self.html);
+            }
+            let after = self.html.get_focussed_node_id();
+            bindings.focus_changed(&mut self.html, before, after);
         }
-        let (x, y) = (pointer.coords.client_x, pointer.coords.client_y);
-        let Some(hit) = self.html.hit(x, y) else {
-            return false;
-        };
-        if dom::closest_attribute(&self.html, hit.node_id, "data-window-action").is_some()
-            || dom::closest_attribute(&self.html, hit.node_id, "data-window-drag").is_none()
-        {
-            return false;
-        }
-        let shell = &self.html.shell_provider;
-        let repeated = self
-            .drag_press
-            .take()
-            .is_some_and(|(time, last_x, last_y)| {
-                time.elapsed() < DOUBLE_CLICK_TIME
-                    && (last_x - x).abs() <= DOUBLE_CLICK_DISTANCE
-                    && (last_y - y).abs() <= DOUBLE_CLICK_DISTANCE
-            });
-        if repeated {
-            shell.set_window_maximized(!shell.is_window_maximized());
-        } else {
-            self.drag_press = Some((Instant::now(), x, y));
-            shell.drag_window();
-        }
-        true
+        self.finish_dom_update();
+        self.resources.finish_callbacks();
     }
 
-    fn window_action(&self, target: NodeId) {
-        let shell = &self.html.shell_provider;
-        match dom::closest_attribute(&self.html, target, "data-window-action") {
-            Some("minimize") => shell.set_window_minimized(true),
-            Some("maximize") => shell.set_window_maximized(!shell.is_window_maximized()),
-            Some("close") => shell.request_window_close(),
-            _ => {}
+    fn finish_dom_update(&mut self) {
+        if let Some(bindings) = self.bindings.as_mut() {
+            bindings.flush_focus(&mut self.html);
         }
-    }
-
-    fn handle_control_event(&mut self, event: &UiEvent) -> bool {
-        match event {
-            UiEvent::PointerDown(pointer) => {
-                let (x, y) = (pointer.coords.client_x, pointer.coords.client_y);
-                self.controls.pointer_down(&mut self.html, x, y);
-                false
-            }
-            UiEvent::PointerMove(pointer) => {
-                let (x, y) = (pointer.coords.client_x, pointer.coords.client_y);
-                self.controls.pointer_move(&mut self.html, x, y);
-                false
-            }
-            UiEvent::Wheel(wheel) => {
-                let (x, y) = (wheel.coords.client_x, wheel.coords.client_y);
-                self.controls.wheel(&mut self.html, x, y);
-                false
-            }
-            UiEvent::KeyDown(key) => self.controls.key(
-                &mut self.html,
-                self.bindings.as_mut(),
-                &key.key,
-                key.modifiers,
-            ),
-            _ => false,
-        }
+        self.controls.prune_missing(&mut self.html);
     }
 
     fn report(&mut self) {
@@ -284,61 +328,21 @@ impl Document for Page {
     }
 
     fn handle_ui_event(&mut self, mut event: UiEvent) {
-        if self.handle_window_drag(&event) {
-            return;
-        }
+        self.resources.begin_callbacks();
         if let UiEvent::KeyDown(key) | UiEvent::KeyUp(key) = &mut event {
             latin_shortcut(key);
         }
-        if self.handle_control_event(&event) {
-            return;
-        }
-        let mut events = Vec::new();
         EventDriver::new(
             &mut self.html,
-            Capture {
-                events: &mut events,
+            Dispatch {
+                bindings: &mut self.bindings,
+                controls: &mut self.controls,
+                drag_press: &mut self.drag_press,
             },
-        )
-        .handle_ui_event(event);
-        for event in events {
-            match event {
-                Captured::Binding(target, kind, text) => {
-                    if kind == EventKind::Click && controls::blocks(&self.html, target) {
-                        continue;
-                    }
-                    if let Some(bindings) = self.bindings.as_mut() {
-                        bindings.handle_event(&self.html, target, kind, text.as_deref());
-                    }
-                    if kind == EventKind::Click {
-                        self.controls
-                            .click(&mut self.html, self.bindings.as_mut(), target);
-                        self.window_action(target);
-                    }
-                }
-                Captured::ContextMenu(target, x, y) => {
-                    self.controls
-                        .context_menu(&mut self.html, self.bindings.as_mut(), target, x, y);
-                }
-                Captured::FocusChange(before, after) => {
-                    if let Some(bindings) = self.bindings.as_mut() {
-                        bindings.focus_changed(&self.html, before, after);
-                    }
-                }
-                Captured::DoubleClick(target) => {
-                    if controls::blocks(&self.html, target) {
-                        continue;
-                    }
-                    if let Some(bindings) = self.bindings.as_mut() {
-                        bindings.handle_event(&self.html, target, EventKind::DoubleClick, None);
-                    }
-                    self.controls
-                        .double_click(&self.html, self.bindings.as_mut(), target);
-                }
-            }
-        }
+        ).handle_ui_event(event);
+        self.finish_dom_update();
+        self.resources.finish_callbacks();
     }
-
     fn poll(&mut self, _context: Option<std::task::Context<'_>>) -> bool {
         let mut changed = false;
         if let Some(bindings) = self.bindings.as_mut() {

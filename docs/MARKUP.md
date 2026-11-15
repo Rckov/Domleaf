@@ -55,7 +55,7 @@ internal sealed class MainModel(Domleaf.Application application)
 <button onclick="{Quit}">Exit</button>
 ```
 
-Pass the model as the window's `DataContext`. `Action` ignores the markup argument; `Action<object?>` receives the value, including the original model object for an item. Arbitrary `Action<T>`, `Func<T>` and direct method names are not automatically adapted. Use `ICommand` when availability or asynchronous work needs to be managed, including existing command libraries. `Action` is always executable; an `async void` callback does not gain task lifetime or exception handling from Domleaf. Synchronous execution failures are rethrown by `Application.Run`.
+Pass the model as the window's `DataContext`. `Action` ignores the markup argument; `Action<object?>` receives the value, including the original model object for an item. `Action<DomEvent>` receives event details and the same argument as `Parameter`. Other `Action<T>`, `Func<T>` and direct method names are not automatically adapted. Use `ICommand` when availability or asynchronous work needs to be managed, including existing command libraries. `Action` is always executable; an `async void` callback does not gain task lifetime or exception handling from Domleaf. Synchronous execution failures are rethrown by `Application.Run`.
 
 In C++, `PropertyModel::bind_command` registers and retains a command in one step:
 
@@ -71,6 +71,77 @@ public:
 The callback receives one `Value`; without a markup argument it receives null. An optional predicate controls whether it can run. The returned `shared_ptr<Command>` is the registered object, so callers can keep it for `app.changed(*command)`. Names must be nonempty and unique within the model; an empty action is also invalid. These registration errors throw `std::invalid_argument`. Existing `Model` implementations and explicitly constructed `Command` objects remain supported. C++ callbacks are synchronous; application workers use `post` to return to the UI thread.
 
 Domleaf checks availability before executing a command and when opening a menu. It does not automatically bind an ordinary button's `disabled` attribute to `ICommand.CanExecuteChanged` or a C++ predicate. Bind a model condition to `disabled` when the visual state needs to change.
+
+## Event details and cancellation
+
+Use the same command expression for keyboard, pointer and other events:
+
+```html
+<input onkeydown="{HandleKey}">
+<div onpointerdown="{BeginDrag(item)}">{item.Name}</div>
+```
+
+In C#, expose a public `Action<DomEvent>` property on the bindable model:
+
+```csharp
+public Action<Domleaf.DomEvent> HandleKey => e =>
+{
+    if (e.Key == "Escape")
+    {
+        e.PreventDefault();
+        e.Document.QuerySelector("#search")?.Focus();
+    }
+};
+```
+
+In C++, add the event as a second callback parameter:
+
+```cpp
+bind_command("HandleKey", [](const domleaf::Value&, domleaf::DomEvent& e) {
+    if (e.key == "Escape") {
+        e.prevent_default();
+        if (auto search = e.document().query_selector("#search")) search->focus();
+    }
+});
+```
+
+Existing one-argument C++ callbacks and C# `Action`, `Action<object?>` and `ICommand` continue to work. Event-aware callbacks require an actual DOM event; directly executing an event-only C++ command without one fails.
+
+The engine supplies `keydown`, `keyup`, `pointerdown/up/move/cancel/enter/leave/over/out`, `mousedown/up/move/enter/leave/over/out`, `touchstart/end/move/cancel`, `wheel`, `scroll`, `click`, `dblclick`, `contextmenu`, `input`, `focus`, `blur`, `focusin`, `focusout` and `composition`. Prefix the complete name with `on`, such as `onpointermove`. `keypress` is recognized but not emitted by the current engine. Composition uses one engine event, not separate browser composition-start/update/end events. Programmatic focus and Domleaf controls emit `focus`/`blur`; native engine focus transitions also emit `focusin`/`focusout`. Programmatic scrolling does not promise a `scroll` notification.
+
+`Target` is the original node and `CurrentTarget` owns the matching handler. A bubbling event uses the nearest matching handler, not every ancestor. Non-bubbling events and `input` stay on their target. Keyboard details include key, physical code, modifiers, repeat and composition state. Pointer details include type, buttons, coordinates and device pressure/tilt when supplied by the engine. Mouse and pen have no numeric device identifier; touch retains its identifier. `Value` contains native input text; for a selection object, pass the selected model property as the command argument. Fields unrelated to the event family are empty or zero.
+
+**Event timing:** commands now run synchronously before their event's default action, including existing `onclick` commands. `PreventDefault()` skips that action only when `Cancelable` is true. It does not undo earlier events: canceling a click does not undo focus acquired on pointer-down. Pointer and compatibility mouse/touch events share the default action; canceling the pointer event also suppresses its compatibility callback. Canceling a click can suppress the engine's subsequent double-click generation. `input`, `focus` and `blur` report changes that already happened and are not cancelable. Two-way input writes still precede `oninput`.
+
+Event text and scalar fields are copied and can be retained. DOM access and cancellation are valid only on the UI thread during the handler. They fail after it returns; this also rules out using them after an `await`. There is no propagation-control API or automatic task lifetime for handlers.
+
+## Direct DOM access
+
+Use the event's `Document` during a handler, or queue a callback on a shown window:
+
+```csharp
+window.UpdateDom(document =>
+{
+    if (document.QuerySelector("#status") is { } status)
+    {
+        status.Text = "Ready";
+    }
+});
+```
+
+```cpp
+app.update_dom(window, [](domleaf::Document& document) {
+    if (auto status = document.query_selector("#status")) status->set_text("Ready");
+});
+```
+
+The callback always runs through the existing UI queue, including when requested inside another callback. A request for a window that closes before execution is discarded. Pending callbacks are released when the loop ends or the application is disposed. Use `Dispatcher.Post` or `post` when requesting work from another thread.
+
+`Document` queries nodes by CSS selector and creates HTML elements or text nodes. `Node` exposes parent/children, text, attributes, insertion/removal, focus, bounds and scrolling. C# uses `Insert(child, before: null)` to append and C++ uses `append(child)`; both can insert before a child. `Document.ClearFocus`/`clear_focus` clears focus, while document scrolling addresses the viewport. Queries and child lists are snapshots. Bounds describe the latest layout in CSS pixels, so they do not force layout after a mutation. `ScrollIntoView`/`scroll_into_view` currently scrolls the viewport, not every nested scrolling ancestor.
+
+Every node belongs to its supplying callback, including nodes returned by a query. Copying or retaining a wrapper does not extend that lifetime. Cross-callback insertion, access from a worker thread, invalid selectors, deleted nodes and invalid tree operations fail. The document root cannot be removed or moved. Newly created nodes left detached are discarded at callback exit.
+
+DOM writes do not write model properties, emit input events or compile new bindings/components. A later binding refresh can overwrite a value owned by that binding. Removing a subtree also releases its bindings and component references. For reactive UI, use model bindings and templates; direct access is available for operations such as focus, measuring, scrolling and imperative content.
 
 ## Templates
 
@@ -131,10 +202,10 @@ In .NET, subscribe to `Application.ProblemReported` before `Show` for binding an
 
 ## Limits
 
-- Supported command events are `onclick`, `ondblclick`, `oninput`, `onfocus` and `onblur`. Other `on...` names do not provide command callbacks. Domleaf does not expose a browser event object, event cancellation or arbitrary keyboard/pointer handlers to C# or C++.
+- Events follow the current engine's delivery and default actions, not a complete browser event model. Only recognized engine event names can bind commands; custom event registration and full propagation control are not exposed.
 - Bindings do not execute scripts or arbitrary methods, perform arithmetic, index collections, accept multiple command arguments or chain converters. Put those operations in application code. An unmatched opening brace remains literal text.
 - Linked resources load through the application's provider. Cross-document navigation and HTML form submission are not connected to application routes or commands; same-document fragment links can scroll to their target.
-- C# and C++ do not expose direct DOM mutation, element focus, geometry, scrolling, canvas or custom-widget handles. Existing controls use some of these engine operations internally.
+- Direct DOM access does not expose a complete browser CSSOM, HTML parsing through `innerHTML`, canvas or custom-widget handles.
 - Radio groups do not notify the host when selecting one radio unchecks another. Do not use independent two-way boolean properties as a complete radio-group model. File input and custom widgets are not enabled in this build; supported text inputs and Domleaf selection controls do not imply support for every browser form control.
 - Blitz is not a full browser. Some CSS, such as advanced filters and `position: sticky`, is missing or incomplete.
 - Images larger than 2048 device pixels on either side are not drawn.

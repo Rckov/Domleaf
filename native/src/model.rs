@@ -2,9 +2,9 @@ use std::ffi::c_void;
 use std::ptr;
 use std::rc::{Rc, Weak};
 
-use domleaf_core::{ModelHost, ObjectRef, ResourceLoader, Value};
+use domleaf_core::{DomAccess, Event, ModelHost, ObjectRef, ResourceLoader, Value};
 
-use crate::{EngineStringView, read_slice, read_text};
+use crate::{EngineDocument, EngineEvent, EngineStringView, read_slice, read_text};
 
 pub const DOMLEAF_VALUE_NULL: u32 = 0;
 pub const DOMLEAF_VALUE_BOOL: u32 = 1;
@@ -41,7 +41,7 @@ pub struct EngineHostCallbacks {
     pub set_property:
         unsafe extern "C" fn(UserData, u64, EngineStringView, *const EngineValue) -> u8,
     pub can_execute: unsafe extern "C" fn(UserData, u64, *const EngineValue, *mut u8) -> u8,
-    pub execute: unsafe extern "C" fn(UserData, u64, *const EngineValue) -> u8,
+    pub execute: unsafe extern "C" fn(UserData, u64, *const EngineValue, *mut EngineEvent, *mut EngineDocument) -> u8,
     pub convert: unsafe extern "C" fn(
         UserData,
         EngineStringView,
@@ -67,6 +67,7 @@ pub struct EngineHostCallbacks {
     pub report: unsafe extern "C" fn(UserData, EngineStringView),
     pub dispatch_posted: unsafe extern "C" fn(UserData),
     pub window_closed: unsafe extern "C" fn(UserData, u64),
+    pub update_dom: unsafe extern "C" fn(UserData, u64, *mut EngineDocument),
 }
 
 const EMPTY: EngineStringView = EngineStringView {
@@ -201,7 +202,22 @@ impl ModelHost for NativeModelHost {
     fn execute(&self, command: u64, parameter: &Value) -> Result<(), String> {
         let callbacks = &self.callbacks;
         let parameter = Self::input(parameter);
-        let status = unsafe { (callbacks.execute)(callbacks.user_data, command, &parameter) };
+        let status = unsafe {
+            (callbacks.execute)(callbacks.user_data, command, &parameter, ptr::null_mut(), ptr::null_mut())
+        };
+        check(callbacks, status)
+    }
+
+    fn execute_event(&self, command: u64, parameter: &Value, event: &mut Event, document: &mut DomAccess<'_>) -> Result<(), String> {
+        let callbacks = &self.callbacks;
+        let parameter = Self::input(parameter);
+        let mut native_event = EngineEvent::new(event);
+        let status = crate::dom::with_document(document, |document| unsafe {
+            (callbacks.execute)(callbacks.user_data, command, &parameter, &mut native_event, document)
+        });
+        if event.cancelable && native_event.default_prevented != 0 {
+            event.default_prevented = true;
+        }
         check(callbacks, status)
     }
 
