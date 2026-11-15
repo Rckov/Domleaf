@@ -31,7 +31,8 @@ public sealed class ApplicationTests
 
     private static void RunFailingLoop()
     {
-        using Application application = new(new Pages());
+        Pages pages = new();
+        using Application application = new(pages);
         Window window = new("Main.html");
         int closed = 0;
         window.Closed += (_, _) => closed++;
@@ -60,6 +61,8 @@ public sealed class ApplicationTests
         });
 
         Assert.Same(expected, Assert.Throws<InvalidOperationException>(application.Run));
+        Assert.Contains("Theme.css", pages.Requests);
+        Assert.DoesNotContain("Theme.css?v=2", pages.Requests);
         Assert.Equal(1, closed);
         Assert.Equal(1, otherClosed);
         Assert.False(window.IsOpen);
@@ -79,10 +82,15 @@ public sealed class ApplicationTests
 
     private sealed class Pages : IResourceProvider
     {
+        public List<string> Requests { get; } = [];
+
         public bool TryLoad(string path, out ReadOnlyMemory<byte> content)
         {
-            content = "<!doctype html><html><body></body></html>"u8.ToArray();
-            return path == "Main.html";
+            Requests.Add(path);
+            content = path == "Theme.css"
+                ? "body { color: black; }"u8.ToArray()
+                : "<!doctype html><html><head><link rel='stylesheet' href='Theme.css?v=2'></head><body></body></html>"u8.ToArray();
+            return path is "Main.html" or "Theme.css";
         }
     }
 }
