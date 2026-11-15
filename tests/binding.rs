@@ -781,8 +781,12 @@ fn a_list_box_writes_the_chosen_item_and_shows_the_selection() {
 #[test]
 fn a_combo_box_opens_under_itself_and_closes_after_a_choice() {
     let host = FakeHost::new();
-    let root = host.model(&[("Size", Field::Text("small".to_owned()))]);
-    let html = "<combo-box id='c'><span>{Size}</span><list-box id='l' value='{Size, mode=twoway}'>\
+    let focused = host.add(Object::Command);
+    let root = host.model(&[
+        ("Size", Field::Text("small".to_owned())),
+        ("Focused", Field::Object(focused)),
+    ]);
+    let html = "<combo-box id='c' onfocus='{Focused}'><span>{Size}</span><list-box id='l' value='{Size, mode=twoway}'>\
         <list-item>small</list-item><list-item>large</list-item></list-box></combo-box>";
     let css = "combo-box{position:absolute;left:0;top:0;width:120px;height:30px}\
         list-item{height:20px;padding:0}list-box{padding:0;border:0}";
@@ -790,6 +794,7 @@ fn a_combo_box_opens_under_itself_and_closes_after_a_choice() {
 
     bound.click(10.0, 10.0);
     assert!(bound.attribute("l", "open").is_some());
+    assert_eq!(*host.executed.borrow(), [(focused, String::new())]);
     let style = bound.attribute("l", "style").unwrap_or_default();
     assert!(style.contains("top:30px"), "{style}");
 

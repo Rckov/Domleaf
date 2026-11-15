@@ -85,13 +85,13 @@ pub(crate) struct App {
     host: Rc<NativeModelHost>,
     shared: Arc<Shared>,
     windows: HashMap<WindowId, OpenWindow>,
-    edge: Option<ResizeDirection>,
     ready: bool,
 }
 
 struct OpenWindow {
     id: u64,
     custom_resize: bool,
+    edge: Option<ResizeDirection>,
 }
 
 impl App {
@@ -106,7 +106,6 @@ impl App {
             host,
             shared,
             windows: HashMap::new(),
-            edge: None,
             ready: false,
         }
     }
@@ -197,17 +196,17 @@ impl App {
             OpenWindow {
                 id,
                 custom_resize: options.custom_chrome && options.resizable,
+                edge: None,
             },
         );
         self.shell.windows.insert(window, view);
     }
 
     fn resizes(&mut self, window: WindowId, event: &WindowEvent) -> bool {
-        if self
-            .windows
-            .get(&window)
-            .is_none_or(|window| !window.custom_resize)
-        {
+        let Some(state) = self.windows.get_mut(&window) else {
+            return false;
+        };
+        if !state.custom_resize {
             return false;
         }
         let Some(view) = self.shell.windows.get(&window) else {
@@ -216,8 +215,8 @@ impl App {
         match event {
             WindowEvent::PointerMoved { position, .. } => {
                 let edge = edge(&*view.window, *position);
-                if edge != self.edge {
-                    self.edge = edge;
+                if edge != state.edge {
+                    state.edge = edge;
                     let icon = edge.map_or(CursorIcon::Default, CursorIcon::from);
                     view.window.set_cursor(Cursor::Icon(icon));
                 }
@@ -228,7 +227,7 @@ impl App {
                 button: ButtonSource::Mouse(MouseButton::Left),
                 ..
             } => {
-                let Some(edge) = self.edge else {
+                let Some(edge) = state.edge else {
                     return false;
                 };
                 if let Err(error) = view.window.drag_resize_window(edge) {
@@ -238,7 +237,7 @@ impl App {
                 true
             }
             WindowEvent::PointerLeft { .. } => {
-                self.edge = None;
+                state.edge = None;
                 false
             }
             _ => false,

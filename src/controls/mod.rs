@@ -346,14 +346,14 @@ impl Controls {
             && let Some(selection) = container(document, item)
                 .filter(|node| matches!(kind(document, *node), Some(LIST_BOX | TREE_VIEW)))
         {
-            self.select(document, bindings, selection, item);
+            self.select(document, bindings.as_deref_mut(), selection, item);
             match closest(document, selection, &[COMBO_BOX]) {
                 Some(combo) => {
                     self.close_from(document, 0);
-                    document.set_focus_to(combo);
+                    focus(document, bindings, combo);
                 }
                 None => {
-                    document.set_focus_to(selection);
+                    focus(document, bindings, selection);
                 }
             }
             return;
@@ -364,7 +364,7 @@ impl Controls {
             if !open {
                 self.open_combo(document, combo);
             }
-            document.set_focus_to(combo);
+            focus(document, bindings, combo);
             return;
         }
         let Some(item) = closest(document, target, &[MENU_ITEM]) else {
@@ -516,7 +516,7 @@ impl Controls {
     fn open_combo_key(
         &mut self,
         document: &mut HtmlDocument,
-        bindings: Option<&mut BindingSet>,
+        mut bindings: Option<&mut BindingSet>,
         command: Command,
     ) -> bool {
         let list = self.popups[0].element;
@@ -528,15 +528,15 @@ impl Controls {
             }
             Command::Enter | Command::Space => {
                 if let Some(item) = active(document, list, LIST_ITEM) {
-                    self.select(document, bindings, list, item);
+                    self.select(document, bindings.as_deref_mut(), list, item);
                 }
                 self.close_from(document, 0);
-                document.set_focus_to(combo);
+                focus(document, bindings, combo);
                 true
             }
             Command::Escape | Command::Toggle => {
                 self.close_from(document, 0);
-                document.set_focus_to(combo);
+                focus(document, bindings, combo);
                 true
             }
             Command::Tab => {
@@ -729,11 +729,7 @@ impl Controls {
             control,
             Value::Text(value.to_owned()),
         );
-        let before = document.get_focussed_node_id();
-        document.set_focus_to(item);
-        if let Some(bindings) = bindings {
-            bindings.focus_changed(document, before, document.get_focussed_node_id());
-        }
+        focus(document, bindings, item);
         true
     }
 
@@ -867,6 +863,14 @@ impl Controls {
             _ => step(current, candidates.len(), command),
         };
         self.activate(document, level, next.map(|index| candidates[index]));
+    }
+}
+
+fn focus(document: &mut HtmlDocument, bindings: Option<&mut BindingSet>, node: NodeId) {
+    let before = document.get_focussed_node_id();
+    document.set_focus_to(node);
+    if let Some(bindings) = bindings {
+        bindings.focus_changed(document, before, document.get_focussed_node_id());
     }
 }
 
