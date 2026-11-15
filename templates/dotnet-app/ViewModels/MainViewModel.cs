@@ -11,6 +11,7 @@ internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChan
     private string _folder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private string _status = "Enter a folder and choose Load files.";
     private bool _loading;
+    private string? _selectedFile;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -36,6 +37,18 @@ internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChan
         }
     }
 
+    public bool IsLoading => _loading;
+
+    public string? SelectedFile
+    {
+        get => _selectedFile;
+        set
+        {
+            _selectedFile = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedFile)));
+        }
+    }
+
     public ObservableCollection<string> Files { get; } = [];
 
     public ICommand LoadFiles => this;
@@ -45,6 +58,7 @@ internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChan
     void ICommand.Execute(object? parameter)
     {
         _loading = true;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLoading)));
         CanExecuteChanged?.Invoke(this, EventArgs.Empty);
         Status = "Loading files...";
         string folder = Folder;
@@ -64,6 +78,7 @@ internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChan
 
             dispatcher.Post(() =>
             {
+                SelectedFile = null;
                 Files.Clear();
                 foreach (string file in files)
                 {
@@ -72,6 +87,7 @@ internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChan
 
                 Status = status;
                 _loading = false;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLoading)));
                 CanExecuteChanged?.Invoke(this, EventArgs.Empty);
             });
         });

@@ -1,0 +1,10 @@
+<component name="folder-results">
+    <template>
+        <list-box aria-label="Files" value="{SelectedFile, mode=twoway}">
+            <template each="file in Files">
+                <list-item>{file}</list-item>
+            </template>
+        </list-box>
+        <p class="selection">Selected: {SelectedFile}</p>
+    </template>
+</component>

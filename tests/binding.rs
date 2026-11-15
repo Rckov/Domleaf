@@ -32,6 +32,7 @@ struct FakeHost {
     objects: RefCell<HashMap<u64, Object>>,
     references: RefCell<HashMap<u64, i64>>,
     reads: Cell<usize>,
+    fail_comparisons: Cell<bool>,
     executed: RefCell<Vec<(u64, String)>>,
     reported: RefCell<Vec<String>>,
     next: Cell<u64>,
@@ -44,6 +45,7 @@ impl FakeHost {
             objects: RefCell::default(),
             references: RefCell::default(),
             reads: Cell::new(0),
+            fail_comparisons: Cell::new(false),
             executed: RefCell::default(),
             reported: RefCell::default(),
             next: Cell::new(1),
@@ -177,10 +179,16 @@ impl ModelHost for FakeHost {
     }
 
     fn display(&self, object: u64) -> Result<String, String> {
+        if self.fail_comparisons.get() {
+            return Err("display failed".to_owned());
+        }
         Ok(format!("#{object}"))
     }
 
     fn equals(&self, _left: u64, _right: u64) -> Result<bool, String> {
+        if self.fail_comparisons.get() {
+            return Err("equality failed".to_owned());
+        }
         Ok(false)
     }
 
@@ -912,4 +920,53 @@ fn a_submenu_opens_beside_its_item_when_polled_before_layout() {
     bound.click(145.0, 60.0);
     assert_eq!(*host.executed.borrow(), [(open, String::new())]);
     assert_eq!(bound.attribute("file", "open"), None);
+}
+
+#[test]
+fn selection_comparison_errors_are_reported_without_clearing_selection() {
+    for compare_text in [false, true] {
+        let host = FakeHost::new();
+        let item = host.model(&[("Name", Field::Text("first".to_owned()))]);
+        let other = host.model(&[]);
+        let items = host.add(Object::List(vec![Field::Object(item)]));
+        let root = host.model(&[
+            ("Items", Field::Object(items)),
+            ("Current", Field::Object(item)),
+        ]);
+        let html = "<list-box value='{Current}'><template each='item in Items'>\
+            <list-item>{item.Name}</list-item></template></list-box>";
+        let mut bound = bound(html, &host, root);
+        let row = bound.nodes("list-item")[0];
+        assert_eq!(
+            bound.node_attribute(row, "aria-selected").as_deref(),
+            Some("true")
+        );
+        assert!(bound.problems().is_empty());
+
+        host.fail_comparisons.set(true);
+        let selection = if compare_text {
+            Field::Text("other".to_owned())
+        } else {
+            Field::Object(other)
+        };
+        host.set(root, "Current", selection);
+        bound.changed(root, Some("Current"));
+        let expected = if compare_text {
+            "display failed"
+        } else {
+            "equality failed"
+        };
+        assert!(
+            bound.problems().iter().any(|problem| problem.contains(expected))
+        );
+        assert_eq!(
+            bound.node_attribute(row, "aria-selected").as_deref(),
+            Some("true")
+        );
+
+        host.fail_comparisons.set(false);
+        host.set(root, "Current", Field::Null);
+        bound.changed(root, Some("Current"));
+        assert_eq!(bound.node_attribute(row, "aria-selected"), None);
+    }
 }

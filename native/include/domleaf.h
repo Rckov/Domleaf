@@ -144,7 +144,8 @@ DomleafStatus domleaf_window_open(
     const DomleafWindowOptions *options,
     uint64_t *output);
 DomleafStatus domleaf_window_close(Domleaf *engine, uint64_t window);
-/* Runs the event loop until every window is closed or domleaf_quit is called. It can run once. */
+/* Runs once until every window is closed and queued requests are processed, or domleaf_quit
+ * is called. Returns if no windows or requests remain, including on an empty start. */
 DomleafStatus domleaf_run(Domleaf *engine);
 /* Ends the event loop; the windows still open close without window_closed. */
 DomleafStatus domleaf_quit(Domleaf *engine);

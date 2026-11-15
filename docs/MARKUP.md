@@ -65,7 +65,9 @@ Domleaf shows HTML pages in native windows and binds them to the objects of an a
 
 - `<link rel="component" href="Card.html">` loads component definitions from a file.
 - `<component name="app-card"><template>...</template></component>` defines a component.
-- Every `<app-card>` element gets its own model from the application and its own copy of the template.
+- Every `<app-card>` element gets its own copy of the template. The application component factory supplies its data context; it may create a new model or return a shared one. The parent element's data context is not inherited automatically.
+- In .NET, register `application.AddComponent("app-card", context => new CardModel(context.GetAttribute("title")))` before opening the page. The context contains the component element's attributes; it is not the parent model. Mark the returned model with `[BindableModel]`.
+- Link component styles from the page. Styles use ordinary selectors and are not isolated per component; use the component tag or a class to scope them.
 
 ## Errors
 

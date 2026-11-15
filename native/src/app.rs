@@ -129,11 +129,7 @@ impl App {
                 Request::Close { id } => {
                     let window = self.windows.iter().find(|(_, window)| window.id == id);
                     if let Some((&window_id, _)) = window {
-                        self.shell.handle_blitz_shell_event(
-                            event_loop,
-                            BlitzShellEvent::CloseWindow { window_id },
-                        );
-                        self.forget(window_id);
+                        self.close(window_id);
                     }
                 }
                 Request::Changed { object, property } => {
@@ -155,6 +151,9 @@ impl App {
                 view.poll();
             }
         }
+        if self.windows.is_empty() && !self.shared.has_pending() {
+            event_loop.exit();
+        }
     }
 
     fn open(
@@ -173,9 +172,6 @@ impl App {
             Err(problem) => {
                 self.host.report(&problem);
                 self.closed(id);
-                if self.windows.is_empty() {
-                    event_loop.exit();
-                }
                 return;
             }
         };
@@ -249,7 +245,8 @@ impl App {
         unsafe { (callbacks.window_closed)(callbacks.user_data, id) };
     }
 
-    fn forget(&mut self, window: WindowId) {
+    fn close(&mut self, window: WindowId) {
+        drop(self.shell.windows.remove(&window));
         if let Some(window) = self.windows.remove(&window) {
             self.closed(window.id);
         }
@@ -276,22 +273,20 @@ impl ApplicationHandler for App {
         if self.resizes(window, &event) {
             return;
         }
-        let close = matches!(event, WindowEvent::CloseRequested);
-        self.shell.window_event(event_loop, window, event);
-        if close {
-            self.forget(window);
+        if matches!(event, WindowEvent::CloseRequested) {
+            self.close(window);
+            self.process(event_loop);
+        } else {
+            self.shell.window_event(event_loop, window, event);
         }
     }
 
     fn proxy_wake_up(&mut self, event_loop: &dyn ActiveEventLoop) {
         while let Ok(event) = self.shell.event_queue.try_recv() {
-            let closed = match event {
-                BlitzShellEvent::CloseWindow { window_id } => Some(window_id),
-                _ => None,
-            };
-            self.shell.handle_blitz_shell_event(event_loop, event);
-            if let Some(window) = closed {
-                self.forget(window);
+            if let BlitzShellEvent::CloseWindow { window_id } = event {
+                self.close(window_id);
+            } else {
+                self.shell.handle_blitz_shell_event(event_loop, event);
             }
         }
         self.process(event_loop);

@@ -7,10 +7,11 @@ internal static class ResourceAddress
 {
     private const string Scheme = "memory:";
 
-    public static string For(string path) => Scheme + "/" + path;
+    public static string For(string path) =>
+        Scheme + "/" + string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
 
     /// <exception cref="InvalidOperationException">The URI does not name a resource of the provider.</exception>
     public static string PathOf(string uri) => uri.StartsWith(Scheme, StringComparison.Ordinal)
-        ? Uri.UnescapeDataString(uri[Scheme.Length..].TrimStart('/'))
+        ? Uri.UnescapeDataString(new Uri(uri, UriKind.Absolute).AbsolutePath.TrimStart('/'))
         : throw new InvalidOperationException($"Resource '{uri}' is not a {Scheme} URI.");
 }

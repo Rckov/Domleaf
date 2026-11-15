@@ -55,7 +55,22 @@ The .NET template is available as [Domleaf.Templates](https://www.nuget.org/pack
 ```sh
 dotnet new install Domleaf.Templates
 dotnet new domleaf-app -n MyApp
+cd MyApp
+dotnet run
+dotnet publish -c Release
 ```
+
+Use .NET 10 on Windows x64. The template references the `Domleaf` NuGet package, which supplies the model generator and matching native DLL; no Rust checkout is needed. Release publication uses NativeAOT and requires the .NET native build prerequisites (Visual Studio C++ desktop tools and a Windows SDK). Deploy the complete publish directory, including `domleafnative.dll`.
+
+The starter is a folder browser: edit the path, load files on a worker thread, select a result with the mouse or arrow keys, and reload another folder. File-system errors appear in its status text. `Program.cs` creates one STA-thread `Application`, registers the results component, opens a `Window`, and calls `Run`. Dispose the application on that thread after the loop ends. The application retains bound models but does not dispose application-owned models or services.
+
+Mark models with `[BindableModel]`, raise `INotifyPropertyChanged` for changed properties, and use `ObservableCollection<T>` for changing lists. Custom item models also need `[BindableModel]`. Models must be top-level, non-generic, non-static classes and cannot be file-local. Bindings read public instance properties; two-way bindings require a public non-init setter. An `onclick` binding resolves an `ICommand` property, not a C# method. The starter exposes its single command as `LoadFiles`; existing command libraries can be used without a required MVVM dependency.
+
+HTML and CSS are embedded with path names such as `Views/MainView.html`. The template includes the flat `Views/*.html` and `Views/*.css` files automatically; adjust the project resource items when adding other directories or assets. Relative links resolve from the page URI. `MainView.html` loads `FolderResults.html`, and `AddComponent("folder-results", _ => model)` explicitly gives that component the shared model. See the [markup reference](docs/MARKUP.md) for expressions, writable bindings, controls and component contexts.
+
+Update models and collections on the UI thread. The starter captures the folder before starting work, catches expected file-system failures, then uses `application.Dispatcher.Post` to apply results. `Post` returns `false` after shutdown; queued work is discarded. Stop ongoing producers when closing and never block the UI thread waiting for work that needs to post back. The starter's finite directory read can finish after the window closes and discard its result.
+
+Subscribe to `Application.ProblemReported` before `Show` for binding and resource failures. The starter sends these to `Trace` (visible in a debugger or configured trace listener); expected user errors belong in model state. A missing initial page throws `FileNotFoundException`. An exception escaping a command, posted action or event handler ends the loop and is rethrown by `Run`.
 
 ### C++
 
@@ -91,7 +106,7 @@ CMake FetchContent downloads the versioned SDK with a pinned SHA-256 and compile
 - [Markup, bindings and controls](docs/MARKUP.md)
 - [SDK distribution and releases](docs/DISTRIBUTION.md)
 - [C++ bindings](hosts/cpp)
-- [.NET applications](docs/DISTRIBUTION.md#net-applications)
+- [.NET applications](#net)
 - [C API](native/include/domleaf.h)
 
 Report bugs and request features in [GitHub Issues](https://github.com/Rckov/Domleaf/issues).

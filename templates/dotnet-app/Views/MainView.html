@@ -3,17 +3,16 @@
     <head>
         <meta charset="utf-8">
         <link rel="stylesheet" href="MainView.css">
+        <link rel="component" href="FolderResults.html">
     </head>
     <body>
         <main>
             <h1>Folder browser</h1>
             <label for="folder">Folder</label>
             <input id="folder" type="text" value="{Folder, mode=twoway}">
-            <button onclick="{LoadFiles()}">Load files</button>
-            <p>{Status}</p>
-            <template each="file in Files">
-                <div>{file}</div>
-            </template>
+            <button onclick="{LoadFiles}" disabled="{IsLoading}">Load files</button>
+            <p role="status">{Status}</p>
+            <folder-results></folder-results>
         </main>
     </body>
 </html>
