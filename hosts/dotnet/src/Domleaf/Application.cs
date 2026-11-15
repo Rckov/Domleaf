@@ -18,6 +18,9 @@ public sealed class Application : IDisposable
     private readonly GCHandle _handle;
     private readonly NativeCore _core;
     private ExceptionDispatchInfo? _failure;
+    private bool _running;
+    private int _openingWindows;
+    private bool _disposing;
     private bool _ended;
     private bool _disposed;
 
@@ -96,6 +99,19 @@ public sealed class Application : IDisposable
     {
         ArgumentNullException.ThrowIfNull(window);
         VerifyActive();
+        _openingWindows++;
+        try
+        {
+            ShowWindow(window);
+        }
+        finally
+        {
+            _openingWindows--;
+        }
+    }
+
+    private void ShowWindow(Window window)
+    {
         if (window.IsOpen)
         {
             throw new InvalidOperationException("The window is already open.");
@@ -136,21 +152,29 @@ public sealed class Application : IDisposable
     /// <summary>
     /// Runs the message loop until every window is closed or a failure ends it, then closes the windows still open.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The call is not on the UI thread or the message loop has already run.</exception>
+    /// <exception cref="InvalidOperationException">The call is not on the UI thread, Show or Run is active, or the message loop has already run.</exception>
     /// <exception cref="Exception">The first exception thrown by a command, posted work or an event handler.</exception>
     public void Run()
     {
         VerifyActive();
+        VerifyNotRunning();
+        _running = true;
         SynchronizationContext? previous = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(Dispatcher.Context);
         try
         {
             _core.Run();
         }
+        catch (Exception exception)
+        {
+            _failure ??= ExceptionDispatchInfo.Capture(exception);
+        }
         finally
         {
+            _running = false;
             SynchronizationContext.SetSynchronizationContext(previous);
-            End();
+            ExceptionDispatchInfo? closeFailure = End();
+            _failure ??= closeFailure;
         }
 
         _failure?.Throw();
@@ -159,18 +183,30 @@ public sealed class Application : IDisposable
     /// <summary>
     /// Ends the message loop if it has not ended and releases the engine; call it on the UI thread.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The call is not on the UI thread or Show or Run is active.</exception>
     public void Dispose()
     {
-        if (_disposed)
+        if (_disposed || _disposing)
         {
             return;
         }
 
-        _disposed = true;
-        End();
-        _core.Dispose();
-        _handle.Free();
-        _callbacks.Dispose();
+        VerifyThread();
+        VerifyNotRunning();
+        _disposing = true;
+        try
+        {
+            ExceptionDispatchInfo? failure = End();
+            _core.Dispose();
+            _disposed = true;
+            _handle.Free();
+            _callbacks.Dispose();
+            failure?.Throw();
+        }
+        finally
+        {
+            _disposing = false;
+        }
     }
 
     internal void Close(Window window) => _core.CloseWindow(window.Id);
@@ -206,31 +242,53 @@ public sealed class Application : IDisposable
     private void VerifyActive()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (!Dispatcher.CheckAccess())
-        {
-            throw new InvalidOperationException("The call must come from the UI thread.");
-        }
-
+        VerifyThread();
         if (_ended)
         {
             throw new InvalidOperationException("The message loop has ended.");
         }
     }
 
-    private void End()
+    private void VerifyThread()
+    {
+        if (!Dispatcher.CheckAccess())
+        {
+            throw new InvalidOperationException("The call must come from the UI thread.");
+        }
+    }
+
+    private void VerifyNotRunning()
+    {
+        if (_running || _openingWindows != 0)
+        {
+            throw new InvalidOperationException("Wait for Show and Run to return before running or disposing the application.");
+        }
+    }
+
+    private ExceptionDispatchInfo? End()
     {
         if (_ended)
         {
-            return;
+            return null;
         }
 
         _ended = true;
         Dispatcher.Stop();
         Window[] open = [.. _windows.Values];
         _windows.Clear();
+        ExceptionDispatchInfo? failure = null;
         foreach (Window window in open)
         {
-            window.OnClosed();
+            try
+            {
+                window.OnClosed();
+            }
+            catch (Exception exception)
+            {
+                failure ??= ExceptionDispatchInfo.Capture(exception);
+            }
         }
+
+        return failure;
     }
 }

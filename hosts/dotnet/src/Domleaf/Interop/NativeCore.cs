@@ -101,8 +101,8 @@ internal sealed unsafe class NativeCore : IDisposable
         }
 
         nint handle = _handle;
-        _handle = 0;
         Check(NativeMethods.Free(handle));
+        _handle = 0;
     }
 
     private void Check(uint status)

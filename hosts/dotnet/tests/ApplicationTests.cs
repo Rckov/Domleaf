@@ -36,18 +36,34 @@ public sealed class ApplicationTests
         int closed = 0;
         window.Closed += (_, _) => closed++;
         application.Show(window);
+        Window other = new("Main.html");
+        application.Show(other);
+        window.Closed += (_, _) => throw new InvalidOperationException("Close failed.");
+        int otherClosed = 0;
+        other.Closed += (_, _) => otherClosed++;
+
+        Exception? wrongThread = null;
+        Thread disposer = new(() => wrongThread = Record.Exception(application.Dispose));
+        disposer.Start();
+        disposer.Join();
+        Assert.IsType<InvalidOperationException>(wrongThread);
+        Assert.True(window.IsOpen);
 
         InvalidOperationException expected = new("Posted work failed.");
         SynchronizationContext? context = null;
         application.Dispatcher.Post(() =>
         {
             context = SynchronizationContext.Current;
+            Assert.Throws<InvalidOperationException>(application.Dispose);
+            Assert.Throws<InvalidOperationException>(application.Run);
             throw expected;
         });
 
         Assert.Same(expected, Assert.Throws<InvalidOperationException>(application.Run));
         Assert.Equal(1, closed);
+        Assert.Equal(1, otherClosed);
         Assert.False(window.IsOpen);
+        Assert.False(other.IsOpen);
         Assert.False(application.Dispatcher.Post(() => { }));
         Assert.Throws<InvalidOperationException>(() => application.Show(new Window("Main.html")));
 
