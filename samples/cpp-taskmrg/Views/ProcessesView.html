@@ -1,4 +1,4 @@
-﻿<component name="taskmgr-processes">
+<component name="taskmgr-processes">
     <template>
         <header class="header">
             <div class="heading">
@@ -8,7 +8,7 @@
             <div class="toolbar">
                 <label class="search">
                     <span class="icon icon-search"></span>
-                    <input type="search" placeholder="{Strings.SearchPlaceholder}" value="{Search, mode=twoway}">
+                    <input type="search" placeholder="{Strings.SearchPlaceholder}" bind:value="Search">
                 </label>
                 <button class="command primary" onclick="{RunTask.Open}"><span class="icon icon-add"></span>{Strings.ActionRunTask}</button>
                 <button class="command danger" onclick="{End}"><span class="icon icon-close"></span>{Strings.ActionEndTask}</button>

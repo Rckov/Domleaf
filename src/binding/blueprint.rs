@@ -37,8 +37,17 @@ pub(crate) enum SpecKind {
     },
     Each(Rc<EachSpec>),
     If(Rc<IfSpec>),
-    Component(Rc<str>),
+    Component {
+        tag: Rc<str>,
+        inputs: Vec<ComponentInputSpec>,
+    },
     Menu(Rc<Blueprint>),
+}
+
+pub(crate) struct ComponentInputSpec {
+    pub(crate) name: Rc<str>,
+    pub(crate) template: Rc<Template>,
+    pub(crate) markup: Rc<str>,
 }
 
 pub(crate) struct Spec {
@@ -89,8 +98,7 @@ enum Strip {
 }
 
 pub(crate) struct Compiler<'a> {
-    pub(crate) components: &'a HashMap<String, Rc<Blueprint>>,
-    pub(crate) component_names: &'a [String],
+    pub(crate) components: &'a HashMap<String, Vec<Rc<str>>>,
     pub(crate) problems: &'a mut Vec<Problem>,
 }
 
@@ -209,6 +217,31 @@ impl Compiler<'_> {
         }
 
         for (name, value) in &attributes {
+            if let Some(target) = name.strip_prefix("bind:") {
+                strips.push(Strip::Attribute(node, Rc::from(name.as_str())));
+                let result = if attributes.iter().any(|(name, _)| name == target) {
+                    Err(format!("'{name}' conflicts with '{target}'; use only one"))
+                } else if !supports_two_way(&tag, target) {
+                    Err("bind:value requires an input, textarea or selection; bind:checked requires an input".to_owned())
+                } else {
+                    parse_placeholder(value).and_then(|placeholder| {
+                        if !placeholder.two_way && matches!(placeholder.expr, Expr::Path(_)) {
+                            Ok(format!("{{{}, mode=twoway}}", value.trim()))
+                        } else {
+                            Err("a bind attribute requires a property path without braces or options".to_owned())
+                        }
+                    })
+                };
+                match result {
+                    Ok(value) => self.attribute(node, &tag, target, &value, root, path, specs, strips),
+                    Err(message) => self.problems.push(Problem {
+                        source: format!("attribute {name}"),
+                        markup: value.clone(),
+                        message,
+                    }),
+                }
+                continue;
+            }
             self.attribute(node, &tag, name, value, root, path, specs, strips);
         }
 
@@ -221,11 +254,35 @@ impl Compiler<'_> {
             });
             return;
         }
-        if self.components.contains_key(&tag) || self.component_names.contains(&tag) {
+        if let Some(parameters) = self.components.get(&tag) {
+            let mut inputs = Vec::new();
+            for parameter in parameters {
+                let Some((_, value)) = attributes.iter().find(|(name, _)| name.eq_ignore_ascii_case(parameter)) else {
+                    continue;
+                };
+                let template = match parse_template(value) {
+                    Ok(Some(template)) => template,
+                    Ok(None) => Template { parts: vec![Part::Literal(value.clone())] },
+                    Err(_) => continue,
+                };
+                if template.parts.iter().any(|part| matches!(part, Part::Placeholder(placeholder) if placeholder.two_way)) {
+                    self.problems.push(Problem {
+                        source: format!("component {tag} parameter {parameter}"),
+                        markup: value.clone(),
+                        message: "component parameters are one-way inputs".to_owned(),
+                    });
+                    continue;
+                }
+                inputs.push(ComponentInputSpec {
+                    name: Rc::clone(parameter),
+                    template: Rc::new(template),
+                    markup: Rc::from(value.as_str()),
+                });
+            }
             specs.push(Spec {
                 root,
                 path: path.clone(),
-                kind: SpecKind::Component(Rc::from(tag.as_str())),
+                kind: SpecKind::Component { tag: Rc::from(tag.as_str()), inputs },
             });
             return;
         }
@@ -275,10 +332,7 @@ impl Compiler<'_> {
                 return;
             }
         };
-        let supports_two_way = template.single().is_some()
-            && ((name == "value"
-                && (matches!(tag, "input" | "textarea") || SELECTIONS.contains(&tag)))
-                || (name == "checked" && tag == "input"));
+        let supports_two_way = template.single().is_some() && supports_two_way(tag, name);
         self.validate_two_way(
             &mut template,
             supports_two_way,
@@ -517,6 +571,11 @@ impl Compiler<'_> {
             });
         }
     }
+}
+
+fn supports_two_way(tag: &str, name: &str) -> bool {
+    (name == "value" && (matches!(tag, "input" | "textarea") || SELECTIONS.contains(&tag)))
+        || (name == "checked" && tag == "input")
 }
 
 pub(crate) fn node_at(document: &HtmlDocument, root: NodeId, path: &[usize]) -> Option<NodeId> {

@@ -1,6 +1,6 @@
 <component name="folder-results">
     <template>
-        <list-box aria-label="Files" value="{SelectedFile, mode=twoway}">
+        <list-box aria-label="Files" bind:value="SelectedFile">
             <template each="file in Files">
                 <list-item>{file}</list-item>
             </template>

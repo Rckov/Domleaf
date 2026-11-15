@@ -23,8 +23,9 @@ Expressions in braces are Domleaf bindings, not JavaScript. Start with ordinary 
 ## Attributes
 
 - `hidden="{!Expanded}"` is present only while the value is true. The same works for `checked`, `disabled`, `selected`, `readonly`, and `multiple`.
-- `value="{Query, mode=twoway}"` writes what the user types back to the property.
-- `checked="{Enabled, mode=twoway}"` on a checkbox shows the property and writes the user's choice back.
+- `bind:value="Query"` shows the property and writes what the user types back to it.
+- `bind:checked="Enabled"` on a checkbox shows the property and writes the user's choice back.
+- These attributes take a writable property path, such as `bind:value="item.Name"`, without braces. The existing `value="{Query, mode=twoway}"` and `checked="{Enabled, mode=twoway}"` syntax remains supported. Use one form per attribute; combining `value` with `bind:value`, or `checked` with `bind:checked`, reports a conflict and ignores the `bind:` attribute. Invalid paths or unsupported `bind:` targets report a problem and create no binding.
 - `onclick="{Save}"` runs a command on click if the command allows it.
 - `onclick="{Remove(item)}"` runs a command with an argument.
 - A click goes to the nearest element with `onclick`, starting from the clicked one.
@@ -159,7 +160,7 @@ In .NET, iteration requires the runtime collection to implement `System.Collecti
 
 ## Controls
 
-- `<list-box value="{Current, mode=twoway}">` shows the current selection and writes the user's choice back to `Current`.
+- `<list-box bind:value="Current">` shows the current selection and writes the user's choice back to `Current`.
 - `oninput="{SelectionChanged}"` on a list box, tree view or tab control runs after a user selection attempts to write the model, for both mouse and keyboard. It also works without a value binding. A failed write reports a problem and the action reads the unchanged model. Initial rendering and programmatic model changes do not emit this event. For a combo box, put the handler on its inner list box.
 - A `<list-item>` made by `each` writes the object from that row. Other list items use their `value` attribute or, if they have none, their text.
 - Up, Down, Home, and End move the selection when the list box has focus.
@@ -171,7 +172,7 @@ In .NET, iteration requires the runtime collection to implement `System.Collecti
 - `<tree-view>` with `<template each="node in Roots" children="node.Children">` shows a tree. Bind `value` to the selected node as in a list box.
 - Each `<tree-item>` has `aria-level`. Rows with children also have `aria-expanded`. Click the `<tree-toggle>` or double-click the row to expand or collapse it. Right expands a branch and Left collapses it.
 - Put one `<tab-list>` followed by its `<tab-panel>` elements directly inside `<tab-control>`. Add one `<tab-item>` to the list for each panel. Give the item and panel the same nonempty `value` and use a different value for each pair.
-- `<tab-control value="{Section, mode=twoway}">` reads the selected tab's string value and writes changes back to `Section`. A literal `value` sets the initial tab. If the value does not match an enabled tab, Domleaf shows the first enabled tab and leaves the model value as it is.
+- `<tab-control bind:value="Section">` reads the selected tab's string value and writes changes back to `Section`. A literal `value` sets the initial tab. If the value does not match an enabled tab, Domleaf shows the first enabled tab and leaves the model value as it is.
 - Click a tab or use Left and Right while a tab has focus. Home and End select the first and last enabled tabs. Keyboard navigation skips tabs with `disabled`.
 - The selected panel has `active`. Domleaf hides the other panels and skips them when the user presses Tab. Their contents stay in the page when the user switches tabs.
 - Name the tab list with `aria-label` or `aria-labelledby`. Domleaf links the tabs to their panels. Use `tabindex="0"` on a panel that needs a tab stop of its own.
@@ -186,8 +187,36 @@ In .NET, iteration requires the runtime collection to implement `System.Collecti
 - Every `<app-card>` element gets its own copy of the template. The application component factory supplies its data context; it may create a new model or return a shared one. The parent element's data context is not inherited automatically.
 - In .NET, register `application.AddComponent("app-card", context => new CardModel(context.GetAttribute("title")))` before opening the page. The context contains the component element's attributes; it is not the parent model. Mark the returned model with `[BindableModel]`.
 - Link component styles from the page. Styles use ordinary selectors and are not isolated per component; use the component tag or a class to scope them.
-- Factory attributes are an initial snapshot, not reactive component properties. Updating an attribute or reusing a loop row does not recreate the component model. Share an observable model explicitly when it needs to update. C# attribute lookup ignores case; C++ factories receive lowercase attribute keys in a case-sensitive map.
+- Factory attributes are an initial string snapshot. Updating an attribute or reusing a loop row does not recreate the component model. C# attribute lookup ignores case; C++ factories receive lowercase attribute keys in a case-sensitive map. Declare reactive inputs as described below, or share an observable model explicitly.
 - A factory returning no model does not inherit its parent's model. It leaves the component uninstantiated and reports a problem. Component definitions are loaded from the linked files; an inline definition alone does not register a component.
+
+Declare writable component model properties in the linked definition:
+
+```html
+<component name="app-card" parameters="Title Item">
+    <template>
+        <h2>{Title}</h2>
+        <button onclick="{Open(Item)}">Open</button>
+    </template>
+</component>
+```
+
+Supply values from the parent view:
+
+```html
+<link rel="component" href="Card.html">
+<template each="row in Rows">
+    <app-card title="{row.Name}" item="{row}"></app-card>
+</template>
+```
+
+Register the existing factory API, for example `application.AddComponent("app-card", _ => new CardModel())` in C#, or `app.add_component("app-card", [&app](const domleaf::Application::Attributes&) { return std::make_shared<CardModel>(app); })` in C++. `CardModel` exposes writable `Title` and `Item` properties using the normal model mechanism and an `Open` command. No component base class or subscription interface is required.
+
+Names in `parameters` use the exact case of model properties; instance attributes match them without case sensitivity because HTML lowercases attribute names. Invalid property names or names that differ only by case report a problem and prevent that definition from being registered. A single placeholder passes its actual value, including null, booleans and the original object. Literal and interpolated text passes a string through the host's existing property conversion. Attributes retain their ordinary DOM rendering for CSS and the factory's initial snapshot.
+
+The factory runs once per component instance. Supplied inputs are assigned before the component's own bindings are instantiated; omitted inputs leave factory defaults intact. Parent notifications and reused loop rows update those properties on the existing model. Domleaf invalidates bindings that read the assigned property, so the child does not need to raise a notification for that assignment. Other affected properties, including computed properties, and changes made by application code still follow the normal notification contract.
+
+Inputs flow from parent to child. A child setter does not write the parent automatically; use commands to request parent changes or explicitly share an observable model. `mode=twoway` is not supported for component inputs. Distinct object references are passed even when the objects compare equal. A failed evaluation leaves the last input in place. Setter failures are reported and a later valid update can retry; Domleaf cannot roll back side effects inside application setters. Factories returning a shared model intentionally share its input state between instances.
 
 ## Errors
 

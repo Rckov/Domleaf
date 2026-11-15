@@ -10,7 +10,7 @@ Domleaf renders HTML and CSS in a desktop window. Bind text and input fields to 
 - Connect keyboard, pointer, input and focus events to application commands. Read event details and cancel default actions when needed.
 - Query and update the DOM, focus elements and control scrolling from a scoped application callback.
 - Use templates to repeat content for a collection or show it conditionally. Virtualization is available for lists with fixed-height rows.
-- Build views with reusable components and controls such as lists, combo boxes, trees, tabs and menus. Style them with CSS.
+- Build views with reusable components, reactive inputs and controls such as lists, combo boxes, trees, tabs and menus. Style them with CSS.
 
 ## Markup example
 
@@ -20,7 +20,7 @@ This view renders one row per item in `Processes`. Right-click a row and choose 
 <section class="processes">
     <h2>Processes</h2>
     <label for="process-query">Search</label>
-    <input id="process-query" type="text" value="{Query, mode=twoway}">
+    <input id="process-query" type="text" bind:value="Query">
 
     <template each="process in Processes">
         <div class="process-row" context-menu="process-actions">
