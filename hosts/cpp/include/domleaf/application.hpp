@@ -71,6 +71,13 @@ struct WindowOptions {
     std::string icon_path;
 };
 
+// Loads memory:/path from the executable's RCDATA resources. Use an unquoted path as
+// the RC identifier; Windows matches names without case and requires uppercase non-ASCII
+// letters in the RC identifier. Percent-encoded UTF-8 paths are decoded; queries and
+// fragments are ignored. Invalid URIs and missing resources return nullopt; other loading
+// failures throw std::system_error. A custom loader can supply DLL or other resources.
+std::optional<std::string> load_embedded_resource(std::string_view uri);
+
 // Create one application per process. Call its methods and destroy it on the creating thread
 // except where noted. Join threads calling post() before destruction.
 class Application final {
@@ -84,7 +91,7 @@ public:
     using ProblemHandler = std::function<void(std::string_view)>;
     using ClosedHandler = std::function<void(WindowId)>;
 
-    explicit Application(ResourceLoader resources);
+    explicit Application(ResourceLoader resources = load_embedded_resource);
     ~Application();
     Application(const Application&) = delete;
     Application& operator=(const Application&) = delete;
