@@ -1,4 +1,5 @@
-﻿using System.Runtime.ExceptionServices;
+﻿using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 using Domleaf.Binding;
@@ -23,6 +24,18 @@ public sealed class Application : IDisposable
     private bool _disposing;
     private bool _ended;
     private bool _disposed;
+
+    /// <summary>
+    /// Creates an application on the calling STA thread, reading embedded resources from the entry assembly.
+    /// Resource names must match their paths, such as <c>Views/Main.html</c>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The thread is not STA, or there is no managed entry assembly. An unmanaged host must supply an <see cref="IResourceProvider"/>.</exception>
+    /// <exception cref="DomleafException">The process already created an application.</exception>
+    public Application()
+        : this(new EmbeddedResourceProvider(Assembly.GetEntryAssembly()
+            ?? throw new InvalidOperationException("There is no managed entry assembly. Supply an IResourceProvider explicitly.")))
+    {
+    }
 
     /// <summary>
     /// Creates the application on the calling thread, which becomes its UI thread.
@@ -152,7 +165,7 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>
-    /// Runs until no windows or queued requests remain, or a failure ends the loop, then closes the windows still open.
+    /// Runs until no windows or queued requests remain, Quit is requested, or a failure ends the loop, then closes the windows still open.
     /// </summary>
     /// <exception cref="InvalidOperationException">The call is not on the UI thread, Show or Run is active, or the message loop has already run.</exception>
     /// <exception cref="Exception">The first exception thrown by a command, posted work or an event handler.</exception>
@@ -180,6 +193,18 @@ public sealed class Application : IDisposable
         }
 
         _failure?.Throw();
+    }
+
+    /// <summary>
+    /// Requests that the message loop end, closing all windows. Call on the UI thread before the loop ends;
+    /// from another thread, use <see cref="Dispatcher.Post"/>. This does not interrupt the current callback or dispose the application.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The call is not on the UI thread or the message loop has ended.</exception>
+    /// <exception cref="ObjectDisposedException">The application has been disposed.</exception>
+    public void Quit()
+    {
+        VerifyActive();
+        _core.Quit();
     }
 
     /// <summary>
@@ -211,7 +236,11 @@ public sealed class Application : IDisposable
         }
     }
 
-    internal void Close(Window window) => _core.CloseWindow(window.Id);
+    internal void Close(Window window)
+    {
+        VerifyThread();
+        _core.CloseWindow(window.Id);
+    }
 
     internal object? Convert(string name, object? value) => _converters.TryGetValue(name, out Func<object?, object?>? converter)
         ? converter(value)

@@ -8,7 +8,7 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        using Application application = new(new EmbeddedResourceProvider(typeof(Program).Assembly));
+        using Application application = new();
         application.ProblemReported += (_, problem) => Trace.WriteLine(problem);
         MainViewModel model = new(application.Dispatcher);
         application.AddComponent("folder-results", _ => model);
