@@ -18,7 +18,7 @@ use winit::window::{ResizeDirection, Window, WindowAttributes, WindowId};
 
 use crate::{
     CallError, DOMLEAF_CHROME_CUSTOM, DOMLEAF_CHROME_NATIVE, EngineWindowOptions, NativeLoader,
-    NativeModelHost, Request, Shared, read_text,
+    NativeModelHost, PendingRequests, Request, Shared, read_text,
 };
 
 const RESIZE_BORDER: f64 = 6.0;
@@ -116,7 +116,9 @@ impl App {
             return;
         }
         let mut changed = false;
-        for request in self.shared.take() {
+        let host = Rc::clone(&self.host);
+        let release = |root| host.release(root);
+        for request in PendingRequests::new(self.shared.take(), &release) {
             match request {
                 Request::Open {
                     id,

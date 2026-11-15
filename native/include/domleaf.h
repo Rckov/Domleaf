@@ -15,7 +15,9 @@ extern "C" {
  * and domleaf_quit only queue work and may come from any thread, also from inside a callback.
  *
  * Text is UTF-8 without a terminator. Objects are nonzero ids chosen by the application; the
- * engine counts its references to them with retain and release. */
+ * engine counts its references to them with retain and release. All supplied pointers must be
+ * valid for the indicated operation and lengths must describe readable or writable memory.
+ * A view may have a null data pointer only when its length is zero. */
 
 #define DOMLEAF_ABI_VERSION 6u
 
@@ -52,7 +54,9 @@ typedef struct DomleafStringView {
     size_t length;
 } DomleafStringView;
 
-/* Only the field selected by kind is meaningful. An object value carries one reference. */
+/* Only the field selected by kind is meaningful. Values passed into callbacks are borrowed
+ * for that callback. Object values returned by successful callbacks transfer one reference
+ * to the engine; it eventually calls release. */
 typedef struct DomleafValue {
     uint32_t kind;
     uint8_t boolean;
@@ -67,8 +71,11 @@ typedef struct DomleafAttribute {
     DomleafStringView value;
 } DomleafAttribute;
 
-/* Functions through which the engine reaches the application; every one is required. They run
- * on the engine thread during domleaf_run and never nest. Functions returning uint8_t return 1
+/* Functions through which the engine reaches the application; every function pointer is required.
+ * Callbacks and user_data must remain valid until domleaf_free returns. Callbacks run on the
+ * engine thread during domleaf_run; release also runs during domleaf_free for queued roots.
+ * Callbacks do not nest; only the queueing operations listed above may be called from them.
+ * They must not unwind or throw across the ABI. Functions returning uint8_t return 1
  * on success and 0 on failure, after which the engine calls error_message. Text and bytes a
  * callback returns stay valid until the next callback. */
 typedef struct DomleafHostCallbacks {
@@ -117,8 +124,12 @@ uint32_t domleaf_abi_version(void);
 DomleafBytes domleaf_last_error_message(void);
 void domleaf_bytes_free(DomleafBytes bytes);
 
-/* A process can create one engine. */
+/* A process can create one engine. The callback table is copied; its storage need only remain
+ * valid for this call. On failure output is unchanged. */
 DomleafStatus domleaf_new(const DomleafHostCallbacks *callbacks, Domleaf **output);
+/* Accepts null. Otherwise call only after domleaf_run and all other engine calls have returned,
+ * never from a callback. No concurrent or subsequent call may use the freed engine.
+ * Callback state must still be available while pending root references are released. */
 DomleafStatus domleaf_free(Domleaf *engine);
 
 /* Opens a window that shows the page bound to root; root = 0 shows the page unbound. uri is the

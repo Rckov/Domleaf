@@ -102,9 +102,23 @@ pub(crate) fn parse_placeholder(body: &str) -> Result<Placeholder, String> {
 
     let mut text = pieces[0];
     let mut converter = None;
-    if let Some(pipe) = text.rfind('|')
-        && (pipe == 0 || text.as_bytes()[pipe - 1] != b'|')
-    {
+    let mut quote = None;
+    let mut pipe = None;
+    for (index, character) in text.char_indices() {
+        match (quote, character) {
+            (Some(open), _) if character == open => quote = None,
+            (Some(_), _) => {}
+            (None, '\'' | '"') => quote = Some(character),
+            (None, '|')
+                if (index == 0 || text.as_bytes()[index - 1] != b'|')
+                    && text.as_bytes().get(index + 1) != Some(&b'|') =>
+            {
+                pipe = Some(index)
+            }
+            _ => {}
+        }
+    }
+    if let Some(pipe) = pipe {
         let name = text[pipe + 1..].trim();
         if name.is_empty() {
             return Err("converter name is empty".to_owned());
