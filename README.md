@@ -91,7 +91,7 @@ CMake FetchContent downloads the versioned SDK with a pinned SHA-256 and compile
 - [Markup, bindings and controls](docs/MARKUP.md)
 - [SDK distribution and releases](docs/DISTRIBUTION.md)
 - [C++ bindings](hosts/cpp)
-- [.NET application guide](docs/DOTNET.md)
+- [.NET applications](docs/DISTRIBUTION.md#net-applications)
 - [C API](native/include/domleaf.h)
 
 Report bugs and request features in [GitHub Issues](https://github.com/Rckov/Domleaf/issues).

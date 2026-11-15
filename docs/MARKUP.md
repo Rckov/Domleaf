@@ -72,6 +72,8 @@ Domleaf shows HTML pages in native windows and binds them to the objects of an a
 - Invalid markup, a property or converter that fails, and a missing file are reported to the application.
 - The element keeps what it showed before the error.
 
+In .NET, subscribe to `Application.ProblemReported` before `Show` for binding and resource diagnostics. A missing initial page throws `FileNotFoundException`; native call failures throw `DomleafException`. An exception escaping a command, posted action or event handler ends the loop and is rethrown by `Run`. Expected user errors belong in model state, as in the folder-browser template's status message.
+
 ## Keyboard
 
 - With Ctrl held, a letter in a non-Latin layout acts as the Latin letter on the same key, so Ctrl+C works in every layout.
