@@ -84,6 +84,40 @@ pub(crate) enum Request {
     Quit,
 }
 
+pub(crate) struct PendingRequests<'host> {
+    requests: std::vec::IntoIter<Request>,
+    release: &'host dyn Fn(u64),
+}
+
+impl<'host> PendingRequests<'host> {
+    pub(crate) fn new(requests: Vec<Request>, release: &'host dyn Fn(u64)) -> Self {
+        Self {
+            requests: requests.into_iter(),
+            release,
+        }
+    }
+}
+
+impl Iterator for PendingRequests<'_> {
+    type Item = Request;
+
+    fn next(&mut self) -> Option<Request> {
+        self.requests.next()
+    }
+}
+
+impl Drop for PendingRequests<'_> {
+    fn drop(&mut self) {
+        for request in self.requests.by_ref() {
+            if let Request::Open { root, .. } = request
+                && root != 0
+            {
+                (self.release)(root);
+            }
+        }
+    }
+}
+
 pub(crate) struct Shared {
     requests: Mutex<Vec<Request>>,
     proxy: BlitzShellProxy,

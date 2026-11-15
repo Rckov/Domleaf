@@ -6,9 +6,14 @@
     </head>
     <body>
         <main>
-            <h1>Hello, {Name}.</h1>
-            <label for="name">Your name</label>
-            <input id="name" type="text" value="{Name, mode=twoway}">
+            <h1>Folder browser</h1>
+            <label for="folder">Folder</label>
+            <input id="folder" type="text" value="{Folder, mode=twoway}">
+            <button onclick="{LoadFiles()}">Load files</button>
+            <p>{Status}</p>
+            <template each="file in Files">
+                <div>{file}</div>
+            </template>
         </main>
     </body>
 </html>
