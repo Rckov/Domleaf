@@ -50,6 +50,12 @@ dotnet publish .\MyApp\MyApp.csproj -c Release
 
 NuGet restores Domleaf and its dependencies. The native DLL is included in the package and copied to the publish directory.
 
+The template is a folder browser with an editable path. Its `ICommand` loads file names in the background, then updates an `ObservableCollection<string>` and a status message on the UI thread. Expected file-system errors appear in that status. See the [markup reference](MARKUP.md) for bindings and commands.
+
+Create `Application` on an STA thread and dispose it on that thread after `Run` returns. Calling `Run` recursively or disposing while `Show` or `Run` is active throws `InvalidOperationException`; use `Window.Close` from commands and events. Teardown closes all remaining managed windows even if a `Closed` handler throws, preserving the first failure. The application retains bound models but does not dispose application-owned models or services.
+
+Use `Dispatcher.Post` for background results. It returns `false` after the loop ends, and shutdown drops queued work. The template's finite directory read may finish after closure; its result is discarded. Applications must stop ongoing producers themselves. `Run` installs a synchronization context, so start async UI work from a command or a posted action after the loop starts; shutdown work must not depend on continuations dispatched after the loop ends.
+
 ## Preparing and publishing a release
 
 **CI** (`ci.yml`) runs on master pushes and pull requests. It builds/tests Rust, tests .NET and builds both sample applications.
