@@ -73,19 +73,19 @@ Processes::Processes(domleaf::Application& app, ModelPtr strings, ModelPtr run_t
     expose("SystemExpanded", system_expanded_);
     expose("Error", error_);
     bind_search(search_, [this] { refresh(); });
-    command("Sort", [this](const Value& value) {
+    bind_command("Sort", [this](const Value& value) {
         const auto& column = std::get<std::string>(value);
         assign(descending_, column == sort_column_ ? !descending_ : column != "Name" && column != "User",
                "Descending");
         assign(sort_column_, column, "SortColumn");
         refresh();
     });
-    command("Select", [this](const Value& value) { select(value); });
-    end_ = command("End", [this](const Value&) { end_selected(); },
+    bind_command("Select", [this](const Value& value) { select(value); });
+    end_ = bind_command("End", [this](const Value&) { end_selected(); },
                    [this](const Value&) { return selected_ && !ending_; });
-    command("DismissError", [this](const Value&) { assign(error_, {}, "Error"); });
-    command("ToggleUser", [this](const Value&) { assign(user_expanded_, !user_expanded_, "UserExpanded"); });
-    command("ToggleSystem", [this](const Value&) { assign(system_expanded_, !system_expanded_, "SystemExpanded"); });
+    bind_command("DismissError", [this](const Value&) { assign(error_, {}, "Error"); });
+    bind_command("ToggleUser", [this](const Value&) { assign(user_expanded_, !user_expanded_, "UserExpanded"); });
+    bind_command("ToggleSystem", [this](const Value&) { assign(system_expanded_, !system_expanded_, "SystemExpanded"); });
 }
 
 void Processes::update(std::shared_ptr<const Snapshot> snapshot, ModelPtr latest) {

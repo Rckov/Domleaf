@@ -21,8 +21,6 @@ private:
     bool running_ = false;
     std::string target_;
     std::string error_;
-    std::shared_ptr<domleaf::Command> open_command_;
-    std::shared_ptr<domleaf::Command> cancel_command_;
     std::shared_ptr<domleaf::Command> run_command_;
 };
 

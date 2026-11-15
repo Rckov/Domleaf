@@ -17,13 +17,6 @@ protected:
         bind_read_only(std::move(name), [&field]() -> const T& { return field; });
     }
 
-    std::shared_ptr<domleaf::Command> command(
-        std::string name, domleaf::Command::Action action, domleaf::Command::Predicate enabled = {}) {
-        auto result = std::make_shared<domleaf::Command>(std::move(action), std::move(enabled));
-        bind_read_only(std::move(name), [result] { return result; });
-        return result;
-    }
-
     template<class T>
     void assign(T& field, std::type_identity_t<T> value, std::string_view name) {
         if (field != value) {

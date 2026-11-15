@@ -17,6 +17,10 @@ public:
     void set(std::string_view name, const Value& value) override;
 
 protected:
+    // Registers a read-only command property. Notify changes to its predicate with
+    // Application::changed on the returned command.
+    std::shared_ptr<Command> bind_command(std::string name, Command::Action action, Command::Predicate enabled = {});
+
     // Supports bool, standard signed and unsigned integers, float, double, UTF-8 strings,
     // optional scalars, shared pointers to models, and Value. Integers exposed to a page
     // must fit in int64_t.

@@ -2,6 +2,8 @@
 
 Domleaf shows HTML pages in native windows and binds them to the objects of an application. An example application is in [`samples/dotnet-taskmgr`](../samples/dotnet-taskmgr).
 
+Expressions in braces are Domleaf bindings, not JavaScript. Start with ordinary HTML and CSS, then bind only the values and actions the page needs. A model is optional for a static page; bindings and linked components require a model.
+
 ## Placeholders
 
 - `{Name}` shows a property of the model in text or in an attribute value.
@@ -26,23 +28,68 @@ Domleaf shows HTML pages in native windows and binds them to the objects of an a
 - `onclick="{Save}"` runs a command on click if the command allows it.
 - `onclick="{Remove(item)}"` runs a command with an argument.
 - A click goes to the nearest element with `onclick`, starting from the clicked one.
+- `ondblclick="{Open(item)}"` runs a command on double-click, using the same nearest-handler rule. It runs before the tree's default expand/collapse action; it does not replace the click events.
+- Disabled native form controls and disabled list, tree, menu and tab items do not run click or double-click commands, including through their descendants.
 - `oninput`, `onfocus`, and `onblur` run a command on input, focus, and loss of focus.
 - On input, two-way bindings write the model before `oninput` runs, regardless of attribute order. A failed write reports a problem and the command still runs with the model's current value.
 - A two-way binding must name a property. Within `each`, use `item.Property`; assigning the scope variable `item` itself reports a problem.
+- Two-way writes belong on a single `value` placeholder of an input, textarea or selection control, or `checked` on an input (use it with a checkbox). Text, mixed interpolation, other attributes, event expressions and conditions are one-way. An unsupported `mode=twoway` reports a problem and keeps its one-way behavior; it never writes input into an unrelated property such as `placeholder`.
 - `data-window-drag` lets the user drag the window by the element. A double click on it maximizes or restores the window.
 - `data-window-action="minimize"`, `"maximize"`, or `"close"` does that to the window on click.
+
+## Actions in application code
+
+An event expression resolves a model property containing an action. `onclick="{Save}"` and `onclick="{Save()}"` invoke it without an argument; `onclick="{Save(item)}"` supplies one value. Conditional actions keep the selected branch's argument, for example `onclick="{Ready ? Save(item) : Explain('Not ready')}"`. Only the chosen branch is evaluated. A trailing converter transforms the command object, preserving its argument; to convert the argument, expose the converted value on the model.
+
+In C#, a public `Action` or `Action<object?>` property can expose a synchronous method or lambda without a command class:
+
+```csharp
+[Domleaf.BindableModel]
+internal sealed class MainModel(Domleaf.Application application)
+{
+    public Action Quit => application.Quit;
+}
+```
+
+```html
+<button onclick="{Quit}">Exit</button>
+```
+
+Pass the model as the window's `DataContext`. `Action` ignores the markup argument; `Action<object?>` receives the value, including the original model object for an item. Arbitrary `Action<T>`, `Func<T>` and direct method names are not automatically adapted. Use `ICommand` when availability or asynchronous work needs to be managed, including existing command libraries. `Action` is always executable; an `async void` callback does not gain task lifetime or exception handling from Domleaf. Synchronous execution failures are rethrown by `Application.Run`.
+
+In C++, `PropertyModel::bind_command` registers and retains a command in one step:
+
+```cpp
+class MainModel final : public domleaf::PropertyModel {
+public:
+    explicit MainModel(domleaf::Application& app) : PropertyModel(app) {
+        bind_command("Quit", [&app](const domleaf::Value&) { app.quit(); });
+    }
+};
+```
+
+The callback receives one `Value`; without a markup argument it receives null. An optional predicate controls whether it can run. The returned `shared_ptr<Command>` is the registered object, so callers can keep it for `app.changed(*command)`. Names must be nonempty and unique within the model; an empty action is also invalid. These registration errors throw `std::invalid_argument`. Existing `Model` implementations and explicitly constructed `Command` objects remain supported. C++ callbacks are synchronous; application workers use `post` to return to the UI thread.
+
+Domleaf checks availability before executing a command and when opening a menu. It does not automatically bind an ordinary button's `disabled` attribute to `ICommand.CanExecuteChanged` or a C++ predicate. Bind a model condition to `disabled` when the visual state needs to change.
 
 ## Templates
 
 - `<template each="item in Items">` repeats its content for every item.
+- Whitespace, including line breaks and tabs, may separate the variable, `in` and the collection expression. The variable cannot be `true`, `false` or `null`.
 - Rows are reused by position. A row that gets a different item updates in place.
 - `virtualize item-height="40"` on an `each` template creates only the rows near the visible area. The template must hold one element, and every row must be `item-height` CSS pixels tall.
+- Whitespace and comments around that element do not count as extra rows.
 - `<template if="{Condition}">` shows its content only while the condition is true.
 - A template takes either `each` or `if`, not both.
+
+Names resolve first to the nearest loop variable with that name, then to a property of the current model. Use distinct aliases to refer to outer and inner rows. A loop or conditional does not replace the model; a component does. There are no reserved `root`, `parent` or `event` objects. `target` inside a context menu is the row that opened it.
+
+In .NET, iteration requires the runtime collection to implement `System.Collections.IList`; arrays, `List<T>` and `ObservableCollection<T>` are examples. Declaring a property as `IReadOnlyList<T>` does not by itself make a custom collection iterable. `ICollection.Count` remains readable, and a `[BindableModel]` collection can also expose its own properties. A model implementing `IModelAccessor` supplies its own property contract. In C++, iterable models implement `size` and `at`; external mutations require `Application::changed`.
 
 ## Controls
 
 - `<list-box value="{Current, mode=twoway}">` shows the current selection and writes the user's choice back to `Current`.
+- `oninput="{SelectionChanged}"` on a list box, tree view or tab control runs after a user selection attempts to write the model, for both mouse and keyboard. It also works without a value binding. A failed write reports a problem and the action reads the unchanged model. Initial rendering and programmatic model changes do not emit this event. For a combo box, put the handler on its inner list box.
 - A `<list-item>` made by `each` writes the object from that row. Other list items use their `value` attribute or, if they have none, their text.
 - Up, Down, Home, and End move the selection when the list box has focus.
 - `<combo-box>` shows its own content. A click, Enter, Space, F4, or Alt+Down opens the `<list-box>` inside it. Up and Down change the selection while the list is closed.
@@ -68,6 +115,8 @@ Domleaf shows HTML pages in native windows and binds them to the objects of an a
 - Every `<app-card>` element gets its own copy of the template. The application component factory supplies its data context; it may create a new model or return a shared one. The parent element's data context is not inherited automatically.
 - In .NET, register `application.AddComponent("app-card", context => new CardModel(context.GetAttribute("title")))` before opening the page. The context contains the component element's attributes; it is not the parent model. Mark the returned model with `[BindableModel]`.
 - Link component styles from the page. Styles use ordinary selectors and are not isolated per component; use the component tag or a class to scope them.
+- Factory attributes are an initial snapshot, not reactive component properties. Updating an attribute or reusing a loop row does not recreate the component model. Share an observable model explicitly when it needs to update. C# attribute lookup ignores case; C++ factories receive lowercase attribute keys in a case-sensitive map.
+- A factory returning no model does not inherit its parent's model. It leaves the component uninstantiated and reports a problem. Component definitions are loaded from the linked files; an inline definition alone does not register a component.
 
 ## Errors
 
@@ -82,6 +131,11 @@ In .NET, subscribe to `Application.ProblemReported` before `Show` for binding an
 
 ## Limits
 
+- Supported command events are `onclick`, `ondblclick`, `oninput`, `onfocus` and `onblur`. Other `on...` names do not provide command callbacks. Domleaf does not expose a browser event object, event cancellation or arbitrary keyboard/pointer handlers to C# or C++.
+- Bindings do not execute scripts or arbitrary methods, perform arithmetic, index collections, accept multiple command arguments or chain converters. Put those operations in application code. An unmatched opening brace remains literal text.
+- Linked resources load through the application's provider. Cross-document navigation and HTML form submission are not connected to application routes or commands; same-document fragment links can scroll to their target.
+- C# and C++ do not expose direct DOM mutation, element focus, geometry, scrolling, canvas or custom-widget handles. Existing controls use some of these engine operations internally.
+- Radio groups do not notify the host when selecting one radio unchecks another. Do not use independent two-way boolean properties as a complete radio-group model. File input and custom widgets are not enabled in this build; supported text inputs and Domleaf selection controls do not imply support for every browser form control.
 - Blitz is not a full browser. Some CSS, such as advanced filters and `position: sticky`, is missing or incomplete.
 - Images larger than 2048 device pixels on either side are not drawn.
 - The engine does not recover from a lost GPU device.

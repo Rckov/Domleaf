@@ -25,7 +25,7 @@ Controls::Controls(domleaf::Application& app, ModelPtr strings)
         folder("Pictures", {folder("Screenshots")}),
         folder("Music"),
     });
-    remove_ = std::make_shared<domleaf::Command>([this](const Value& value) {
+    remove_ = bind_command("Remove", [this](const Value& value) {
         remove_color(std::get<ModelPtr>(value));
     }, [this](const Value& value) {
         const auto* color = std::get_if<ModelPtr>(&value);
@@ -38,21 +38,19 @@ Controls::Controls(domleaf::Application& app, ModelPtr strings)
     bind_read_only("Folders", [this] { return folders_; });
     bind_read_only("Mode", [this]() -> const std::string& { return mode_; });
     bind_read_only("Log", [this]() -> const std::string& { return log_; });
-    bind_read_only("Remove", [this] { return remove_; });
-    bind_read_only("Run", [command = std::make_shared<domleaf::Command>([this](const Value& value) {
+    bind_command("Run", [this](const Value& value) {
         const auto* action = std::get_if<std::string>(&value);
         set_text(log_, action ? *action : std::string{}, "Log");
-    })] { return command; });
-    bind_read_only("SetMode", [command = std::make_shared<domleaf::Command>([this](const Value& value) {
+    });
+    bind_command("SetMode", [this](const Value& value) {
         if (const auto* mode = std::get_if<std::string>(&value)) {
             set_text(mode_, *mode, "Mode");
         }
-    })] { return command; });
-    bind_read_only("Choose", [command = std::make_shared<domleaf::Command>([this](const Value& value) {
+    });
+    bind_command("Choose", [this](const Value& value) {
         set_color(std::get<ModelPtr>(value));
-    })] { return command; });
-    bind_read_only("Locked", [command = std::make_shared<domleaf::Command>(
-        [](const Value&) {}, [](const Value&) { return false; })] { return command; });
+    });
+    bind_command("Locked", [](const Value&) {}, [](const Value&) { return false; });
 
     bind("Color", color_);
     bind("Folder", folder_);

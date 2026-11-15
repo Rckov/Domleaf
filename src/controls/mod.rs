@@ -51,8 +51,22 @@ pub(crate) fn install(document: &mut HtmlDocument) {
 
 /// Whether a click on `target` lands on a disabled item and must not run its command.
 pub(crate) fn blocks(document: &HtmlDocument, target: NodeId) -> bool {
-    closest(document, target, &[MENU_ITEM, LIST_ITEM, TAB_ITEM])
-        .is_some_and(|item| disabled(document, item))
+    let mut node = Some(target);
+    while let Some(id) = node {
+        let Some(entry) = document.get_node(id) else {
+            break;
+        };
+        if let Some(element) = entry.element_data() {
+            let control = matches!(&*element.name.local, MENU_ITEM | LIST_ITEM | TREE_ITEM | TAB_ITEM);
+            if control && disabled(document, id)
+                || element.can_be_disabled() && element.attr(LocalName::from("disabled")).is_some()
+            {
+                return true;
+            }
+        }
+        node = entry.parent;
+    }
+    false
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
@@ -650,7 +664,7 @@ impl Controls {
         let Some(bindings) = bindings else {
             return false;
         };
-        let rows = items(document, tree, TREE_ITEM);
+        let rows = enabled_items(document, tree, TREE_ITEM);
         let current = selected(document, &rows);
         let index = match (command, current) {
             (Command::Right, Some(index)) => {
@@ -706,7 +720,7 @@ impl Controls {
         item: NodeId,
     ) {
         let value = item_value(document, bindings.as_deref(), item, selection);
-        self.write_selection(bindings, selection, value);
+        self.write_selection(document, bindings, selection, value);
         let item_kind = if kind(document, selection) == Some(TREE_VIEW) {
             TREE_ITEM
         } else {
@@ -734,6 +748,7 @@ impl Controls {
             return false;
         };
         self.write_selection(
+            document,
             bindings.as_deref_mut(),
             control,
             Value::Text(value.to_owned()),
@@ -744,17 +759,21 @@ impl Controls {
 
     fn write_selection(
         &mut self,
-        bindings: Option<&mut BindingSet>,
+        document: &HtmlDocument,
+        mut bindings: Option<&mut BindingSet>,
         selection: NodeId,
         value: Value,
     ) {
-        match bindings {
+        match bindings.as_deref_mut() {
             Some(bindings) if bindings.selection(selection).is_some() => {
                 bindings.select(selection, value);
             }
             _ => {
                 self.selections.insert(selection, value);
             }
+        }
+        if let Some(bindings) = bindings {
+            bindings.handle_event(document, selection, EventKind::Input, None);
         }
         self.dirty = true;
     }

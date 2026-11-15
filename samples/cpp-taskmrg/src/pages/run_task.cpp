@@ -9,12 +9,11 @@ constexpr std::string_view whitespace = " \r\n\t";
 
 RunTask::RunTask(domleaf::Application& app, Start start)
     : PropertyModel(app), app_(app) {
-    using domleaf::Command;
     using domleaf::Value;
 
-    open_command_ = std::make_shared<Command>([this](const Value&) { set_open(true); });
-    cancel_command_ = std::make_shared<Command>([this](const Value&) { set_open(false); });
-    run_command_ = std::make_shared<Command>([this, start = std::move(start)](const Value&) {
+    bind_command("Open", [this](const Value&) { set_open(true); });
+    bind_command("Cancel", [this](const Value&) { set_open(false); });
+    run_command_ = bind_command("Run", [this, start = std::move(start)](const Value&) {
         const auto first = target_.find_first_not_of(whitespace);
         const auto last = target_.find_last_not_of(whitespace);
         set_running(true);
@@ -25,9 +24,6 @@ RunTask::RunTask(domleaf::Application& app, Start start)
 
     bind_read_only("IsOpen", [this] { return open_; });
     bind_read_only("Error", [this]() -> const std::string& { return error_; });
-    bind_read_only("Open", [this] { return open_command_; });
-    bind_read_only("Cancel", [this] { return cancel_command_; });
-    bind_read_only("Run", [this] { return run_command_; });
     bind("Target", [this]() -> const std::string& { return target_; }, [this](std::string target) {
         if (target_ != target) {
             target_ = std::move(target);
