@@ -110,7 +110,7 @@ std::optional<T> read_number(const Value& value) {
             if (*real < lower || *real >= upper || std::trunc(*real) != *real) {
                 return std::nullopt;
             }
-        } else if (std::abs(*real) > std::numeric_limits<T>::max()) {
+        } else if (std::abs(*real) > (std::numeric_limits<T>::max)()) {
             return std::nullopt;
         }
         return static_cast<T>(*real);
