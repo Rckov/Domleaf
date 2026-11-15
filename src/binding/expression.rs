@@ -140,6 +140,9 @@ pub(crate) fn parse_placeholder(body: &str) -> Result<Placeholder, String> {
         },
         None => expr,
     };
+    if two_way && !matches!(expr, Expr::Path(_)) {
+        return Err("a two-way binding must name a property".to_owned());
+    }
     Ok(Placeholder { expr, two_way })
 }
 
