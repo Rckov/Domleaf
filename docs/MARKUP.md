@@ -136,7 +136,7 @@ app.update_dom(window, [](domleaf::Document& document) {
 });
 ```
 
-The callback always runs through the existing UI queue, including when requested inside another callback. A request for a window that closes before execution is discarded. Pending callbacks are released when the loop ends or the application is disposed. Use `Dispatcher.Post` or `post` when requesting work from another thread.
+The callback always runs through the existing UI queue, including when requested inside another callback. Model notifications received before the request are applied to bindings before the callback reads the DOM; this does not force a new layout. A request for a window that closes before execution is discarded. Pending callbacks are released when the loop ends or the application is disposed. Use `Dispatcher.Post` or `post` when requesting work from another thread.
 
 `Document` queries nodes by CSS selector and creates HTML elements or text nodes. `Node` exposes parent/children, text, attributes, insertion/removal, focus, bounds and scrolling. C# uses `Insert(child, before: null)` to append and C++ uses `append(child)`; both can insert before a child. `Document.ClearFocus`/`clear_focus` clears focus, while document scrolling addresses the viewport. Queries and child lists are snapshots. Bounds describe the latest layout in CSS pixels, so they do not force layout after a mutation. `ScrollIntoView`/`scroll_into_view` currently scrolls the viewport, not every nested scrolling ancestor.
 
