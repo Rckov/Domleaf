@@ -32,20 +32,22 @@ public static class ModelAccessors
 
     private static IModelAccessor Create(object model)
     {
-        if (model is ICollection collection)
-        {
-            return new CollectionAccessor(collection);
-        }
-
+        IModelAccessor? accessor = null;
         for (Type? type = model.GetType(); type is not null; type = type.BaseType)
         {
             if (s_factories.TryGetValue(type, out Func<object, IModelAccessor>? factory))
             {
-                return factory(model);
+                accessor = factory(model);
+                break;
             }
         }
 
-        throw new InvalidOperationException(
+        if (model is ICollection collection)
+        {
+            return new CollectionAccessor(collection, accessor);
+        }
+
+        return accessor ?? throw new InvalidOperationException(
             $"Type '{model.GetType()}' has no generated model accessor. Add [BindableModel].");
     }
 }

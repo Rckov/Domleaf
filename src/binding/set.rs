@@ -297,7 +297,7 @@ impl BindingSet {
                 }
                 return;
             }
-            if kind != EventKind::Click {
+            if !matches!(kind, EventKind::Click | EventKind::DoubleClick) {
                 return;
             }
             node = document.get_node(id).and_then(|node| node.parent);
@@ -355,7 +355,7 @@ impl BindingSet {
                 Ok(())
             }
             EventAction::Command(placeholder) => {
-                let (command, parameter) = command(&mut evaluator, placeholder, &event.context)?;
+                let (command, parameter) = command(&mut evaluator, &placeholder.expr, &event.context)?;
                 let id = command_id(&command)?;
                 if self.host.can_execute(id, &parameter)? {
                     self.host.execute(id, &parameter)?;
@@ -376,7 +376,7 @@ impl BindingSet {
             host: &*self.host,
             dependencies: &mut dependencies,
         };
-        let result = command(&mut evaluator, placeholder, &event.context).and_then(
+        let result = command(&mut evaluator, &placeholder.expr, &event.context).and_then(
             |(command, parameter)| self.host.can_execute(command_id(&command)?, &parameter),
         );
         match result {
@@ -1080,16 +1080,31 @@ impl BindingSet {
 
 fn command(
     evaluator: &mut Evaluator<'_>,
-    placeholder: &Placeholder,
+    expr: &Expr,
     context: &Context,
 ) -> Result<(Value, Value), String> {
-    Ok(match &placeholder.expr {
+    Ok(match expr {
         Expr::Call { command, argument } => {
             let parameter = match argument {
                 Some(argument) => evaluator.evaluate(argument, context)?,
                 None => Value::Null,
             };
             (evaluator.path(command, command.len(), context)?, parameter)
+        }
+        Expr::Conditional(condition, when_true, when_false) => {
+            let branch = if evaluator.evaluate(condition, context)?.is_true() {
+                when_true
+            } else {
+                when_false
+            };
+            command(evaluator, branch, context)?
+        }
+        Expr::Convert { value, converter } => {
+            let (value, parameter) = command(evaluator, value, context)?;
+            let converted = evaluator.host
+                .convert(converter, &value)
+                .map_err(|reason| format!("converter '{converter}' failed: {reason}"))?;
+            (converted, parameter)
         }
         expr => (evaluator.evaluate(expr, context)?, Value::Null),
     })

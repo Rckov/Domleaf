@@ -12,11 +12,11 @@ History::History(domleaf::Application& app, ModelPtr strings) : Page(app), rows_
     expose("SortColumn", sort_column_);
     expose("Descending", descending_);
     bind_search(search_, [this] { refresh(); });
-    command("Clear", [this](const Value&) {
+    bind_command("Clear", [this](const Value&) {
         usage_.clear();
         refresh();
     });
-    command("Sort", [this](const Value& value) {
+    bind_command("Sort", [this](const Value& value) {
         const auto& column = std::get<std::string>(value);
         assign(descending_, column == sort_column_ ? !descending_ : column != "Name", "Descending");
         assign(sort_column_, column, "SortColumn");

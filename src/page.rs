@@ -326,6 +326,12 @@ impl Document for Page {
                     }
                 }
                 Captured::DoubleClick(target) => {
+                    if controls::blocks(&self.html, target) {
+                        continue;
+                    }
+                    if let Some(bindings) = self.bindings.as_mut() {
+                        bindings.handle_event(&self.html, target, EventKind::DoubleClick, None);
+                    }
                     self.controls
                         .double_click(&self.html, self.bindings.as_mut(), target);
                 }

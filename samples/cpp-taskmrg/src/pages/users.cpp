@@ -32,17 +32,17 @@ Users::Users(domleaf::Application& app, ModelPtr strings, PostOperation post_ope
     expose("Selected", selected_);
     expose("Confirming", confirming_);
     expose("Error", error_);
-    command("Select", [this](const Value& value) { select(value); });
-    disconnect_ = command("Disconnect", [this](const Value&) {
+    bind_command("Select", [this](const Value& value) { select(value); });
+    disconnect_ = bind_command("Disconnect", [this](const Value&) {
         run_operation(disconnect_session, disconnecting_, *disconnect_);
     }, [this](const Value&) { return selected_ && !disconnecting_; });
-    sign_out_ = command("SignOut", [this](const Value&) { assign(confirming_, true, "Confirming"); },
+    sign_out_ = bind_command("SignOut", [this](const Value&) { assign(confirming_, true, "Confirming"); },
                         [this](const Value&) { return selected_ != nullptr; });
-    confirm_sign_out_ = command("ConfirmSignOut", [this](const Value&) {
+    confirm_sign_out_ = bind_command("ConfirmSignOut", [this](const Value&) {
         run_operation(logoff_session, signing_out_, *confirm_sign_out_);
     }, [this](const Value&) { return selected_ && !signing_out_; });
-    command("Cancel", [this](const Value&) { assign(confirming_, false, "Confirming"); });
-    command("DismissError", [this](const Value&) { assign(error_, {}, "Error"); });
+    bind_command("Cancel", [this](const Value&) { assign(confirming_, false, "Confirming"); });
+    bind_command("DismissError", [this](const Value&) { assign(error_, {}, "Error"); });
 }
 
 void Users::select(const Value& value) {

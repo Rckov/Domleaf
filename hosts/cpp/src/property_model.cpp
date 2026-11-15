@@ -4,6 +4,13 @@ namespace domleaf {
 
 PropertyModel::PropertyModel(Application& application) : application_(application) {}
 
+std::shared_ptr<Command> PropertyModel::bind_command(
+    std::string name, Command::Action action, Command::Predicate enabled) {
+    auto command = std::make_shared<Command>(std::move(action), std::move(enabled));
+    bind_read_only(std::move(name), [command] { return command; });
+    return command;
+}
+
 Value PropertyModel::get(std::string_view name) const {
     if (const auto property = properties_.find(name); property != properties_.end()) {
         return property->second.get();

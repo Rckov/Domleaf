@@ -27,22 +27,22 @@ Settings::Settings(domleaf::Application& app, Resources& resources, std::shared_
     bind_read_only("Platform", [platform = windows_version()] { return platform; });
     bind_read_only("Version", [] { return std::string(TASKMGR_VERSION); });
     expose("Preferences", preferences_model_);
-    command("SetLanguage", [this](const Value& value) {
+    bind_command("SetLanguage", [this](const Value& value) {
         auto next = preferences_;
         next.language = string(value);
         change(std::move(next));
     });
-    command("SetTheme", [this](const Value& value) {
+    bind_command("SetTheme", [this](const Value& value) {
         auto next = preferences_;
         next.theme = string(value);
         change(std::move(next));
     });
-    command("SetInterval", [this](const Value& value) {
+    bind_command("SetInterval", [this](const Value& value) {
         auto next = preferences_;
         next.interval = static_cast<int>(std::get<std::int64_t>(value));
         change(std::move(next));
     });
-    command("SetBitRates", [this](const Value& value) {
+    bind_command("SetBitRates", [this](const Value& value) {
         auto next = preferences_;
         next.bit_rates = std::get<bool>(value);
         change(std::move(next));

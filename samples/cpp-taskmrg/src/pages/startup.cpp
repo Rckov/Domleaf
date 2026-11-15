@@ -11,11 +11,11 @@ Startup::Startup(domleaf::Application& app, ModelPtr strings)
     bind_read_only("Strings", [strings = std::move(strings)] { return strings; });
     expose("Entries", rows_);
     bind_search(search_, [this] { refresh(); });
-    command("Refresh", [this](const Value&) {
+    bind_command("Refresh", [this](const Value&) {
         entries_ = read_startup();
         refresh();
     });
-    command("OpenSettings", [](const Value&) { open_target("ms-settings:startupapps"); });
+    bind_command("OpenSettings", [](const Value&) { open_target("ms-settings:startupapps"); });
     refresh();
 }
 

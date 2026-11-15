@@ -4,7 +4,7 @@ use std::rc::Rc;
 use blitz_dom::{NodeData, NodeId};
 use blitz_html::HtmlDocument;
 
-use super::expression::{Expr, Placeholder, Template, parse_placeholder, parse_template};
+use super::expression::{Expr, Part, Placeholder, Template, parse_placeholder, parse_template};
 use crate::dom;
 
 pub(crate) struct Problem {
@@ -16,6 +16,7 @@ pub(crate) struct Problem {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum EventKind {
     Click,
+    DoubleClick,
     Input,
     Focus,
     Blur,
@@ -84,6 +85,7 @@ pub(crate) const MENU_TARGET: &str = "target";
 fn event_kind(attribute: &str) -> Option<EventKind> {
     match attribute {
         "onclick" => Some(EventKind::Click),
+        "ondblclick" => Some(EventKind::DoubleClick),
         "oninput" => Some(EventKind::Input),
         "onfocus" => Some(EventKind::Focus),
         "onblur" => Some(EventKind::Blur),
@@ -138,7 +140,8 @@ impl Compiler<'_> {
         let element = match &entry.data {
             NodeData::Text(text) => {
                 match parse_template(&text.content) {
-                    Ok(Some(template)) => {
+                    Ok(Some(mut template)) => {
+                        self.validate_two_way(&mut template, false, "text", &text.content);
                         specs.push(Spec {
                             root,
                             path: path.clone(),
@@ -270,7 +273,7 @@ impl Compiler<'_> {
         specs: &mut Vec<Spec>,
         strips: &mut Vec<Strip>,
     ) {
-        let template = match parse_template(value) {
+        let mut template = match parse_template(value) {
             Ok(Some(template)) => template,
             Ok(None) => return,
             Err(message) => {
@@ -282,6 +285,16 @@ impl Compiler<'_> {
                 return;
             }
         };
+        let supports_two_way = template.single().is_some()
+            && ((name == "value"
+                && (matches!(tag, "input" | "textarea") || SELECTIONS.contains(&tag)))
+                || (name == "checked" && tag == "input"));
+        self.validate_two_way(
+            &mut template,
+            supports_two_way,
+            &format!("attribute {name}"),
+            value,
+        );
         let markup: Rc<str> = Rc::from(value);
         let kind = if let Some(kind) = event_kind(name) {
             let Some(placeholder) = template.single() else {
@@ -333,9 +346,10 @@ impl Compiler<'_> {
         contents: Option<NodeId>,
     ) -> Option<IfSpec> {
         let condition = match parse_template(declaration) {
-            Ok(Some(template)) => template
-                .single()
-                .map(|placeholder| placeholder.expr.clone()),
+            Ok(Some(mut template)) => {
+                self.validate_two_way(&mut template, false, "attribute if", declaration);
+                template.single().map(|placeholder| placeholder.expr.clone())
+            }
             Ok(None) => None,
             Err(message) => {
                 self.problems.push(Problem {
@@ -377,14 +391,23 @@ impl Compiler<'_> {
             markup: declaration.to_owned(),
             message,
         };
-        let Some((variable, expression)) = declaration.split_once(" in ") else {
+        let parts = declaration
+            .trim()
+            .split_once(char::is_whitespace)
+            .and_then(|(variable, rest)| {
+                let expression = rest.trim_start().strip_prefix("in")?;
+                expression
+                    .starts_with(char::is_whitespace)
+                    .then_some((variable, expression.trim_start()))
+            });
+        let Some((variable, expression)) = parts else {
             self.problems
                 .push(problem("expected 'item in Collection'".to_owned()));
             return None;
         };
-        let variable = variable.trim();
         if !variable.starts_with(|c: char| c.is_alphabetic() || c == '_')
             || !variable.chars().all(|c| c.is_alphanumeric() || c == '_')
+            || matches!(variable, "true" | "false" | "null")
         {
             self.problems
                 .push(problem(format!("'{variable}' is not a variable name")));
@@ -448,7 +471,11 @@ impl Compiler<'_> {
         let roots = if item_height.is_some() {
             let elements: Vec<NodeId> = roots
                 .into_iter()
-                .filter(|root| !is_whitespace_text(document, *root))
+                .filter(|root| match document.get_node(*root).map(|node| &node.data) {
+                    Some(NodeData::Comment { .. }) => false,
+                    Some(NodeData::Text(text)) => !text.content.trim().is_empty(),
+                    _ => true,
+                })
                 .collect();
             let single_element = elements.len() == 1
                 && document
@@ -474,13 +501,32 @@ impl Compiler<'_> {
             children,
         })
     }
-}
 
-fn is_whitespace_text(document: &HtmlDocument, node: NodeId) -> bool {
-    matches!(
-        document.get_node(node).map(|node| &node.data),
-        Some(NodeData::Text(text)) if text.content.trim().is_empty()
-    )
+    fn validate_two_way(
+        &mut self,
+        template: &mut Template,
+        supported: bool,
+        source: &str,
+        markup: &str,
+    ) {
+        if supported {
+            return;
+        }
+        let mut invalid = false;
+        for part in &mut template.parts {
+            if let Part::Placeholder(placeholder) = part {
+                invalid |= placeholder.two_way;
+                placeholder.two_way = false;
+            }
+        }
+        if invalid {
+            self.problems.push(Problem {
+                source: source.to_owned(),
+                markup: markup.to_owned(),
+                message: "two-way binding requires a single placeholder in input or textarea value, input checked, or a selection value".to_owned(),
+            });
+        }
+    }
 }
 
 pub(crate) fn node_at(document: &HtmlDocument, root: NodeId, path: &[usize]) -> Option<NodeId> {
