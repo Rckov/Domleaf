@@ -6,7 +6,7 @@ namespace Domleaf;
 /// An element or text node borrowed from a Document callback. Deleted nodes cannot be used.
 /// Attribute operations require an element; invalid selectors and tree operations throw DomleafException.
 /// </summary>
-public sealed unsafe class Node
+public sealed unsafe class Node : IEquatable<Node>
 {
     private readonly Document _document;
     private readonly ulong _id;
@@ -16,6 +16,19 @@ public sealed unsafe class Node
         _document = document;
         _id = id;
     }
+
+    /// <summary>Compares node identity within one document callback, even after the callback ends.</summary>
+    public bool Equals(Node? other) =>
+        other is not null && ReferenceEquals(_document, other._document) && _id == other._id;
+
+    public override bool Equals(object? obj) => obj is Node other && Equals(other);
+
+    public override int GetHashCode() => HashCode.Combine(_document, _id);
+
+    public static bool operator ==(Node? left, Node? right) =>
+        ReferenceEquals(left, right) || (left is not null && left.Equals(right));
+
+    public static bool operator !=(Node? left, Node? right) => !(left == right);
 
     /// <summary>The element tag, or an empty string for a text node.</summary>
     public string TagName

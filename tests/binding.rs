@@ -17,6 +17,7 @@ enum Field {
     Null,
     Bool(bool),
     Int(i64),
+    Float(f64),
     Text(String),
     Object(u64),
 }
@@ -40,6 +41,11 @@ struct FakeHost {
     next: Cell<u64>,
     event_handler: RefCell<Option<Box<EventCallback>>>,
     event_snapshots: RefCell<Vec<Event>>,
+    component_models: RefCell<Vec<u64>>,
+    component_attributes: RefCell<Vec<Vec<(String, String)>>>,
+    component_writes: RefCell<Vec<(u64, String)>>,
+    fail_component_writes: Cell<bool>,
+    shared_component: Cell<Option<u64>>,
 }
 
 impl FakeHost {
@@ -55,6 +61,11 @@ impl FakeHost {
             next: Cell::new(1),
             event_handler: RefCell::default(),
             event_snapshots: RefCell::default(),
+            component_models: RefCell::default(),
+            component_attributes: RefCell::default(),
+            component_writes: RefCell::default(),
+            fail_component_writes: Cell::new(false),
+            shared_component: Cell::new(None),
         })
     }
 
@@ -105,6 +116,7 @@ impl FakeHost {
             Field::Null => Value::Null,
             Field::Bool(value) => Value::Bool(*value),
             Field::Int(value) => Value::Int(*value),
+            Field::Float(value) => Value::Float(*value),
             Field::Text(value) => Value::Text(value.clone()),
             Field::Object(id) => self.object(*id),
         }
@@ -133,10 +145,19 @@ impl ModelHost for FakeHost {
     }
 
     fn set_property(&self, object: u64, name: &str, value: &Value) -> Result<(), String> {
+        if self.component_models.borrow().contains(&object) {
+            if self.fail_component_writes.get() {
+                return Err("component setter rejected the value".to_owned());
+            }
+            self.component_writes.borrow_mut().push((object, name.to_owned()));
+        }
         let field = match value {
+            Value::Null => Field::Null,
+            Value::Bool(value) => Field::Bool(*value),
+            Value::Int(value) => Field::Int(*value),
+            Value::Float(value) => Field::Float(*value),
             Value::Text(text) => Field::Text(text.clone()),
             Value::Object(item) => Field::Object(item.id()),
-            _ => return Err("expected text or an object".to_owned()),
         };
         self.set(object, name, field);
         Ok(())
@@ -227,7 +248,10 @@ impl ModelHost for FakeHost {
             .find(|(name, _)| name == "title")
             .map(|(_, value)| value.clone())
             .unwrap_or_default();
-        let model = self.model(&[("Title", Field::Text(title))]);
+        let model = self.shared_component.get().unwrap_or_else(||
+            self.model(&[("Title", Field::Text(title)), ("Item", Field::Null), ("Enabled", Field::Bool(false))]));
+        self.component_models.borrow_mut().push(model);
+        self.component_attributes.borrow_mut().push(attributes.to_vec());
         Ok(Some(self.object(model)))
     }
 
@@ -835,6 +859,184 @@ fn components_come_from_linked_files() {
     assert!(bound.nodes("#title").is_empty());
     drop(bound);
     assert_eq!(host.live_references(), 0);
+}
+
+#[test]
+fn short_bind_attributes_write_before_commands_and_reject_conflicts() {
+    for attributes in ["bind:value='Search' oninput='{Run(Search)}'", "oninput='{Run(Search)}' bind:value='Search'"] {
+        let host = FakeHost::new();
+        let command = host.add(Object::Command);
+        let root = host.model(&[("Search", Field::Text(String::new())), ("Run", Field::Object(command))]);
+        let mut bound = bound_with(&format!("<input {attributes}>"), "input{width:100px;height:40px}", &host, root, Files::default());
+        bound.click(20.0, 20.0);
+        bound.key(Key::Character("z".to_owned()));
+        assert_eq!(host.field(root, "Search").as_deref(), Some("z"));
+        assert_eq!(*host.executed.borrow(), [(command, "z".to_owned())]);
+        assert!(bound.problems().is_empty());
+    }
+    for attributes in ["value='fixed' bind:value='Search'", "bind:value='Search' value='fixed'"] {
+        let host = FakeHost::new();
+        let root = host.model(&[("Search", Field::Text("original".to_owned()))]);
+        let mut bound = bound_with(&format!("<input id='input' {attributes}>"), "input{width:100px;height:40px}", &host, root, Files::default());
+        assert_eq!(bound.attribute("input", "value").as_deref(), Some("fixed"));
+        bound.click(20.0, 20.0);
+        bound.key(Key::Character("z".to_owned()));
+        assert_eq!(host.field(root, "Search").as_deref(), Some("original"));
+        assert_eq!(bound.problems().len(), 1);
+        assert!(bound.problems()[0].contains("conflicts"));
+    }
+}
+
+#[test]
+fn short_bind_checked_and_selection_keep_existing_control_semantics() {
+    let host = FakeHost::new();
+    let root = host.model(&[("Enabled", Field::Bool(false)), ("Current", Field::Null)]);
+    let mut bound = bound_with(
+        "<input id='check' type='checkbox' bind:checked='Enabled'><list-box id='list' bind:value='Current'><list-item value='first'>First</list-item></list-box>",
+        "input{position:absolute;left:0;top:0;width:30px;height:30px}list-box{position:absolute;left:0;top:50px;width:150px}list-item{height:30px}",
+        &host, root, Files::default(),
+    );
+    bound.click(15.0, 15.0);
+    assert_eq!(host.field(root, "Enabled").as_deref(), Some("true"));
+    bound.click(20.0, 65.0);
+    assert_eq!(host.field(root, "Current").as_deref(), Some("first"));
+    assert!(bound.problems().is_empty());
+}
+
+#[test]
+fn component_parameters_initialize_typed_values_and_update_without_model_notifications() {
+    let host = FakeHost::new();
+    let item = host.model(&[("Name", Field::Text("row".to_owned()))]);
+    let root = host.model(&[("Heading", Field::Text("first".to_owned())), ("Current", Field::Object(item)), ("Enabled", Field::Bool(true))]);
+    let files = Files(HashMap::from([("memory:/views/card.html".to_owned(),
+        "<component name='x-card' parameters='Title Item Enabled'><template><h2 id='title'>{Title}</h2><p id='item'>{Item.Name}</p><p id='enabled'>{Enabled ? 'yes' : 'no'}</p></template></component>".to_owned())]));
+    let mut bound = bound_with(
+        "<link rel='component' href='card.html'><x-card id='card' title='prefix {Heading}' item='{Current}' enabled='{Enabled}'></x-card>",
+        "", &host, root, files,
+    );
+    let child = host.component_models.borrow()[0];
+    assert_eq!(bound.text("title"), "prefix first");
+    assert_eq!(bound.text("item"), "row");
+    assert_eq!(bound.text("enabled"), "yes");
+    assert_eq!(host.object_field(child, "Item"), Some(item));
+    assert!(host.component_attributes.borrow()[0].iter().any(|(name, value)| name == "title" && value == "prefix first"));
+    host.set(root, "Heading", Field::Text("second".to_owned()));
+    bound.changed(root, Some("Heading"));
+    assert_eq!(bound.text("title"), "prefix second");
+    assert_eq!(bound.attribute("card", "title").as_deref(), Some("prefix second"));
+    assert_eq!(host.component_models.borrow().len(), 1);
+    let writes = host.component_writes.borrow().len();
+    bound.changed(root, Some("Heading"));
+    assert_eq!(host.component_writes.borrow().len(), writes);
+    host.set(root, "Current", Field::Null);
+    bound.changed(root, Some("Current"));
+    assert_eq!(host.object_field(child, "Item"), None);
+    assert_eq!(bound.text("item"), "");
+    assert!(bound.problems().is_empty());
+}
+
+#[test]
+fn component_parameters_follow_reused_rows_and_release_removed_dependencies() {
+    let host = FakeHost::new();
+    let first = host.model(&[("Name", Field::Text("first".to_owned()))]);
+    let second = host.model(&[("Name", Field::Text("second".to_owned()))]);
+    let list = host.add(Object::List(vec![Field::Object(first)]));
+    let root = host.model(&[("Rows", Field::Object(list))]);
+    let files = Files(HashMap::from([("memory:/views/card.html".to_owned(),
+        "<component name='x-card' parameters='Title Item'><template><h2 id='title'>{Title}</h2><p id='item'>{Item.Name}</p></template></component>".to_owned())]));
+    let mut bound = bound_with(
+        "<link rel='component' href='card.html'><template each='row in Rows'><x-card id='card' title='{row.Name}' item='{row}'></x-card></template>",
+        "", &host, root, files,
+    );
+    let child = host.component_models.borrow()[0];
+    host.objects.borrow_mut().insert(list, Object::List(vec![Field::Object(second)]));
+    bound.changed(list, None);
+    assert_eq!(host.component_models.borrow().as_slice(), [child]);
+    assert_eq!(host.object_field(child, "Item"), Some(second));
+    assert_eq!(bound.text("title"), "second");
+    assert_eq!(bound.text("item"), "second");
+    assert_eq!(host.references.borrow()[&first], 0);
+    host.objects.borrow_mut().insert(list, Object::List(Vec::new()));
+    bound.changed(list, None);
+    assert!(bound.nodes("#card").is_empty());
+    assert_eq!(host.references.borrow()[&child], 0);
+    assert_eq!(host.references.borrow()[&second], 0);
+    let reads = host.reads.get();
+    bound.changed(second, Some("Name"));
+    assert_eq!(host.reads.get(), reads);
+    assert!(bound.problems().is_empty());
+}
+
+#[test]
+fn component_parameters_recover_after_setter_and_expression_failures() {
+    let host = FakeHost::new();
+    let root = host.model(&[("Heading", Field::Text("first".to_owned()))]);
+    let files = Files(HashMap::from([("memory:/views/card.html".to_owned(),
+        "<component name='x-card' parameters='Title Item'><template><h2 id='title'>{Title}</h2></template></component>".to_owned())]));
+    let mut bound = bound_with("<link rel='component' href='card.html'><x-card title='{Heading | upper}'></x-card>", "", &host, root, files);
+    let child = host.component_models.borrow()[0];
+    assert_eq!(bound.text("title"), "FIRST");
+    assert!(!host.component_writes.borrow().iter().any(|(_, name)| name == "Item"));
+    host.fail_component_writes.set(true);
+    host.set(root, "Heading", Field::Text("second".to_owned()));
+    bound.changed(root, Some("Heading"));
+    assert_eq!(bound.text("title"), "FIRST");
+    assert_eq!(host.field(child, "Title").as_deref(), Some("FIRST"));
+    host.fail_component_writes.set(false);
+    bound.changed(root, Some("Heading"));
+    assert_eq!(bound.text("title"), "SECOND");
+    host.set(root, "Heading", Field::Bool(false));
+    bound.changed(root, Some("Heading"));
+    assert_eq!(bound.text("title"), "SECOND");
+    host.set(root, "Heading", Field::Text("third".to_owned()));
+    bound.changed(root, Some("Heading"));
+    assert_eq!(bound.text("title"), "THIRD");
+    assert!(bound.problems().iter().any(|problem| problem.contains("component setter rejected")));
+    assert!(bound.problems().iter().any(|problem| problem.contains("cannot convert with upper")));
+}
+
+#[test]
+fn component_parameters_reject_ambiguous_metadata_and_two_way_inputs() {
+    for parameters in ["Title title", "Item.Name", "true", "Title {Item}"] {
+        let host = FakeHost::new();
+        let root = host.model(&[]);
+        let files = Files(HashMap::from([("memory:/views/card.html".to_owned(),
+            format!("<component name='x-card' parameters='{parameters}'><template><p>invalid</p></template></component>"))]));
+        let bound = bound_with("<link rel='component' href='card.html'><x-card title='value'></x-card>", "", &host, root, files);
+        assert!(host.component_models.borrow().is_empty());
+        assert!(bound.problems().iter().any(|problem| problem.contains("unique property name")));
+    }
+    let host = FakeHost::new();
+    let root = host.model(&[("Heading", Field::Text("first".to_owned()))]);
+    let files = Files(HashMap::from([("memory:/views/card.html".to_owned(),
+        "<component name='x-card' parameters='Title'><template><p id='title'>{Title}</p></template></component>".to_owned())]));
+    let bound = bound_with("<link rel='component' href='card.html'><x-card title='{Heading, mode=twoway}'></x-card>", "", &host, root, files);
+    assert!(host.component_writes.borrow().is_empty());
+    assert!(bound.problems().iter().any(|problem| problem.contains("one-way inputs")));
+}
+
+#[test]
+fn component_parameters_initialize_null_and_stabilize_shared_nan_models() {
+    let host = FakeHost::new();
+    let root = host.model(&[("Title", Field::Float(f64::NAN)), ("Item", Field::Null)]);
+    host.shared_component.set(Some(root));
+    let files = Files(HashMap::from([("memory:/views/card.html".to_owned(),
+        "<component name='x-card' parameters='Title Item'><template><p id='title'>{Title}</p></template></component>".to_owned())]));
+    let mut bound = bound_with("<link rel='component' href='card.html'><x-card title='{Title}' item='{Item}'></x-card>", "", &host, root, files);
+    assert_eq!(bound.text("title"), "NaN");
+    assert_eq!(host.component_writes.borrow().len(), 2);
+    bound.changed(root, None);
+    assert_eq!(host.component_writes.borrow().len(), 2);
+    assert!(bound.problems().is_empty());
+}
+
+#[test]
+fn short_bind_rejects_unsupported_targets_and_non_paths() {
+    let host = FakeHost::new();
+    let root = host.model(&[("Name", Field::Text("original".to_owned()))]);
+    let bound = bound("<div bind:value='Name'></div><input bind:placeholder='Name'><input bind:value='{Name}'><input bind:value='true'><input bind:value='Name, mode=twoway'>", &host, root);
+    assert_eq!(bound.problems().len(), 5);
+    assert_eq!(host.field(root, "Name").as_deref(), Some("original"));
 }
 
 #[test]

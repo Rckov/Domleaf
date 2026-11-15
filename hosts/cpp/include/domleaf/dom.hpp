@@ -16,9 +16,11 @@ class Document;
 class DomEvent;
 
 // Nodes belong to the supplying callback. Copies expire when it returns, and
-// deleted nodes cannot be used again. All operations require that callback's thread.
+// deleted nodes cannot be accessed again. DOM operations require that callback's thread.
+// Equality compares identity within one callback and remains valid after it returns.
 class Node {
 public:
+    bool operator==(const Node& other) const = default;
     std::optional<Node> query_selector(std::string_view selector) const;
     std::vector<Node> query_selector_all(std::string_view selector) const;
     std::optional<Node> parent() const;

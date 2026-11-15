@@ -45,7 +45,7 @@ public:
 
     explicit Command(Action action, Predicate enabled = {});
     template<class Callback>
-    requires std::invocable<Callback&, const Value&, DomEvent&>
+    requires std::invocable<Callback&, const Value&, DomEvent&> && (!std::invocable<Callback&, const Value&>)
     explicit Command(Callback action, Predicate enabled = {})
         : event_action_(std::move(action)), enabled_(std::move(enabled)) {
         if (!event_action_) {
@@ -101,6 +101,7 @@ public:
     // Return page or resource bytes for the given URI, or nullopt if it is missing.
     using ResourceLoader = std::function<std::optional<std::string>(std::string_view uri)>;
     // Component tags use ASCII case-insensitive matching; attribute keys are ASCII lowercase.
+    // Attributes are an initial string snapshot. Declared parameters are assigned after the factory returns.
     using Attributes = std::map<std::string, std::string, std::less<>>;
     using Component = std::function<ModelPtr(const Attributes&)>;
     using Converter = std::function<Value(const Value&)>;
