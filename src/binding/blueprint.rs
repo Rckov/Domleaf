@@ -383,7 +383,9 @@ impl Compiler<'_> {
             return None;
         };
         let variable = variable.trim();
-        if variable.is_empty() || !variable.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        if !variable.starts_with(|c: char| c.is_alphabetic() || c == '_')
+            || !variable.chars().all(|c| c.is_alphanumeric() || c == '_')
+        {
             self.problems
                 .push(problem(format!("'{variable}' is not a variable name")));
             return None;
