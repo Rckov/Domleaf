@@ -5,7 +5,7 @@ use blitz_dom::{LocalName, NodeId, ScrollBehavior, UserAgentStylesheet};
 use blitz_html::HtmlDocument;
 use keyboard_types::{Key, Modifiers, NamedKey};
 
-use crate::binding::{BindingSet, EventKind, Value};
+use crate::binding::{BindingSet, EventKind, Problem, Value};
 use crate::dom;
 
 mod popup;
@@ -169,19 +169,28 @@ impl Controls {
                     {
                         updates.push((node, "tabindex", Some("0")));
                     }
-                    let bindings = bindings.as_deref();
-                    let selected = self.selection(bindings, node);
+                    let selected = self.selection(bindings.as_deref(), node);
                     for item in items(document, node, item_kind) {
                         if item_kind == LIST_ITEM {
                             updates.push((item, "role", Some("option")));
                         }
-                        let on = selected.as_ref().is_some_and(|selected| {
-                            !matches!(selected, Value::Null)
-                                && item_value(document, bindings, item, node)
-                                    .equals(selected)
-                                    .unwrap_or(false)
-                        });
-                        updates.push((item, "aria-selected", on.then_some("true")));
+                        let on = match selected.as_ref() {
+                            None | Some(Value::Null) => Ok(false),
+                            Some(selected) => item_value(document, bindings.as_deref(), item, node)
+                                .equals(selected),
+                        };
+                        match on {
+                            Ok(on) => updates.push((item, "aria-selected", on.then_some("true"))),
+                            Err(message) => {
+                                if let Some(bindings) = bindings.as_deref_mut() {
+                                    bindings.problems.push(Problem {
+                                        source: "selection".to_owned(),
+                                        markup: kind.to_owned(),
+                                        message,
+                                    });
+                                }
+                            }
+                        }
                     }
                 }
                 COMBO_BOX => {
