@@ -13,6 +13,7 @@ public static class ModelConvert
     private static readonly Dictionary<Type, Func<string, object?>> s_parsers = new()
     {
         [typeof(string)] = text => text,
+        [typeof(char)] = text => char.TryParse(text, out char parsed) ? parsed : null,
         [typeof(sbyte)] = text => Number<sbyte>(text, NumberStyles.Integer),
         [typeof(byte)] = text => Number<byte>(text, NumberStyles.Integer),
         [typeof(short)] = text => Number<short>(text, NumberStyles.Integer),
