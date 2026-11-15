@@ -7,9 +7,10 @@ Domleaf renders HTML and CSS in a desktop window. Bind text and input fields to 
 ## Features
 
 - Bind text and attributes to model properties. Text fields, checkboxes and selection controls can write changes back to the model.
-- Connect clicks, input and focus events to application commands. The application determines when each command is available.
+- Connect keyboard, pointer, input and focus events to application commands. Read event details and cancel default actions when needed.
+- Query and update the DOM, focus elements and control scrolling from a scoped application callback.
 - Use templates to repeat content for a collection or show it conditionally. Virtualization is available for lists with fixed-height rows.
-- Build views with reusable components and controls such as lists, combo boxes, trees, tabs and menus. Style them with CSS.
+- Build views with reusable components, reactive inputs and controls such as lists, combo boxes, trees, tabs and menus. Style them with CSS.
 
 ## Markup example
 
@@ -19,7 +20,7 @@ This view renders one row per item in `Processes`. Right-click a row and choose 
 <section class="processes">
     <h2>Processes</h2>
     <label for="process-query">Search</label>
-    <input id="process-query" type="text" value="{Query, mode=twoway}">
+    <input id="process-query" type="text" bind:value="Query">
 
     <template each="process in Processes">
         <div class="process-row" context-menu="process-actions">
@@ -81,7 +82,7 @@ The default application reads embedded resources from the managed entry assembly
 
 Create only one application per process and dispose it on its UI thread after the loop ends. `Window` options and `DataContext` are set before `Show`; multiple windows can share the application. `Window.Close()` closes an individual window, while `Application.Quit()` requests that the loop end and closes all remaining windows. Call both on the UI thread, or use `application.Dispatcher.Post` from a worker. `Quit` does not interrupt the current callback or replace disposal. The application retains bound models but does not dispose application-owned models or services.
 
-Mark models with `[BindableModel]`, raise `INotifyPropertyChanged` for changed properties, and use `ObservableCollection<T>` for changing lists. Custom item models also need `[BindableModel]`. Models must be top-level, non-generic, non-static classes and cannot be file-local. Bindings read public instance properties; two-way bindings require a public non-init setter. An event binding resolves an `ICommand`, `Action` or `Action<object?>` property. A synchronous method can be exposed as a method-group property, such as `public Action Quit => application.Quit`. The starter keeps `ICommand` for its `LoadFiles` availability check; existing command libraries can be used without a required MVVM dependency. See [actions in application code](docs/MARKUP.md#actions-in-application-code) for both languages.
+Mark models with `[BindableModel]`, raise `INotifyPropertyChanged` for changed properties, and use `ObservableCollection<T>` for changing lists. Custom item models also need `[BindableModel]`. Models must be top-level, non-generic, non-static classes and cannot be file-local. Bindings read public instance properties; two-way bindings require a public non-init setter. An event binding resolves an `ICommand`, `Action`, `Action<object?>` or `Action<DomEvent>` property. A synchronous method can be exposed as a method-group property, such as `public Action Quit => application.Quit`. The starter keeps `ICommand` for its `LoadFiles` availability check; existing command libraries can be used without a required MVVM dependency. See [actions in application code](docs/MARKUP.md#actions-in-application-code) for both languages.
 
 HTML and CSS are embedded with path names such as `Views/MainView.html`. The template includes the flat `Views/*.html` and `Views/*.css` files automatically; adjust the project resource items when adding other directories or assets. Relative links resolve from the page URI. `MainView.html` loads `FolderResults.html`, and `AddComponent("folder-results", _ => model)` explicitly gives that component the shared model. See the [markup reference](docs/MARKUP.md) for expressions, writable bindings, controls and component contexts.
 

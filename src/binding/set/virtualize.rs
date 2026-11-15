@@ -38,11 +38,20 @@ impl Virtual {
         self.list.as_ref().map_or(0, |list| list.length)
     }
 
+    pub(super) fn missing(&self, document: &HtmlDocument) -> bool {
+        self.spacers.as_ref().is_some_and(|spacers| {
+            [spacers.top, spacers.top_size, spacers.bottom, spacers.bottom_size]
+                .iter().any(|node| document.get_node(*node).is_none())
+        })
+    }
+
     pub(super) fn remove(self, document: &mut HtmlDocument) {
         if let Some(spacers) = self.spacers {
             let mut mutator = document.mutate();
             for node in [spacers.top, spacers.bottom] {
-                mutator.remove_and_drop_node(node);
+                if mutator.doc.get_node(node).is_some() {
+                    mutator.remove_and_drop_node(node);
+                }
             }
         }
     }

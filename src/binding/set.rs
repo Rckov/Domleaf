@@ -6,12 +6,13 @@ use blitz_dom::NodeId;
 use blitz_html::HtmlDocument;
 
 use super::blueprint::{
-    Blueprint, Compiler, EachSpec, EventKind, IfSpec, MENU_TARGET, Problem, SpecKind, node_at,
+    Blueprint, Compiler, ComponentInputSpec, EachSpec, EventKind, IfSpec, MENU_TARGET, Problem, SpecKind, node_at,
 };
 use super::eval::{Context, Dependency, Evaluator, List, ScopeNode, same_dependencies};
-use super::expression::{Expr, Placeholder, Template};
-use super::value::{ModelHost, Value};
+use super::expression::{Expr, Placeholder, Template, parse_placeholder};
+use super::value::{ModelHost, ObjectRef, Value};
 use crate::dom;
+use crate::{DomAccess, Event};
 
 mod tree;
 mod virtualize;
@@ -24,6 +25,7 @@ enum Target {
     Value(usize),
     Block(usize),
     Property(usize),
+    ComponentInput(usize),
 }
 
 struct ValueBinding {
@@ -43,6 +45,17 @@ struct PropertyBinding {
     context: Context,
     dependencies: Vec<Dependency>,
     value: Value,
+}
+
+struct ComponentInput {
+    node: NodeId,
+    model: ObjectRef,
+    name: Rc<str>,
+    template: Rc<Template>,
+    markup: Rc<str>,
+    context: Context,
+    dependencies: Vec<Dependency>,
+    applied: Option<Value>,
 }
 
 enum EventAction {
@@ -106,6 +119,8 @@ pub(crate) struct BindingSet {
     free_blocks: Vec<usize>,
     properties: Vec<Option<PropertyBinding>>,
     free_properties: Vec<usize>,
+    inputs: Vec<Option<ComponentInput>>,
+    free_inputs: Vec<usize>,
     index: HashMap<u64, HashMap<Rc<str>, HashSet<Target>>>,
     scopes: HashMap<u64, HashSet<Target>>,
     next_scope: u64,
@@ -117,6 +132,8 @@ pub(crate) struct BindingSet {
     menus: HashMap<NodeId, Rc<ScopeNode>>,
     rows: HashMap<NodeId, TreeEntry>,
     changed: bool,
+    removed_nodes: bool,
+    pending_focus: Vec<(Option<NodeId>, Option<NodeId>)>,
     pub(crate) problems: Vec<Problem>,
 }
 
@@ -135,6 +152,8 @@ impl BindingSet {
             free_blocks: Vec::new(),
             properties: Vec::new(),
             free_properties: Vec::new(),
+            inputs: Vec::new(),
+            free_inputs: Vec::new(),
             index: HashMap::new(),
             scopes: HashMap::new(),
             next_scope: 0,
@@ -146,14 +165,15 @@ impl BindingSet {
             menus: HashMap::new(),
             rows: HashMap::new(),
             changed: true,
+            removed_nodes: false,
+            pending_focus: Vec::new(),
             problems: Vec::new(),
         };
-        set.load_components(document, components);
+        let parameters = set.load_components(document, components);
         let root_node = document.root_node().id;
         let mut problems = Vec::new();
         let blueprint = Compiler {
-            components: &set.components,
-            component_names: &[],
+            components: &parameters,
             problems: &mut problems,
         }
         .compile(document, vec![root_node]);
@@ -185,14 +205,14 @@ impl BindingSet {
         links
     }
 
-    fn load_components(&mut self, document: &mut HtmlDocument, sources: &[(String, String)]) {
+    fn load_components(&mut self, document: &mut HtmlDocument, sources: &[(String, String)]) -> HashMap<String, Vec<Rc<str>>> {
         let mut definitions = Vec::new();
         for (uri, html) in sources {
             let mut mutator = document.mutate();
             let container = mutator.create_element(dom::html_name("div"), Vec::new());
             mutator.set_inner_html(container, html);
             drop(mutator);
-            let found = component_definitions(document, container);
+            let found = component_definitions(document, container, &mut self.problems);
             if found.is_empty() {
                 self.problems.push(Problem {
                     source: "component file".to_owned(),
@@ -202,18 +222,19 @@ impl BindingSet {
             }
             definitions.extend(found);
         }
-        let names: Vec<String> = definitions.iter().map(|(name, _)| name.clone()).collect();
-        for (name, roots) in definitions {
+        let parameters: HashMap<String, Vec<Rc<str>>> = definitions.iter()
+            .map(|(name, parameters, _)| (name.clone(), parameters.clone())).collect();
+        for (name, _, roots) in definitions {
             let mut problems = Vec::new();
             let blueprint = Compiler {
-                components: &self.components,
-                component_names: &names,
+                components: &parameters,
                 problems: &mut problems,
             }
             .compile(document, roots);
             self.problems.append(&mut problems);
             self.components.insert(name, Rc::new(blueprint));
         }
+        parameters
     }
 
     pub(crate) fn invalidate(&mut self, object: u64, property: Option<&str>) {
@@ -238,6 +259,82 @@ impl BindingSet {
         !self.dirty.is_empty()
     }
 
+    pub(crate) fn prune_missing(&mut self, document: &mut HtmlDocument) {
+        self.removed_nodes = false;
+        let mut removed = Vec::new();
+        for (id, binding) in self.values.iter().enumerate() {
+            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
+                removed.push(Target::Value(id));
+            }
+        }
+        for (id, binding) in self.properties.iter().enumerate() {
+            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
+                removed.push(Target::Property(id));
+            }
+        }
+        for (id, binding) in self.inputs.iter().enumerate() {
+            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
+                removed.push(Target::ComponentInput(id));
+            }
+        }
+        for (id, block) in self.blocks.iter().enumerate() {
+            if block.as_ref().is_some_and(|block| document.get_node(block.anchor).is_none()) {
+                removed.push(Target::Block(id));
+            }
+        }
+        for target in removed {
+            self.remove_target(document, target);
+            self.changed = true;
+        }
+        for id in 0..self.blocks.len() {
+            let Some(mut block) = self.blocks[id].take() else {
+                continue;
+            };
+            if block.virtualized.as_ref().is_some_and(|virtualized| virtualized.missing(document)) {
+                if let Some(virtualized) = block.virtualized.take() {
+                    virtualized.remove(document);
+                }
+                for entry in std::mem::take(&mut block.entries) {
+                    self.remove_entry(document, entry);
+                }
+                if let BlockKind::Each(spec) = &block.kind {
+                    block.virtualized = spec.item_height.map(Virtual::new);
+                }
+                self.dirty.push(Target::Block(id));
+            }
+            let mut entries = Vec::with_capacity(block.entries.len());
+            for entry in std::mem::take(&mut block.entries) {
+                if entry.nodes.iter().any(|node| document.get_node(*node).is_none()) {
+                    self.remove_entry(document, entry);
+                    self.dirty.push(Target::Block(id));
+                } else {
+                    entries.push(entry);
+                }
+            }
+            block.entries = entries;
+            self.blocks[id] = Some(block);
+        }
+        self.events.retain(|node, _| document.get_node(*node).is_some());
+        self.items.retain(|node, _| document.get_node(*node).is_some());
+        self.menus.retain(|node, _| document.get_node(*node).is_some());
+        self.rows.retain(|node, _| document.get_node(*node).is_some());
+    }
+
+    pub(crate) fn prune_events(&mut self, document: &mut HtmlDocument) {
+        if self.removed_nodes {
+            self.prune_missing(document);
+        }
+    }
+
+    pub(crate) fn flush_focus(&mut self, document: &mut HtmlDocument) {
+        while !self.pending_focus.is_empty() {
+            for (before, after) in std::mem::take(&mut self.pending_focus) {
+                self.focus_changed(document, before, after);
+            }
+        }
+        self.prune_events(document);
+    }
+
     pub(crate) fn take_changed(&mut self) -> bool {
         std::mem::take(&mut self.changed)
     }
@@ -259,6 +356,7 @@ impl BindingSet {
                 match target {
                     Target::Value(id) => self.refresh_value(document, *id),
                     Target::Property(id) => self.refresh_property(*id),
+                    Target::ComponentInput(id) => self.refresh_input(*id),
                     Target::Block(_) => {}
                 }
             }
@@ -267,13 +365,29 @@ impl BindingSet {
 
     pub(crate) fn handle_event(
         &mut self,
-        document: &HtmlDocument,
+        document: &mut HtmlDocument,
         target: NodeId,
         kind: EventKind,
         text: Option<&str>,
+    ) -> bool {
+        let mut event = Event::synthetic(kind, target.as_u64(), text);
+        self.dispatch_event(document, kind, &mut event, kind == EventKind::Click);
+        event.default_prevented
+    }
+
+    pub(crate) fn dispatch_event(
+        &mut self,
+        document: &mut HtmlDocument,
+        kind: EventKind,
+        event: &mut Event,
+        bubbles: bool,
     ) {
+        let target = NodeId::from_u64(event.target);
         let mut node = Some(target);
         while let Some(id) = node {
+            if document.get_node(id).is_none() {
+                return;
+            }
             let mut indices: Vec<usize> = self
                 .events
                 .get(&id)
@@ -285,8 +399,12 @@ impl BindingSet {
                 indices.sort_by_key(|index| {
                     matches!(self.events[&id][*index].action, EventAction::Command(_))
                 });
+                event.current_target = id.as_u64();
                 for index in indices {
-                    if let Err(message) = self.run_event(id, index, text) {
+                    if document.get_node(id).is_none() {
+                        break;
+                    }
+                    if let Err(message) = self.run_event(document, id, index, event) {
                         let markup = self.events[&id][index].markup.to_string();
                         self.problems.push(Problem {
                             source: format!("event {kind:?}"),
@@ -297,7 +415,7 @@ impl BindingSet {
                 }
                 return;
             }
-            if !matches!(kind, EventKind::Click | EventKind::DoubleClick) {
+            if !bubbles {
                 return;
             }
             node = document.get_node(id).and_then(|node| node.parent);
@@ -306,7 +424,7 @@ impl BindingSet {
 
     pub(crate) fn focus_changed(
         &mut self,
-        document: &HtmlDocument,
+        document: &mut HtmlDocument,
         before: Option<NodeId>,
         after: Option<NodeId>,
     ) {
@@ -328,7 +446,13 @@ impl BindingSet {
             .position(|event| event.kind == kind)
     }
 
-    fn run_event(&mut self, node: NodeId, index: usize, text: Option<&str>) -> Result<(), String> {
+    fn run_event(
+        &mut self,
+        document: &mut HtmlDocument,
+        node: NodeId,
+        index: usize,
+        snapshot: &mut Event,
+    ) -> Result<(), String> {
         let event = &self.events[&node][index];
         let mut dependencies = Vec::new();
         let mut evaluator = Evaluator {
@@ -341,7 +465,7 @@ impl BindingSet {
                 let Some(object) = owner.object_id() else {
                     return Err("the property owner is not an object".to_owned());
                 };
-                let text = text.unwrap_or_default();
+                let text = snapshot.value.as_str();
                 let binding = *binding;
                 self.host
                     .set_property(object, &path[path.len() - 1], &Value::Text(text.to_owned()))?;
@@ -358,7 +482,16 @@ impl BindingSet {
                 let (command, parameter) = command(&mut evaluator, &placeholder.expr, &event.context)?;
                 let id = command_id(&command)?;
                 if self.host.can_execute(id, &parameter)? {
-                    self.host.execute(id, &parameter)?;
+                    let before = document.get_focussed_node_id();
+                    let mut access = DomAccess::new(document);
+                    let result = self.host.execute_event(id, &parameter, snapshot, &mut access);
+                    self.removed_nodes |= access.has_removed_nodes();
+                    drop(access);
+                    let after = document.get_focussed_node_id();
+                    if before != after {
+                        self.pending_focus.push((before, after));
+                    }
+                    result?;
                 }
                 Ok(())
             }
@@ -555,8 +688,8 @@ impl BindingSet {
                     let kind = BlockKind::If(Rc::clone(spec));
                     targets.push(self.add_block(document, node, kind, context));
                 }
-                SpecKind::Component(tag) => {
-                    targets.extend(self.add_component(document, node, tag));
+                SpecKind::Component { tag, inputs } => {
+                    targets.extend(self.add_component(document, node, tag, inputs, context));
                 }
                 SpecKind::Menu(blueprint) => {
                     targets.extend(self.add_menu(document, node, blueprint, context));
@@ -571,6 +704,8 @@ impl BindingSet {
         document: &mut HtmlDocument,
         node: NodeId,
         tag: &str,
+        inputs: &[ComponentInputSpec],
+        parent: &Context,
     ) -> Vec<Target> {
         let Some(blueprint) = self.components.get(tag).cloned() else {
             return Vec::new();
@@ -605,6 +740,18 @@ impl BindingSet {
                 return Vec::new();
             }
         };
+        let mut targets = Vec::new();
+        if let Value::Object(object) = &model {
+            for input in inputs {
+                targets.push(self.add_input(node, object, input, parent));
+            }
+        } else if !inputs.is_empty() {
+            self.problems.push(Problem {
+                source: "component".to_owned(),
+                markup: tag.to_owned(),
+                message: "component parameters require an object model".to_owned(),
+            });
+        }
         let mut mutator = document.mutate();
         let clones: Vec<NodeId> = blueprint
             .roots
@@ -617,7 +764,8 @@ impl BindingSet {
             root: model,
             scope: None,
         };
-        self.instantiate(document, &blueprint, &clones, &context)
+        targets.extend(self.instantiate(document, &blueprint, &clones, &context));
+        targets
     }
 
     fn add_menu(
@@ -644,6 +792,66 @@ impl BindingSet {
             scope: Some(scope),
         };
         self.instantiate(document, blueprint, &roots, &context)
+    }
+
+    fn add_input(&mut self, node: NodeId, model: &ObjectRef, input: &ComponentInputSpec, context: &Context) -> Target {
+        let binding = ComponentInput {
+            node,
+            model: model.clone(),
+            name: Rc::clone(&input.name),
+            template: Rc::clone(&input.template),
+            markup: Rc::clone(&input.markup),
+            context: context.clone(),
+            dependencies: Vec::new(),
+            applied: None,
+        };
+        let id = match self.free_inputs.pop() {
+            Some(id) => {
+                self.inputs[id] = Some(binding);
+                id
+            }
+            None => {
+                self.inputs.push(Some(binding));
+                self.inputs.len() - 1
+            }
+        };
+        self.refresh_input(id);
+        Target::ComponentInput(id)
+    }
+
+    fn refresh_input(&mut self, id: usize) {
+        let Some(mut binding) = self.inputs.get_mut(id).and_then(Option::take) else {
+            return;
+        };
+        let capacity = binding.dependencies.len();
+        let previous = std::mem::replace(&mut binding.dependencies, Vec::with_capacity(capacity));
+        let mut evaluator = Evaluator {
+            host: &*self.host,
+            dependencies: &mut binding.dependencies,
+        };
+        let result = match binding.template.single() {
+            Some(placeholder) => evaluator.evaluate(&placeholder.expr, &binding.context),
+            None => evaluator.render(&binding.template, &binding.context).map(Value::Text),
+        };
+        self.reindex(Target::ComponentInput(id), &previous, &binding.dependencies);
+        drop(previous);
+        let result = result.and_then(|value| {
+            if !binding.applied.as_ref().is_some_and(|applied| applied.is_identical(&value)) {
+                self.host.set_property(binding.model.id(), &binding.name, &value)?;
+                self.invalidate(binding.model.id(), Some(&binding.name));
+                binding.applied = Some(value);
+                self.changed = true;
+            }
+            Ok(())
+        });
+        if let Err(message) = result {
+            self.problems.push(Problem {
+                source: format!("component parameter {}", binding.name),
+                markup: binding.markup.to_string(),
+                message,
+            });
+        }
+        self.inputs[id] = Some(binding);
     }
 
     fn add_value(
@@ -981,7 +1189,11 @@ impl BindingSet {
         let mut dropped = Vec::new();
         let mut mutator = document.mutate();
         for node in entry.nodes {
-            mutator.remove_and_drop_node_with(node, &mut |id| dropped.push(id));
+            if mutator.doc.get_node(node).is_some() {
+                mutator.remove_and_drop_node_with(node, &mut |id| dropped.push(id));
+            } else {
+                dropped.push(node);
+            }
         }
         drop(mutator);
         for node in &dropped {
@@ -1006,6 +1218,12 @@ impl BindingSet {
                     self.unindex(target, &binding.dependencies);
                     self.selections.remove(&binding.node);
                     self.free_properties.push(id);
+                }
+            }
+            Target::ComponentInput(id) => {
+                if let Some(binding) = self.inputs.get_mut(id).and_then(Option::take) {
+                    self.unindex(target, &binding.dependencies);
+                    self.free_inputs.push(id);
                 }
             }
             Target::Block(id) => {
@@ -1138,7 +1356,11 @@ fn apply(document: &mut HtmlDocument, binding: &ValueBinding, value: Option<&str
     }
 }
 
-fn component_definitions(document: &HtmlDocument, container: NodeId) -> Vec<(String, Vec<NodeId>)> {
+fn component_definitions(
+    document: &HtmlDocument,
+    container: NodeId,
+    problems: &mut Vec<Problem>,
+) -> Vec<(String, Vec<Rc<str>>, Vec<NodeId>)> {
     let mut definitions = Vec::new();
     let mut pending = vec![container];
     while let Some(node) = pending.pop() {
@@ -1156,7 +1378,27 @@ fn component_definitions(document: &HtmlDocument, container: NodeId) -> Vec<(Str
                     .flatten()
             });
             if let Some(contents) = contents.and_then(|contents| document.get_node(contents)) {
-                definitions.push((name.to_ascii_lowercase(), contents.children.to_vec()));
+                let declaration = element.attr(blitz_dom::LocalName::from("parameters")).unwrap_or_default();
+                let mut parameters = Vec::new();
+                let mut names = HashSet::new();
+                let mut valid = true;
+                for parameter in declaration.split_whitespace() {
+                    let identifier = matches!(parse_placeholder(parameter),
+                        Ok(Placeholder { expr: Expr::Path(path), two_way: false }) if path.len() == 1);
+                    if !identifier || !names.insert(parameter.to_ascii_lowercase()) {
+                        problems.push(Problem {
+                            source: format!("component {name} parameters"),
+                            markup: declaration.to_owned(),
+                            message: format!("'{parameter}' must be a unique property name (ignoring case)"),
+                        });
+                        valid = false;
+                        break;
+                    }
+                    parameters.push(Rc::from(parameter));
+                }
+                if valid {
+                    definitions.push((name.to_ascii_lowercase(), parameters, contents.children.to_vec()));
+                }
             }
             continue;
         }

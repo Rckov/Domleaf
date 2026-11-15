@@ -38,6 +38,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         Report = &Report,
         DispatchPosted = &DispatchPosted,
         WindowClosed = &WindowClosed,
+        UpdateDom = &UpdateDom,
     };
 
     public void Dispose() => _values.Dispose();
@@ -112,7 +113,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static byte Execute(nint userData, ulong command, NativeValue* parameter)
+    private static byte Execute(nint userData, ulong command, NativeValue* parameter, NativeEvent* nativeEvent, nint handle)
     {
         HostCallbacks host = From(userData);
         try
@@ -127,6 +128,24 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
                     break;
                 case Action<object?> action:
                     action(host._values.FromNative(parameter));
+                    break;
+                case Action<DomEvent> action:
+                    if (nativeEvent == null || handle == 0)
+                    {
+                        throw new InvalidOperationException("The command has no DOM event context.");
+                    }
+
+                    Document document = new(handle);
+                    DomEvent value = new(*nativeEvent, document, host._values.FromNative(parameter));
+                    try
+                    {
+                        action(value);
+                    }
+                    finally
+                    {
+                        nativeEvent->DefaultPrevented = value.DefaultPrevented ? (byte)1 : (byte)0;
+                        document.End();
+                    }
                     break;
             }
         }
@@ -312,6 +331,20 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
+    private static void UpdateDom(nint userData, ulong request, nint document)
+    {
+        HostCallbacks host = From(userData);
+        try
+        {
+            host._application.OnUpdateDom(request, document);
+        }
+        catch (Exception exception)
+        {
+            host._application.Fail(exception);
+        }
+    }
+
+    [UnmanagedCallersOnly]
     private static void Report(nint userData, NativeStringView problem)
     {
         HostCallbacks host = From(userData);
@@ -334,7 +367,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     private object Command(ulong id)
     {
         object command = Objects.Get(id);
-        return command is ICommand or Action or Action<object?>
+        return command is ICommand or Action or Action<object?> or Action<DomEvent>
             ? command
             : throw new InvalidOperationException($"'{command.GetType()}' is not a command.");
     }

@@ -20,6 +20,13 @@ protected:
     // Registers a read-only command property. Notify changes to its predicate with
     // Application::changed on the returned command.
     std::shared_ptr<Command> bind_command(std::string name, Command::Action action, Command::Predicate enabled = {});
+    template<class Callback>
+    requires std::invocable<Callback&, const Value&, DomEvent&> && (!std::invocable<Callback&, const Value&>)
+    std::shared_ptr<Command> bind_command(std::string name, Callback action, Command::Predicate enabled = {}) {
+        auto command = std::make_shared<Command>(std::move(action), std::move(enabled));
+        bind_read_only(std::move(name), [command] { return command; });
+        return command;
+    }
 
     // Supports bool, standard signed and unsigned integers, float, double, UTF-8 strings,
     // optional scalars, shared pointers to models, and Value. Integers exposed to a page

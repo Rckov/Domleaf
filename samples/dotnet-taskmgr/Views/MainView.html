@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html>
     <head>
         <title>Taskmgr</title>
@@ -87,9 +87,9 @@
                         <span class="dialog-icon icon icon-run"></span>
                         <h2>{Strings.DialogRunTitle}</h2>
                         <p>{Strings.DialogRunHint}</p>
-                        <input class="field" type="text" placeholder="{Strings.DialogRunPlaceholder}" value="{RunTask.Target, mode=twoway}">
+                        <input class="field" type="text" placeholder="{Strings.DialogRunPlaceholder}" bind:value="RunTask.Target">
                         <label class="check">
-                            <input type="checkbox" checked="{RunTask.Elevated, mode=twoway}">
+                            <input type="checkbox" bind:checked="RunTask.Elevated">
                             <span class="check-mark" aria-hidden="true"></span>
                             {Strings.DialogElevated}
                         </label>

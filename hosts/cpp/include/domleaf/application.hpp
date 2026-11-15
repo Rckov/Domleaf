@@ -1,6 +1,9 @@
 #pragma once
 
+#include <domleaf/dom.hpp>
+
 #include <cstddef>
+#include <concepts>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -10,6 +13,7 @@
 #include <string>
 #include <string_view>
 #include <variant>
+#include <utility>
 #include <vector>
 
 namespace domleaf {
@@ -36,14 +40,26 @@ public:
 class Command final : public Model {
 public:
     using Action = std::function<void(const Value&)>;
+    using EventAction = std::function<void(const Value&, DomEvent&)>;
     using Predicate = std::function<bool(const Value&)>;
 
     explicit Command(Action action, Predicate enabled = {});
+    template<class Callback>
+    requires std::invocable<Callback&, const Value&, DomEvent&> && (!std::invocable<Callback&, const Value&>)
+    explicit Command(Callback action, Predicate enabled = {})
+        : event_action_(std::move(action)), enabled_(std::move(enabled)) {
+        if (!event_action_) {
+            throw std::invalid_argument("A command requires an action.");
+        }
+    }
     bool can_execute(const Value& parameter) const;
+    // Event-aware commands require the overload supplying a live DOM event.
     void execute(const Value& parameter) const;
+    void execute(const Value& parameter, DomEvent& event) const;
 
 private:
     Action action_;
+    EventAction event_action_;
     Predicate enabled_;
 };
 
@@ -85,6 +101,7 @@ public:
     // Return page or resource bytes for the given URI, or nullopt if it is missing.
     using ResourceLoader = std::function<std::optional<std::string>(std::string_view uri)>;
     // Component tags use ASCII case-insensitive matching; attribute keys are ASCII lowercase.
+    // Attributes are an initial string snapshot. Declared parameters are assigned after the factory returns.
     using Attributes = std::map<std::string, std::string, std::less<>>;
     using Component = std::function<ModelPtr(const Attributes&)>;
     using Converter = std::function<Value(const Value&)>;
@@ -108,6 +125,9 @@ public:
     // The engine retains the root until it closes the page or discards the pending open.
     WindowId show(std::string_view uri, ModelPtr root = {}, const WindowOptions& options = {});
     void close(WindowId window);
+    // Always queued on the UI thread. Closed windows discard the callback. Document and
+    // node access expire when it returns; exceptions end run() like other posted actions.
+    void update_dom(WindowId window, std::function<void(Document&)> action);
     // Run once, returning when no windows or queued requests remain, or quit() is called.
     // Exceptions from commands, posted actions and event handlers end the loop
     // and are rethrown by run().

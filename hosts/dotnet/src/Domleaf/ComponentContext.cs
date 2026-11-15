@@ -1,7 +1,8 @@
 ﻿namespace Domleaf;
 
 /// <summary>
-/// The element a component model is created for.
+/// Initial string attributes of the element a component model is created for.
+/// Declared reactive parameters are assigned to the returned model after the factory runs.
 /// </summary>
 public sealed class ComponentContext
 {

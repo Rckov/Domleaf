@@ -19,7 +19,7 @@ extern "C" {
  * valid for the indicated operation and lengths must describe readable or writable memory.
  * A view may have a null data pointer only when its length is zero. */
 
-#define DOMLEAF_ABI_VERSION 6u
+#define DOMLEAF_ABI_VERSION 7u
 
 typedef uint32_t DomleafStatus;
 
@@ -43,6 +43,7 @@ typedef uint32_t DomleafStatus;
 #define DOMLEAF_CHROME_CUSTOM 1u
 
 typedef struct Domleaf Domleaf;
+typedef struct DomleafDocument DomleafDocument;
 
 typedef struct DomleafBytes {
     uint8_t *data;
@@ -71,10 +72,34 @@ typedef struct DomleafAttribute {
     DomleafStringView value;
 } DomleafAttribute;
 
+typedef struct DomleafNodes {
+    uint64_t *data;
+    size_t length;
+} DomleafNodes;
+
+typedef struct DomleafPoint { double x, y; } DomleafPoint;
+typedef struct DomleafRect { double x, y, width, height; } DomleafRect;
+
+/* Snapshot of the dispatched event. Only default_prevented is written back by the host;
+ * it takes effect only when cancelable is nonzero. Strings are borrowed for the callback.
+ * Modifiers: Shift=1, Control=2, Alt=4, Meta=8, CapsLock=16, NumLock=32, AltGraph=64.
+ * Pointer type: none=0, mouse=1, pen=2, touch=3. Delta mode: pixels=0, lines=1.
+ * Coordinates and geometry use CSS pixels; fields unrelated to this event are zero/empty. */
+typedef struct DomleafEvent {
+    DomleafStringView type, key, code, text, value;
+    uint64_t target, current_target, pointer_id;
+    uint32_t modifiers, location, pointer_type, buttons, delta_mode;
+    int32_t button;
+    double client_x, client_y, page_x, page_y, screen_x, screen_y, offset_x, offset_y;
+    double delta_x, delta_y, pressure, tangential_pressure, tilt_x, tilt_y, twist, altitude, azimuth;
+    uint8_t cancelable, default_prevented, repeat, is_composing, is_primary;
+} DomleafEvent;
+
 /* Functions through which the engine reaches the application; every function pointer is required.
  * Callbacks and user_data must remain valid until domleaf_free returns. Callbacks run on the
  * engine thread during domleaf_run; release also runs during domleaf_free for queued roots.
- * Callbacks do not nest; only the queueing operations listed above may be called from them.
+ * Callbacks do not nest. Queueing operations may be called from them; domleaf_dom_* operations
+ * may also use the document supplied to execute/update_dom during that callback only.
  * They must not unwind or throw across the ABI. Functions returning uint8_t return 1
  * on success and 0 on failure, after which the engine calls error_message. Text and bytes a
  * callback returns stay valid until the next callback. */
@@ -83,7 +108,8 @@ typedef struct DomleafHostCallbacks {
     uint8_t (*get_property)(void *user_data, uint64_t object, DomleafStringView name, DomleafValue *result);
     uint8_t (*set_property)(void *user_data, uint64_t object, DomleafStringView name, const DomleafValue *value);
     uint8_t (*can_execute)(void *user_data, uint64_t command, const DomleafValue *parameter, uint8_t *result);
-    uint8_t (*execute)(void *user_data, uint64_t command, const DomleafValue *parameter);
+    /* event/document are both null for execution without an event context. */
+    uint8_t (*execute)(void *user_data, uint64_t command, const DomleafValue *parameter, DomleafEvent *event, DomleafDocument *document);
     uint8_t (*convert)(void *user_data, DomleafStringView converter, const DomleafValue *value, DomleafValue *result);
     /* Writes the item count, or -1 when the object is not a collection. */
     uint8_t (*list_length)(void *user_data, uint64_t object, int64_t *result);
@@ -104,6 +130,9 @@ typedef struct DomleafHostCallbacks {
     /* Reports a window that was closed by the user, the page or domleaf_window_close, or that
      * could not be opened. */
     void (*window_closed)(void *user_data, uint64_t window);
+    /* Completes a queued DOM operation. A null document means the window has closed;
+     * release the request's callback without invoking it. */
+    void (*update_dom)(void *user_data, uint64_t request, DomleafDocument *document);
 } DomleafHostCallbacks;
 
 /* Sizes are CSS pixels. icon_path names an .ico file or is empty. */
@@ -155,6 +184,39 @@ DomleafStatus domleaf_quit(Domleaf *engine);
 DomleafStatus domleaf_model_changed(Domleaf *engine, uint64_t object, DomleafStringView property);
 /* Asks the engine thread to call dispatch_posted. */
 DomleafStatus domleaf_wake(Domleaf *engine);
+
+/* Queues a DOM callback on the engine thread. Request ids belong to the host.
+ * Requests still pending when the loop ends or the engine is freed are discarded without
+ * update_dom; the host must release their callback state. */
+DomleafStatus domleaf_window_update_dom(Domleaf *engine, uint64_t window, uint64_t request);
+
+/* Document and node ids are borrowed for the supplying callback and belong to that document.
+ * Use only on its engine thread. Never store the document pointer for a later callback.
+ * Queries return a snapshot; free nodes with domleaf_nodes_free and bytes with domleaf_bytes_free.
+ * Invalid selectors, deleted nodes and invalid tree operations return an error.
+ * Imperative changes do not write the model or compile new bindings; a binding refresh may
+ * overwrite its own values. Geometry is from the most recent layout.
+ * root=0 queries the document; node=0 clears focus or selects viewport scrolling.
+ * before=0 appends. Newly created detached nodes are discarded when the callback returns. */
+void domleaf_nodes_free(DomleafNodes nodes);
+DomleafStatus domleaf_dom_query(DomleafDocument *document, uint64_t root, DomleafStringView selector, uint8_t first_only, DomleafNodes *output);
+DomleafStatus domleaf_dom_parent(DomleafDocument *document, uint64_t node, uint64_t *output);
+DomleafStatus domleaf_dom_children(DomleafDocument *document, uint64_t node, DomleafNodes *output);
+DomleafStatus domleaf_dom_tag(DomleafDocument *document, uint64_t node, DomleafBytes *output);
+DomleafStatus domleaf_dom_get_text(DomleafDocument *document, uint64_t node, DomleafBytes *output);
+DomleafStatus domleaf_dom_set_text(DomleafDocument *document, uint64_t node, DomleafStringView text);
+DomleafStatus domleaf_dom_get_attribute(DomleafDocument *document, uint64_t node, DomleafStringView name, DomleafBytes *output, uint8_t *found);
+DomleafStatus domleaf_dom_set_attribute(DomleafDocument *document, uint64_t node, DomleafStringView name, DomleafStringView value);
+DomleafStatus domleaf_dom_remove_attribute(DomleafDocument *document, uint64_t node, DomleafStringView name);
+DomleafStatus domleaf_dom_create_element(DomleafDocument *document, DomleafStringView name, uint64_t *output);
+DomleafStatus domleaf_dom_create_text(DomleafDocument *document, DomleafStringView text, uint64_t *output);
+DomleafStatus domleaf_dom_insert(DomleafDocument *document, uint64_t parent, uint64_t child, uint64_t before);
+DomleafStatus domleaf_dom_remove(DomleafDocument *document, uint64_t node);
+DomleafStatus domleaf_dom_focus(DomleafDocument *document, uint64_t node);
+DomleafStatus domleaf_dom_rect(DomleafDocument *document, uint64_t node, DomleafRect *output);
+DomleafStatus domleaf_dom_scroll_position(DomleafDocument *document, uint64_t node, DomleafPoint *output);
+DomleafStatus domleaf_dom_scroll_to(DomleafDocument *document, uint64_t node, double x, double y);
+DomleafStatus domleaf_dom_scroll_into_view(DomleafDocument *document, uint64_t node);
 
 #ifdef __cplusplus
 }

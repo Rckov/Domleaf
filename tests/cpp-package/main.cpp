@@ -15,7 +15,12 @@ static_assert(offsetof(DomleafValue, object) == 40);
 static_assert(sizeof(DomleafAttribute) == 32);
 static_assert(sizeof(DomleafWindowOptions) == 56);
 static_assert(offsetof(DomleafWindowOptions, icon_path) == 40);
-static_assert(sizeof(DomleafHostCallbacks) == 144);
+static_assert(sizeof(DomleafHostCallbacks) == 152);
+static_assert(sizeof(DomleafEvent) == 272);
+static_assert(offsetof(DomleafEvent, target) == 80);
+static_assert(offsetof(DomleafEvent, modifiers) == 104);
+static_assert(offsetof(DomleafEvent, client_x) == 128);
+static_assert(offsetof(DomleafEvent, cancelable) == 264);
 
 int main() {
     if (domleaf_abi_version() != DOMLEAF_ABI_VERSION) return 1;

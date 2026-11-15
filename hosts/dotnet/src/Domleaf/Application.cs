@@ -15,6 +15,8 @@ public sealed class Application : IDisposable
     private readonly Dictionary<string, Func<object?, object?>> _converters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Func<ComponentContext, object>> _components = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<ulong, Window> _windows = [];
+    private readonly Dictionary<ulong, Action<Document>> _domUpdates = [];
+    private ulong _lastDomRequest;
     private readonly HostCallbacks _callbacks;
     private readonly GCHandle _handle;
     private readonly NativeCore _core;
@@ -242,6 +244,40 @@ public sealed class Application : IDisposable
         _core.CloseWindow(window.Id);
     }
 
+    internal void UpdateDom(Window window, Action<Document> update)
+    {
+        VerifyActive();
+        ulong request = checked(++_lastDomRequest);
+        _domUpdates.Add(request, update);
+        try
+        {
+            _core.UpdateDom(window.Id, request);
+        }
+        catch
+        {
+            _domUpdates.Remove(request);
+            throw;
+        }
+    }
+
+    internal void OnUpdateDom(ulong request, nint handle)
+    {
+        if (!_domUpdates.Remove(request, out Action<Document>? update) || handle == 0)
+        {
+            return;
+        }
+
+        Document document = new(handle);
+        try
+        {
+            update(document);
+        }
+        finally
+        {
+            document.End();
+        }
+    }
+
     internal object? Convert(string name, object? value) => _converters.TryGetValue(name, out Func<object?, object?>? converter)
         ? converter(value)
         : throw new InvalidOperationException($"Value converter '{name}' is not registered.");
@@ -305,6 +341,7 @@ public sealed class Application : IDisposable
 
         _ended = true;
         Dispatcher.Stop();
+        _domUpdates.Clear();
         Window[] open = [.. _windows.Values];
         _windows.Clear();
         ExceptionDispatchInfo? failure = null;

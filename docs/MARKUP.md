@@ -23,8 +23,9 @@ Expressions in braces are Domleaf bindings, not JavaScript. Start with ordinary 
 ## Attributes
 
 - `hidden="{!Expanded}"` is present only while the value is true. The same works for `checked`, `disabled`, `selected`, `readonly`, and `multiple`.
-- `value="{Query, mode=twoway}"` writes what the user types back to the property.
-- `checked="{Enabled, mode=twoway}"` on a checkbox shows the property and writes the user's choice back.
+- `bind:value="Query"` shows the property and writes what the user types back to it.
+- `bind:checked="Enabled"` on a checkbox shows the property and writes the user's choice back.
+- These attributes take a writable property path, such as `bind:value="item.Name"`, without braces. The existing `value="{Query, mode=twoway}"` and `checked="{Enabled, mode=twoway}"` syntax remains supported. Use one form per attribute; combining `value` with `bind:value`, or `checked` with `bind:checked`, reports a conflict and ignores the `bind:` attribute. Invalid paths or unsupported `bind:` targets report a problem and create no binding.
 - `onclick="{Save}"` runs a command on click if the command allows it.
 - `onclick="{Remove(item)}"` runs a command with an argument.
 - A click goes to the nearest element with `onclick`, starting from the clicked one.
@@ -55,7 +56,7 @@ internal sealed class MainModel(Domleaf.Application application)
 <button onclick="{Quit}">Exit</button>
 ```
 
-Pass the model as the window's `DataContext`. `Action` ignores the markup argument; `Action<object?>` receives the value, including the original model object for an item. Arbitrary `Action<T>`, `Func<T>` and direct method names are not automatically adapted. Use `ICommand` when availability or asynchronous work needs to be managed, including existing command libraries. `Action` is always executable; an `async void` callback does not gain task lifetime or exception handling from Domleaf. Synchronous execution failures are rethrown by `Application.Run`.
+Pass the model as the window's `DataContext`. `Action` ignores the markup argument; `Action<object?>` receives the value, including the original model object for an item. `Action<DomEvent>` receives event details and the same argument as `Parameter`. Other `Action<T>`, `Func<T>` and direct method names are not automatically adapted. Use `ICommand` when availability or asynchronous work needs to be managed, including existing command libraries. `Action` is always executable; an `async void` callback does not gain task lifetime or exception handling from Domleaf. Synchronous execution failures are rethrown by `Application.Run`.
 
 In C++, `PropertyModel::bind_command` registers and retains a command in one step:
 
@@ -71,6 +72,77 @@ public:
 The callback receives one `Value`; without a markup argument it receives null. An optional predicate controls whether it can run. The returned `shared_ptr<Command>` is the registered object, so callers can keep it for `app.changed(*command)`. Names must be nonempty and unique within the model; an empty action is also invalid. These registration errors throw `std::invalid_argument`. Existing `Model` implementations and explicitly constructed `Command` objects remain supported. C++ callbacks are synchronous; application workers use `post` to return to the UI thread.
 
 Domleaf checks availability before executing a command and when opening a menu. It does not automatically bind an ordinary button's `disabled` attribute to `ICommand.CanExecuteChanged` or a C++ predicate. Bind a model condition to `disabled` when the visual state needs to change.
+
+## Event details and cancellation
+
+Use the same command expression for keyboard, pointer and other events:
+
+```html
+<input onkeydown="{HandleKey}">
+<div onpointerdown="{BeginDrag(item)}">{item.Name}</div>
+```
+
+In C#, expose a public `Action<DomEvent>` property on the bindable model:
+
+```csharp
+public Action<Domleaf.DomEvent> HandleKey => e =>
+{
+    if (e.Key == "Escape")
+    {
+        e.PreventDefault();
+        e.Document.QuerySelector("#search")?.Focus();
+    }
+};
+```
+
+In C++, add the event as a second callback parameter:
+
+```cpp
+bind_command("HandleKey", [](const domleaf::Value&, domleaf::DomEvent& e) {
+    if (e.key == "Escape") {
+        e.prevent_default();
+        if (auto search = e.document().query_selector("#search")) search->focus();
+    }
+});
+```
+
+Existing one-argument C++ callbacks and C# `Action`, `Action<object?>` and `ICommand` continue to work. Event-aware callbacks require an actual DOM event; directly executing an event-only C++ command without one fails.
+
+The engine supplies `keydown`, `keyup`, `pointerdown/up/move/cancel/enter/leave/over/out`, `mousedown/up/move/enter/leave/over/out`, `touchstart/end/move/cancel`, `wheel`, `scroll`, `click`, `dblclick`, `contextmenu`, `input`, `focus`, `blur`, `focusin`, `focusout` and `composition`. Prefix the complete name with `on`, such as `onpointermove`. `keypress` is recognized but not emitted by the current engine. Composition uses one engine event, not separate browser composition-start/update/end events. Programmatic focus and Domleaf controls emit `focus`/`blur`; native engine focus transitions also emit `focusin`/`focusout`. Programmatic scrolling does not promise a `scroll` notification.
+
+`Target` is the original node and `CurrentTarget` owns the matching handler. A bubbling event uses the nearest matching handler, not every ancestor. Non-bubbling events and `input` stay on their target. Keyboard details include key, physical code, modifiers, repeat and composition state. Pointer details include type, buttons, coordinates and device pressure/tilt when supplied by the engine. Mouse and pen have no numeric device identifier; touch retains its identifier. `Value` contains native input text; for a selection object, pass the selected model property as the command argument. Fields unrelated to the event family are empty or zero.
+
+**Event timing:** commands now run synchronously before their event's default action, including existing `onclick` commands. `PreventDefault()` skips that action only when `Cancelable` is true. It does not undo earlier events: canceling a click does not undo focus acquired on pointer-down. Pointer and compatibility mouse/touch events share the default action; canceling the pointer event also suppresses its compatibility callback. Canceling a click can suppress the engine's subsequent double-click generation. `input`, `focus` and `blur` report changes that already happened and are not cancelable. Two-way input writes still precede `oninput`.
+
+Event text and scalar fields are copied and can be retained. DOM access and cancellation are valid only on the UI thread during the handler. They fail after it returns; this also rules out using them after an `await`. There is no propagation-control API or automatic task lifetime for handlers.
+
+## Direct DOM access
+
+Use the event's `Document` during a handler, or queue a callback on a shown window:
+
+```csharp
+window.UpdateDom(document =>
+{
+    if (document.QuerySelector("#status") is { } status)
+    {
+        status.Text = "Ready";
+    }
+});
+```
+
+```cpp
+app.update_dom(window, [](domleaf::Document& document) {
+    if (auto status = document.query_selector("#status")) status->set_text("Ready");
+});
+```
+
+The callback always runs through the existing UI queue, including when requested inside another callback. Model notifications received before the request are applied to bindings before the callback reads the DOM; this does not force a new layout. A request for a window that closes before execution is discarded. Pending callbacks are released when the loop ends or the application is disposed. Use `Dispatcher.Post` or `post` when requesting work from another thread.
+
+`Document` queries nodes by CSS selector and creates HTML elements or text nodes. `Node` exposes parent/children, text, attributes, insertion/removal, focus, bounds and scrolling. C# uses `Insert(child, before: null)` to append and C++ uses `append(child)`; both can insert before a child. `Document.ClearFocus`/`clear_focus` clears focus, while document scrolling addresses the viewport. Queries and child lists are snapshots. Bounds describe the latest layout in CSS pixels, so they do not force layout after a mutation. `ScrollIntoView`/`scroll_into_view` currently scrolls the viewport, not every nested scrolling ancestor.
+
+Every node belongs to its supplying callback, including nodes returned by a query. `==` compares node identity within that callback, so two queries for the same node compare equal, as do `Target` and `CurrentTarget` when the handler is on the original target. Identity comparisons remain valid after the callback; DOM access does not. Nodes from different callbacks compare unequal. Copying or retaining a wrapper does not extend its lifetime. Cross-callback insertion, access from a worker thread, invalid selectors, deleted nodes and invalid tree operations fail. The document root cannot be removed or moved. Newly created nodes left detached are discarded at callback exit.
+
+DOM writes do not write model properties, emit input events or compile new bindings/components. A later binding refresh can overwrite a value owned by that binding. Removing a subtree also releases its bindings and component references. For reactive UI, use model bindings and templates; direct access is available for operations such as focus, measuring, scrolling and imperative content.
 
 ## Templates
 
@@ -88,7 +160,7 @@ In .NET, iteration requires the runtime collection to implement `System.Collecti
 
 ## Controls
 
-- `<list-box value="{Current, mode=twoway}">` shows the current selection and writes the user's choice back to `Current`.
+- `<list-box bind:value="Current">` shows the current selection and writes the user's choice back to `Current`.
 - `oninput="{SelectionChanged}"` on a list box, tree view or tab control runs after a user selection attempts to write the model, for both mouse and keyboard. It also works without a value binding. A failed write reports a problem and the action reads the unchanged model. Initial rendering and programmatic model changes do not emit this event. For a combo box, put the handler on its inner list box.
 - A `<list-item>` made by `each` writes the object from that row. Other list items use their `value` attribute or, if they have none, their text.
 - Up, Down, Home, and End move the selection when the list box has focus.
@@ -100,7 +172,7 @@ In .NET, iteration requires the runtime collection to implement `System.Collecti
 - `<tree-view>` with `<template each="node in Roots" children="node.Children">` shows a tree. Bind `value` to the selected node as in a list box.
 - Each `<tree-item>` has `aria-level`. Rows with children also have `aria-expanded`. Click the `<tree-toggle>` or double-click the row to expand or collapse it. Right expands a branch and Left collapses it.
 - Put one `<tab-list>` followed by its `<tab-panel>` elements directly inside `<tab-control>`. Add one `<tab-item>` to the list for each panel. Give the item and panel the same nonempty `value` and use a different value for each pair.
-- `<tab-control value="{Section, mode=twoway}">` reads the selected tab's string value and writes changes back to `Section`. A literal `value` sets the initial tab. If the value does not match an enabled tab, Domleaf shows the first enabled tab and leaves the model value as it is.
+- `<tab-control bind:value="Section">` reads the selected tab's string value and writes changes back to `Section`. A literal `value` sets the initial tab. If the value does not match an enabled tab, Domleaf shows the first enabled tab and leaves the model value as it is.
 - Click a tab or use Left and Right while a tab has focus. Home and End select the first and last enabled tabs. Keyboard navigation skips tabs with `disabled`.
 - The selected panel has `active`. Domleaf hides the other panels and skips them when the user presses Tab. Their contents stay in the page when the user switches tabs.
 - Name the tab list with `aria-label` or `aria-labelledby`. Domleaf links the tabs to their panels. Use `tabindex="0"` on a panel that needs a tab stop of its own.
@@ -115,8 +187,36 @@ In .NET, iteration requires the runtime collection to implement `System.Collecti
 - Every `<app-card>` element gets its own copy of the template. The application component factory supplies its data context; it may create a new model or return a shared one. The parent element's data context is not inherited automatically.
 - In .NET, register `application.AddComponent("app-card", context => new CardModel(context.GetAttribute("title")))` before opening the page. The context contains the component element's attributes; it is not the parent model. Mark the returned model with `[BindableModel]`.
 - Link component styles from the page. Styles use ordinary selectors and are not isolated per component; use the component tag or a class to scope them.
-- Factory attributes are an initial snapshot, not reactive component properties. Updating an attribute or reusing a loop row does not recreate the component model. Share an observable model explicitly when it needs to update. C# attribute lookup ignores case; C++ factories receive lowercase attribute keys in a case-sensitive map.
+- Factory attributes are an initial string snapshot. Updating an attribute or reusing a loop row does not recreate the component model. C# attribute lookup ignores case; C++ factories receive lowercase attribute keys in a case-sensitive map. Declare reactive inputs as described below, or share an observable model explicitly.
 - A factory returning no model does not inherit its parent's model. It leaves the component uninstantiated and reports a problem. Component definitions are loaded from the linked files; an inline definition alone does not register a component.
+
+Declare writable component model properties in the linked definition:
+
+```html
+<component name="app-card" parameters="Title Item">
+    <template>
+        <h2>{Title}</h2>
+        <button onclick="{Open(Item)}">Open</button>
+    </template>
+</component>
+```
+
+Supply values from the parent view:
+
+```html
+<link rel="component" href="Card.html">
+<template each="row in Rows">
+    <app-card title="{row.Name}" item="{row}"></app-card>
+</template>
+```
+
+Register the existing factory API, for example `application.AddComponent("app-card", _ => new CardModel())` in C#, or `app.add_component("app-card", [&app](const domleaf::Application::Attributes&) { return std::make_shared<CardModel>(app); })` in C++. `CardModel` exposes writable `Title` and `Item` properties using the normal model mechanism and an `Open` command. No component base class or subscription interface is required.
+
+Names in `parameters` use the exact case of model properties; instance attributes match them without case sensitivity because HTML lowercases attribute names. Invalid property names or names that differ only by case report a problem and prevent that definition from being registered. A single placeholder passes its actual value, including null, booleans and the original object. Literal and interpolated text passes a string through the host's existing property conversion. Attributes retain their ordinary DOM rendering for CSS and the factory's initial snapshot.
+
+The factory runs once per component instance. Supplied inputs are assigned before the component's own bindings are instantiated; omitted inputs leave factory defaults intact. Parent notifications and reused loop rows update those properties on the existing model. Domleaf invalidates bindings that read the assigned property, so the child does not need to raise a notification for that assignment. Other affected properties, including computed properties, and changes made by application code still follow the normal notification contract.
+
+Inputs flow from parent to child. A child setter does not write the parent automatically; use commands to request parent changes or explicitly share an observable model. `mode=twoway` is not supported for component inputs. Distinct object references are passed even when the objects compare equal. A failed evaluation leaves the last input in place. Setter failures are reported and a later valid update can retry; Domleaf cannot roll back side effects inside application setters. Factories returning a shared model intentionally share its input state between instances.
 
 ## Errors
 
@@ -131,10 +231,10 @@ In .NET, subscribe to `Application.ProblemReported` before `Show` for binding an
 
 ## Limits
 
-- Supported command events are `onclick`, `ondblclick`, `oninput`, `onfocus` and `onblur`. Other `on...` names do not provide command callbacks. Domleaf does not expose a browser event object, event cancellation or arbitrary keyboard/pointer handlers to C# or C++.
+- Events follow the current engine's delivery and default actions, not a complete browser event model. Only recognized engine event names can bind commands; custom event registration and full propagation control are not exposed.
 - Bindings do not execute scripts or arbitrary methods, perform arithmetic, index collections, accept multiple command arguments or chain converters. Put those operations in application code. An unmatched opening brace remains literal text.
 - Linked resources load through the application's provider. Cross-document navigation and HTML form submission are not connected to application routes or commands; same-document fragment links can scroll to their target.
-- C# and C++ do not expose direct DOM mutation, element focus, geometry, scrolling, canvas or custom-widget handles. Existing controls use some of these engine operations internally.
+- Direct DOM access does not expose a complete browser CSSOM, HTML parsing through `innerHTML`, canvas or custom-widget handles.
 - Radio groups do not notify the host when selecting one radio unchecks another. Do not use independent two-way boolean properties as a complete radio-group model. File input and custom widgets are not enabled in this build; supported text inputs and Domleaf selection controls do not imply support for every browser form control.
 - Blitz is not a full browser. Some CSS, such as advanced filters and `position: sticky`, is missing or incomplete.
 - Images larger than 2048 device pixels on either side are not drawn.
