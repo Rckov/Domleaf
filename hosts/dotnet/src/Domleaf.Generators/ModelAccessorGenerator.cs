@@ -29,7 +29,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor s_unsupportedType = new(
         "DOMLEAF001",
         "Unsupported binding model",
-        "Binding model '{0}' must be a top-level, non-generic class",
+        "Binding model '{0}' must be a top-level, non-generic, non-static class that is not file-local",
         "Domleaf.Generators",
         DiagnosticSeverity.Error,
         true);
@@ -47,7 +47,8 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
     {
         INamedTypeSymbol type = (INamedTypeSymbol)syntax.TargetSymbol;
         string displayName = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        if (type.TypeKind != TypeKind.Class || type.ContainingType is not null || type.Arity != 0)
+        if (type.TypeKind != TypeKind.Class || type.ContainingType is not null || type.Arity != 0
+            || type.IsStatic || type.IsFileLocal)
         {
             Location location = ((TypeDeclarationSyntax)syntax.TargetNode).Identifier.GetLocation();
             return new ModelInfo(string.Empty, string.Empty, displayName, default, LocationInfo.From(location));
@@ -67,6 +68,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
                     properties.Add(new PropertyInfo(
                         property.Name,
                         property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                        property.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                         canWrite));
                 }
             }
@@ -101,9 +103,10 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         {
             string name = Literal(property.Name);
             string member = Identifier(property.Name);
+            string receiver = $"(({property.DeclaringTypeDisplayName})_model)";
             readCases.AppendLine($$"""
                             case {{name}}:
-                                value = _model.{{member}};
+                                value = {{receiver}}.{{member}};
                                 return true;
                 """);
 
@@ -117,7 +120,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
                                         return false;
                                     }
 
-                                    _model.{{member}} = converted;
+                                    {{receiver}}.{{member}} = converted;
                                     return true;
                                 }
                     """);
@@ -152,7 +155,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         public string HintName => TypeDisplayName.Substring("global::".Length) + ".g.cs";
     }
 
-    private readonly record struct PropertyInfo(string Name, string TypeDisplayName, bool CanWrite);
+    private readonly record struct PropertyInfo(string Name, string TypeDisplayName, string DeclaringTypeDisplayName, bool CanWrite);
 
     private sealed record LocationInfo(string FilePath, TextSpan Span, LinePositionSpan LineSpan)
     {
