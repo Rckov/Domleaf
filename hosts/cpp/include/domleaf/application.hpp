@@ -84,7 +84,7 @@ class Application final {
 public:
     // Return page or resource bytes for the given URI, or nullopt if it is missing.
     using ResourceLoader = std::function<std::optional<std::string>(std::string_view uri)>;
-    // Component tags and attribute keys use ASCII case-insensitive matching.
+    // Component tags use ASCII case-insensitive matching; attribute keys are ASCII lowercase.
     using Attributes = std::map<std::string, std::string, std::less<>>;
     using Component = std::function<ModelPtr(const Attributes&)>;
     using Converter = std::function<Value(const Value&)>;

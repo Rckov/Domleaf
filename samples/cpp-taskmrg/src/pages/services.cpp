@@ -35,20 +35,20 @@ Services::Services(domleaf::Application& app, ModelPtr strings, PostOperation po
     expose("SortColumn", sort_column_);
     expose("Descending", descending_);
     bind_search(search_, [this] { refresh(); });
-    command("Sort", [this](const Value& value) {
+    bind_command("Sort", [this](const Value& value) {
         const auto& column = std::get<std::string>(value);
         assign(descending_, column == sort_column_ && !descending_, "Descending");
         assign(sort_column_, column, "SortColumn");
         refresh();
     });
-    command("Select", [this](const Value& value) { select(value); });
-    start_ = command("Start", [this](const Value&) { run_operation(ServiceAction::start, starting_, *start_); },
+    bind_command("Select", [this](const Value& value) { select(value); });
+    start_ = bind_command("Start", [this](const Value&) { run_operation(ServiceAction::start, starting_, *start_); },
                      [this](const Value&) { return selected_ && selected_->service.state == SERVICE_STOPPED && !starting_; });
-    stop_ = command("Stop", [this](const Value&) { run_operation(ServiceAction::stop, stopping_, *stop_); },
+    stop_ = bind_command("Stop", [this](const Value&) { run_operation(ServiceAction::stop, stopping_, *stop_); },
                     [this](const Value&) { return selected_ && selected_->service.state == SERVICE_RUNNING && !stopping_; });
-    restart_ = command("Restart", [this](const Value&) { run_operation(ServiceAction::restart, restarting_, *restart_); },
+    restart_ = bind_command("Restart", [this](const Value&) { run_operation(ServiceAction::restart, restarting_, *restart_); },
                        [this](const Value&) { return selected_ && selected_->service.state == SERVICE_RUNNING && !restarting_; });
-    command("DismissError", [this](const Value&) { assign(error_, {}, "Error"); });
+    bind_command("DismissError", [this](const Value&) { assign(error_, {}, "Error"); });
 }
 
 void Services::update(std::shared_ptr<const Snapshot> snapshot, ModelPtr latest) {

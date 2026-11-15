@@ -35,7 +35,7 @@ Performance::Performance(domleaf::Application& app, ModelPtr strings) : Page(app
     expose("Disk", disk_plot_);
     expose("Network", network_plot_);
     expose("TrafficScale", traffic_scale_);
-    command("Show", [this](const Value& resource) { assign(resource_, std::get<std::string>(resource), "Resource"); });
+    bind_command("Show", [this](const Value& resource) { assign(resource_, std::get<std::string>(resource), "Resource"); });
     refresh();
 }
 

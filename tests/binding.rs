@@ -159,6 +159,7 @@ impl ModelHost for FakeHost {
     fn convert(&self, converter: &str, value: &Value) -> Result<Value, String> {
         match (converter, value) {
             ("upper", Value::Text(text)) => Ok(Value::Text(text.to_uppercase())),
+            ("identity", value) => Ok(value.clone()),
             _ => Err(format!("cannot convert with {converter}")),
         }
     }
@@ -574,6 +575,63 @@ fn quoted_pipes_remain_literal_in_text_and_command_arguments() {
 }
 
 #[test]
+fn conditional_commands_keep_the_selected_argument_through_converters() {
+    for expression in [
+        "Ready ? Run(Argument) : Missing('unused')",
+        "(Ready ? Run(Argument) : Missing('unused')) | identity",
+    ] {
+        let host = FakeHost::new();
+        let command = host.add(Object::Command);
+        let root = host.model(&[
+            ("Run", Field::Object(command)),
+            ("Ready", Field::Bool(true)),
+            ("Argument", Field::Text("chosen".to_owned())),
+        ]);
+        let mut bound = bound_with(
+            &format!("<button onclick=\"{{{expression}}}\">run</button>"),
+            "button{width:100px;height:40px}",
+            &host,
+            root,
+            Files::default(),
+        );
+        let reads = host.reads.get();
+        bound.click(20.0, 20.0);
+        assert_eq!(*host.executed.borrow(), [(command, "chosen".to_owned())]);
+        assert_eq!(host.reads.get() - reads, 3);
+        assert!(bound.problems().is_empty());
+    }
+}
+
+#[test]
+fn unsupported_two_way_bindings_report_without_writing_unrelated_properties() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[
+        ("Hint", Field::Text("original".to_owned())),
+        ("Run", Field::Object(command)),
+        ("Shown", Field::Bool(true)),
+    ]);
+    let mut bound = bound_with(
+        "<input id='input' placeholder='{Hint, mode=twoway}' oninput='{Run, mode=twoway}'>\
+         <p id='text'>{Hint, mode=twoway}</p>\
+         <p id='mixed' title='prefix {Hint, mode=twoway}'></p>\
+         <template if='{Shown, mode=twoway}'><span id='shown'>visible</span></template>",
+        "input{position:absolute;left:0;top:0;width:100px;height:30px}",
+        &host,
+        root,
+        Files::default(),
+    );
+    assert_eq!(bound.problems().len(), 5, "{:?}", bound.problems());
+    assert_eq!(bound.text("text"), "original");
+    assert_eq!(bound.text("shown"), "visible");
+    assert_eq!(bound.attribute("mixed", "title").as_deref(), Some("prefix original"));
+    bound.click(20.0, 15.0);
+    bound.key(Key::Character("z".to_owned()));
+    assert_eq!(host.field(root, "Hint").as_deref(), Some("original"));
+    assert_eq!(*host.executed.borrow(), [(command, String::new())]);
+}
+
+#[test]
 fn input_writes_before_commands_in_either_attribute_order() {
     for attributes in [
         "value='{Search, mode=twoway}' oninput='{Run(Search)}'",
@@ -787,6 +845,73 @@ fn a_list_box_writes_the_chosen_item_and_shows_the_selection() {
 }
 
 #[test]
+fn selection_input_commands_observe_the_updated_model() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[("Run", Field::Object(command)), ("Current", Field::Null)]);
+    let mut bound = bound_with(
+        "<list-box value='{Current, mode=twoway}' oninput='{Run(Current)}'>\
+         <list-item value='first'>first</list-item><list-item value='second'>second</list-item></list-box>",
+        "list-box{width:200px}list-item{height:30px;padding:0}",
+        &host,
+        root,
+        Files::default(),
+    );
+    bound.click(10.0, 10.0);
+    bound.key(Key::Named(NamedKey::ArrowDown));
+    assert_eq!(host.field(root, "Current").as_deref(), Some("second"));
+    assert_eq!(
+        *host.executed.borrow(),
+        [(command, "first".to_owned()), (command, "second".to_owned())]
+    );
+    host.set(root, "Current", Field::Text("first".to_owned()));
+    bound.changed(root, Some("Current"));
+    assert_eq!(host.executed.borrow().len(), 2);
+    assert!(bound.problems().is_empty());
+}
+
+#[test]
+fn disabled_tree_items_and_buttons_block_nested_commands() {
+    for markup in [
+        "<tree-view><tree-item disabled onclick='{Run}'><span>blocked</span></tree-item></tree-view>",
+        "<button disabled onclick='{Run}'><span>blocked</span></button>",
+    ] {
+        let host = FakeHost::new();
+        let command = host.add(Object::Command);
+        let root = host.model(&[("Run", Field::Object(command))]);
+        let mut bound = bound_with(
+            markup,
+            "tree-view{width:200px}tree-item,button{width:200px;height:30px;padding:0}",
+            &host,
+            root,
+            Files::default(),
+        );
+        bound.click(10.0, 10.0);
+        assert!(host.executed.borrow().is_empty());
+        assert!(bound.problems().is_empty());
+    }
+}
+
+#[test]
+fn double_click_runs_the_nearest_handler_with_its_argument() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[("Run", Field::Object(command))]);
+    let mut bound = bound_with(
+        "<div ondblclick=\"{Run('outer')}\"><button ondblclick=\"{Run('inner')}\"><span>run</span></button></div>",
+        "button{width:100px;height:40px}",
+        &host,
+        root,
+        Files::default(),
+    );
+    bound.click(20.0, 20.0);
+    assert!(host.executed.borrow().is_empty());
+    bound.click(20.0, 20.0);
+    assert_eq!(*host.executed.borrow(), [(command, "inner".to_owned())]);
+    assert!(bound.problems().is_empty());
+}
+
+#[test]
 fn a_combo_box_opens_under_itself_and_closes_after_a_choice() {
     let host = FakeHost::new();
     let focused = host.add(Object::Command);
@@ -852,6 +977,7 @@ fn menu_items_with_a_command_that_cannot_run_are_disabled() {
 #[test]
 fn a_tree_view_shows_children_of_expanded_rows() {
     let host = FakeHost::new();
+    let command = host.add(Object::Command);
     let leaf = host.model(&[("Name", Field::Text("leaf".to_owned()))]);
     let leaves = host.add(Object::List(vec![Field::Object(leaf)]));
     let branch = host.model(&[
@@ -859,8 +985,8 @@ fn a_tree_view_shows_children_of_expanded_rows() {
         ("Children", Field::Object(leaves)),
     ]);
     let roots = host.add(Object::List(vec![Field::Object(branch)]));
-    let root = host.model(&[("Roots", Field::Object(roots))]);
-    let html = "<tree-view><template each='node in Roots' children='node.Children'>\
+    let root = host.model(&[("Roots", Field::Object(roots)), ("Run", Field::Object(command))]);
+    let html = "<tree-view ondblclick=\"{Run('tree')}\"><template each='node in Roots' children='node.Children'>\
         <span>{node.Name}</span></template></tree-view>";
     let css = "tree-item{height:20px;padding:0}tree-toggle{width:16px}";
     let mut bound = bound_with(html, css, &host, root, Files::default());
@@ -872,6 +998,11 @@ fn a_tree_view_shows_children_of_expanded_rows() {
     let rows = bound.nodes("tree-item");
     assert_eq!(rows.len(), 2);
     assert_eq!(bound.node_attribute(rows[1], "aria-level").as_deref(), Some("2"));
+
+    bound.click(40.0, 10.0);
+    bound.click(40.0, 10.0);
+    assert_eq!(bound.nodes("tree-item").len(), 1);
+    assert_eq!(*host.executed.borrow(), [(command, "tree".to_owned())]);
 }
 
 #[test]

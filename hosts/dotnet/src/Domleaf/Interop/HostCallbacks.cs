@@ -101,7 +101,8 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         HostCallbacks host = From(userData);
         try
         {
-            *result = host.Command(command).CanExecute(host._values.FromNative(parameter)) ? (byte)1 : (byte)0;
+            *result = host.Command(command) is not ICommand executable
+                || executable.CanExecute(host._values.FromNative(parameter)) ? (byte)1 : (byte)0;
             return Success;
         }
         catch (Exception exception)
@@ -116,7 +117,18 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         HostCallbacks host = From(userData);
         try
         {
-            host.Command(command).Execute(host._values.FromNative(parameter));
+            switch (host.Command(command))
+            {
+                case ICommand executable:
+                    executable.Execute(host._values.FromNative(parameter));
+                    break;
+                case Action action:
+                    action();
+                    break;
+                case Action<object?> action:
+                    action(host._values.FromNative(parameter));
+                    break;
+            }
         }
         catch (Exception exception)
         {
@@ -319,6 +331,11 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         return Failure;
     }
 
-    private ICommand Command(ulong id) => Objects.Get(id) as ICommand
-        ?? throw new InvalidOperationException($"'{Objects.Get(id).GetType()}' is not a command.");
+    private object Command(ulong id)
+    {
+        object command = Objects.Get(id);
+        return command is ICommand or Action or Action<object?>
+            ? command
+            : throw new InvalidOperationException($"'{command.GetType()}' is not a command.");
+    }
 }

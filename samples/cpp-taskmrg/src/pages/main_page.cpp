@@ -9,7 +9,7 @@ MainPage::MainPage(domleaf::Application& app, domleaf::ModelPtr strings, domleaf
     bind_read_only("RunTask", [run_task = std::move(run_task)] { return run_task; });
     expose("Page", page_);
     expose("ProcessCount", process_count_);
-    command("Navigate", [this](const domleaf::Value& page) { assign(page_, std::get<std::string>(page), "Page"); });
+    bind_command("Navigate", [this](const domleaf::Value& page) { assign(page_, std::get<std::string>(page), "Page"); });
 }
 
 void MainPage::set_process_count(std::int64_t count) {
