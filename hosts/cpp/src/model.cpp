@@ -32,7 +32,20 @@ bool Command::can_execute(const Value& parameter) const {
     return !enabled_ || enabled_(parameter);
 }
 
-void Command::execute(const Value& parameter) const { action_(parameter); }
+void Command::execute(const Value& parameter) const {
+    if (!action_) {
+        throw std::logic_error("This command requires a DOM event.");
+    }
+    action_(parameter);
+}
+
+void Command::execute(const Value& parameter, DomEvent& event) const {
+    if (event_action_) {
+        event_action_(parameter, event);
+    } else {
+        action_(parameter);
+    }
+}
 
 Error::Error(std::uint32_t status, const std::string& message)
     : std::runtime_error(message), status_(status) {}

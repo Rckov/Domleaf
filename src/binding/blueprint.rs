@@ -13,14 +13,7 @@ pub(crate) struct Problem {
     pub(crate) message: String,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) enum EventKind {
-    Click,
-    DoubleClick,
-    Input,
-    Focus,
-    Blur,
-}
+pub(crate) use blitz_traits::events::DomEventKind as EventKind;
 
 pub(crate) enum SpecKind {
     Text {
@@ -83,14 +76,11 @@ pub(crate) const SELECTIONS: [&str; 3] = ["list-box", "tree-view", "tab-control"
 pub(crate) const MENU_TARGET: &str = "target";
 
 fn event_kind(attribute: &str) -> Option<EventKind> {
-    match attribute {
-        "onclick" => Some(EventKind::Click),
-        "ondblclick" => Some(EventKind::DoubleClick),
-        "oninput" => Some(EventKind::Input),
-        "onfocus" => Some(EventKind::Focus),
-        "onblur" => Some(EventKind::Blur),
-        _ => None,
+    let name = attribute.strip_prefix("on")?;
+    if name.starts_with("on") {
+        return None;
     }
+    name.parse().ok()
 }
 
 enum Strip {

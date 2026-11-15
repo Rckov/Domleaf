@@ -9,7 +9,7 @@ namespace Domleaf.Interop;
 /// </summary>
 internal sealed unsafe class NativeCore : IDisposable
 {
-    private const uint AbiVersion = 6;
+    private const uint AbiVersion = 7;
     private const uint OkStatus = 0;
     private const int StackNameLength = 256;
 
@@ -64,6 +64,8 @@ internal sealed unsafe class NativeCore : IDisposable
         return id;
     }
 
+    public void UpdateDom(ulong window, ulong request) => Check(NativeMethods.UpdateDom(_handle, window, request));
+
     public void CloseWindow(ulong window) => Check(NativeMethods.CloseWindow(_handle, window));
 
     public void Run() => Check(NativeMethods.Run(_handle));
@@ -105,7 +107,7 @@ internal sealed unsafe class NativeCore : IDisposable
         _handle = 0;
     }
 
-    private void Check(uint status)
+    internal static void Check(uint status)
     {
         if (status == OkStatus)
         {

@@ -9,7 +9,7 @@ use blitz_traits::events::{
     MouseEventButton, MouseEventButtons, PointerCoords, PointerDetails, UiEvent,
 };
 use blitz_traits::shell::{ColorScheme, Viewport};
-use domleaf_core::{ModelHost, ObjectRef, Page, ResourceLoader, Value};
+use domleaf_core::{DomAccess, Event, ModelHost, ObjectRef, Page, ResourceLoader, Value};
 use keyboard_types::{Code, Key, Location, Modifiers, NamedKey};
 
 #[derive(Clone)]
@@ -27,6 +27,8 @@ enum Object {
     Command,
 }
 
+type EventCallback = dyn FnMut(&mut Event, &mut DomAccess<'_>) -> Result<(), String>;
+
 struct FakeHost {
     this: Weak<FakeHost>,
     objects: RefCell<HashMap<u64, Object>>,
@@ -36,6 +38,8 @@ struct FakeHost {
     executed: RefCell<Vec<(u64, String)>>,
     reported: RefCell<Vec<String>>,
     next: Cell<u64>,
+    event_handler: RefCell<Option<Box<EventCallback>>>,
+    event_snapshots: RefCell<Vec<Event>>,
 }
 
 impl FakeHost {
@@ -49,6 +53,8 @@ impl FakeHost {
             executed: RefCell::default(),
             reported: RefCell::default(),
             next: Cell::new(1),
+            event_handler: RefCell::default(),
+            event_snapshots: RefCell::default(),
         })
     }
 
@@ -162,6 +168,21 @@ impl ModelHost for FakeHost {
             ("identity", value) => Ok(value.clone()),
             _ => Err(format!("cannot convert with {converter}")),
         }
+    }
+
+    fn execute_event(
+        &self,
+        command: u64,
+        parameter: &Value,
+        event: &mut Event,
+        document: &mut DomAccess<'_>,
+    ) -> Result<(), String> {
+        self.execute(command, parameter)?;
+        if let Some(handler) = self.event_handler.borrow_mut().as_mut() {
+            handler(event, document)?;
+        }
+        self.event_snapshots.borrow_mut().push(event.clone());
+        Ok(())
     }
 
     fn list_length(&self, object: u64) -> Result<Option<usize>, String> {
@@ -803,9 +824,17 @@ fn components_come_from_linked_files() {
             .to_owned(),
     )]));
     let html = "<link rel='component' href='card.html'><x-card title='Hello'></x-card>";
-    let bound = bound_with(html, "", &host, root, files);
+    let mut bound = bound_with(html, "", &host, root, files);
     assert!(bound.problems().is_empty());
     assert_eq!(bound.text("title"), "Hello");
+    bound.page.update_dom(|document| {
+        let component = document.query(0, "x-card", true).unwrap()[0];
+        document.remove(component).unwrap();
+    });
+    bound.frame();
+    assert!(bound.nodes("#title").is_empty());
+    drop(bound);
+    assert_eq!(host.live_references(), 0);
 }
 
 #[test]
@@ -1100,4 +1129,287 @@ fn selection_comparison_errors_are_reported_without_clearing_selection() {
         bound.changed(root, Some("Current"));
         assert_eq!(bound.node_attribute(row, "aria-selected"), None);
     }
+}
+
+#[test]
+fn event_handlers_cancel_keyboard_and_click_defaults() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[
+        ("Run", Field::Object(command)),
+        ("Search", Field::Text(String::new())),
+        ("Enabled", Field::Bool(false)),
+    ]);
+    *host.event_handler.borrow_mut() = Some(Box::new(|event, _| {
+        event.prevent_default();
+        Ok(())
+    }));
+    let mut bound = bound_with(
+        "<input id='text' value='{Search, mode=twoway}' onkeydown=\"{Run('key')}\">\
+         <input id='check' type='checkbox' checked='{Enabled, mode=twoway}' onclick=\"{Run('check')}\">",
+        "#text{position:absolute;left:0;top:0;width:100px;height:30px}\
+         #check{position:absolute;left:0;top:50px;width:30px;height:30px;margin:0}",
+        &host, root, Files::default(),
+    );
+    bound.click(10.0, 10.0);
+    bound.key(Key::Character("x".to_owned()));
+    assert_eq!(host.field(root, "Search").as_deref(), Some(""));
+    bound.click(10.0, 60.0);
+    assert_eq!(bound.checked("check"), Some(false));
+    assert_eq!(*host.executed.borrow(), [(command, "key".to_owned()), (command, "check".to_owned())]);
+    let events = host.event_snapshots.borrow();
+    assert_eq!(events[0].name, "keydown");
+    assert_eq!(events[0].key, "x");
+    assert!(events.iter().all(|event| event.cancelable && event.default_prevented));
+    assert!(bound.problems().is_empty());
+}
+
+#[test]
+fn pointer_events_keep_metadata_and_cancel_compatibility_defaults() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[("Run", Field::Object(command))]);
+    *host.event_handler.borrow_mut() = Some(Box::new(|event, _| {
+        if event.name == "mouseup" {
+            event.prevent_default();
+        }
+        Ok(())
+    }));
+    let mut bound = bound_with(
+        "<input id='check' type='checkbox' onpointerdown='{Run}' onmouseup='{Run}'>",
+        "input{position:absolute;left:0;top:0;width:30px;height:30px;margin:0}",
+        &host, root, Files::default(),
+    );
+    let mut pointer = bound.pointer(10.0, 10.0, true);
+    pointer.mods = Modifiers::SHIFT | Modifiers::CONTROL;
+    pointer.details.pressure = 0.75;
+    pointer.details.tilt_x = 12;
+    bound.page.handle_ui_event(UiEvent::PointerDown(pointer));
+    bound.page.handle_ui_event(UiEvent::PointerUp(bound.pointer(10.0, 10.0, false)));
+    bound.frame();
+    assert_eq!(bound.checked("check"), Some(false));
+    let events = host.event_snapshots.borrow();
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[0].name, "pointerdown");
+    assert_eq!(events[0].pointer_type, 1);
+    assert_eq!(events[0].modifiers, 3);
+    assert_eq!((events[0].client_x, events[0].client_y), (10.0, 10.0));
+    assert_eq!(events[0].pressure, 0.75);
+    assert_eq!(events[0].tilt_x, 12.0);
+    assert_eq!(events[1].name, "mouseup");
+    assert!(events[1].default_prevented);
+}
+
+#[test]
+fn event_dom_mutation_can_remove_the_target_before_default() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[("Run", Field::Object(command)), ("Label", Field::Text("remove".to_owned()))]);
+    *host.event_handler.borrow_mut() = Some(Box::new(|event, document| {
+        document.remove(event.target)
+    }));
+    let mut bound = bound_with(
+        "<button onclick='{Run}'><span id='target'>{Label}</span></button>",
+        "button{width:100px;height:40px}span{display:block;width:100%;height:100%}",
+        &host, root, Files::default(),
+    );
+    bound.click(20.0, 20.0);
+    assert!(bound.nodes("#target").is_empty());
+    let reads = host.reads.get();
+    host.set(root, "Label", Field::Text("changed".to_owned()));
+    bound.changed(root, Some("Label"));
+    assert_eq!(host.reads.get(), reads);
+    assert!(bound.problems().is_empty());
+    drop(bound);
+    assert_eq!(host.live_references(), 0);
+}
+
+#[test]
+fn dom_transactions_prune_removed_bindings_and_repair_virtual_spacers() {
+    let host = FakeHost::new();
+    let child = host.model(&[("Name", Field::Text("name".to_owned()))]);
+    let list = host.add(Object::List((0..50).map(|index| Field::Int(index)).collect()));
+    let root = host.model(&[("Child", Field::Object(child)), ("Items", Field::Object(list))]);
+    let mut bound = bound(
+        "<p id='label'>{Child.Name}</p><div id='port' style='height:100px;overflow:auto'>\
+         <template id='loop' each='item in Items' virtualize item-height='20'><div style='height:20px'>{item}</div></template></div>",
+        &host, root,
+    );
+    bound.page.update_dom(|document| {
+        let label = document.query(0, "#label", true).unwrap()[0];
+        let text = document.children(label).unwrap()[0];
+        document.remove(text).unwrap();
+        let spacer = document.query(0, "#port [aria-hidden]", true).unwrap()[0];
+        document.remove(spacer).unwrap();
+    });
+    bound.frame();
+    assert_eq!(bound.text("label"), "");
+    assert_eq!(bound.child_texts("port").first().map(String::as_str), Some("0"));
+    let reads = host.reads.get();
+    bound.changed(child, Some("Name"));
+    assert_eq!(host.reads.get(), reads);
+    bound.page.update_dom(|document| {
+        let anchor = document.query(0, "#loop", true).unwrap()[0];
+        document.remove(anchor).unwrap();
+    });
+    bound.frame();
+    assert!(bound.child_texts("port").is_empty());
+    assert!(bound.problems().is_empty());
+    drop(bound);
+    assert_eq!(host.live_references(), 0);
+}
+
+#[test]
+fn focus_changes_from_dom_callbacks_are_delivered_without_nested_handlers() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[("Run", Field::Object(command))]);
+    *host.event_handler.borrow_mut() = Some(Box::new(|event, document| {
+        let next = match document.attribute(event.current_target, "id")?.as_deref() {
+            Some("first") => Some("#second"),
+            Some("second") => Some("#third"),
+            _ => None,
+        };
+        if let Some(selector) = next {
+            let target = document.query(0, selector, true)?[0];
+            document.focus(target)?;
+        }
+        Ok(())
+    }));
+    let mut bound = bound(
+        "<input id='first' onfocus=\"{Run('first')}\">\
+         <input id='second' onfocus=\"{Run('second')}\">\
+         <input id='third' onfocus=\"{Run('third')}\">",
+        &host, root,
+    );
+    bound.page.update_dom(|document| {
+        let first = document.query(0, "#first", true).unwrap()[0];
+        document.focus(first).unwrap();
+    });
+    assert_eq!(
+        *host.executed.borrow(),
+        [(command, "first".to_owned()), (command, "second".to_owned()), (command, "third".to_owned())]
+    );
+    assert_eq!(bound.page.inner().get_focussed_node_id(), Some(bound.element("third")));
+    assert!(bound.problems().is_empty());
+}
+
+#[test]
+fn input_handlers_observe_written_values_and_cannot_cancel_completed_input() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[("Run", Field::Object(command)), ("Search", Field::Text(String::new()))]);
+    *host.event_handler.borrow_mut() = Some(Box::new(|event, _| {
+        event.prevent_default();
+        Ok(())
+    }));
+    let mut bound = bound_with(
+        "<input value='{Search, mode=twoway}' oninput='{Run(Search)}'>",
+        "input{width:100px;height:30px}", &host, root, Files::default(),
+    );
+    bound.click(10.0, 10.0);
+    bound.key(Key::Character("x".to_owned()));
+    assert_eq!(*host.executed.borrow(), [(command, "x".to_owned())]);
+    assert_eq!(host.field(root, "Search").as_deref(), Some("x"));
+    let events = host.event_snapshots.borrow();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].value, "x");
+    assert!(!events[0].cancelable);
+    assert!(!events[0].default_prevented);
+}
+
+#[test]
+fn resource_callbacks_from_dom_mutation_wait_for_the_event_handler_to_return() {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    struct Loader {
+        active: Arc<AtomicBool>,
+        calls: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl ResourceLoader for Loader {
+        fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String> {
+            assert!(!self.active.load(Ordering::SeqCst));
+            self.calls.lock().unwrap().push(uri.to_owned());
+            Ok(Some(br#"<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"></svg>"#.to_vec()))
+        }
+    }
+
+    let active = Arc::new(AtomicBool::new(false));
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let loader = Loader { active: Arc::clone(&active), calls: Arc::clone(&calls) };
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[("Run", Field::Object(command))]);
+    let active_callback = Arc::clone(&active);
+    let calls_callback = Arc::clone(&calls);
+    *host.event_handler.borrow_mut() = Some(Box::new(move |_, document| {
+        active_callback.store(true, Ordering::SeqCst);
+        let image = document.query(0, "#image", true)?[0];
+        document.set_attribute(image, "src", Some("memory:/image.svg"))?;
+        assert!(calls_callback.lock().unwrap().is_empty());
+        active_callback.store(false, Ordering::SeqCst);
+        Ok(())
+    }));
+    let mut page = Page::new(
+        "<style>html,body{margin:0}button{width:100px;height:40px}</style><button onclick='{Run}'>load</button><img id='image'>",
+        "memory:/main.html", Arc::new(loader), host.clone(), Some(host.object(root)),
+    );
+    page.inner_mut().set_viewport(Viewport::new(400, 300, 1.0, ColorScheme::Light));
+    let mut bound = Bound { page, host };
+    bound.frame();
+    bound.click(20.0, 20.0);
+    assert_eq!(*calls.lock().unwrap(), ["memory:/image.svg"]);
+}
+
+#[test]
+fn canceling_pointer_up_ends_touch_panning_without_a_fling() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[("Run", Field::Object(command))]);
+    *host.event_handler.borrow_mut() = Some(Box::new(|event, _| {
+        event.prevent_default();
+        Ok(())
+    }));
+    let mut bound = bound(
+        "<div id='port' onpointerup='{Run}' style='height:100px;overflow:auto;touch-action:pan-y'><div style='height:500px'>content</div></div>",
+        &host, root,
+    );
+    let finger = |bound: &Bound, y, pressed| {
+        let mut event = bound.pointer(20.0, y, pressed);
+        event.id = BlitzPointerId::Finger(7);
+        event
+    };
+    bound.page.handle_ui_event(UiEvent::PointerDown(finger(&bound, 80.0, true)));
+    bound.page.handle_ui_event(UiEvent::PointerMove(finger(&bound, 60.0, true)));
+    bound.page.handle_ui_event(UiEvent::PointerMove(finger(&bound, 40.0, true)));
+    let port = bound.element("port");
+    let before = bound.page.inner().get_node(port).unwrap().scroll_offset().y;
+    assert!(before > 0.0);
+    bound.page.handle_ui_event(UiEvent::PointerUp(finger(&bound, 40.0, false)));
+    bound.page.handle_ui_event(UiEvent::PointerMove(finger(&bound, 20.0, false)));
+    assert_eq!(bound.page.inner().get_node(port).unwrap().scroll_offset().y, before);
+    assert_eq!(host.event_snapshots.borrow()[0].pointer_id, 7);
+}
+
+#[test]
+fn discarded_detached_parents_release_existing_bound_descendants() {
+    let host = FakeHost::new();
+    let child = host.model(&[("Name", Field::Text("bound".to_owned()))]);
+    let root = host.model(&[("Child", Field::Object(child))]);
+    let mut bound = bound("<section><p id='bound'>{Child.Name}</p></section>", &host, root);
+    assert!(host.references.borrow()[&child] > 0);
+    bound.page.update_dom(|document| {
+        let existing = document.query(0, "#bound", true).unwrap()[0];
+        let detached = document.create_element("div").unwrap();
+        document.insert(detached, existing, 0).unwrap();
+    });
+    bound.frame();
+    assert!(bound.nodes("#bound").is_empty());
+    assert_eq!(host.references.borrow()[&child], 0);
+    let reads = host.reads.get();
+    bound.changed(child, Some("Name"));
+    assert_eq!(host.reads.get(), reads);
+    assert!(bound.problems().is_empty());
 }

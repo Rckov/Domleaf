@@ -13,16 +13,18 @@ use domleaf_core::ModelHost;
 use winit::platform::windows::EventLoopBuilderExtWindows;
 
 mod app;
+mod dom;
 mod model;
 
 #[cfg(test)]
 mod abi_tests;
 
 pub use model::*;
+pub use dom::{EngineDocument, EngineEvent, EngineNodes, EnginePoint, EngineRect};
 
 use app::{App, WindowOptions};
 
-pub const DOMLEAF_ABI_VERSION: u32 = 6;
+pub const DOMLEAF_ABI_VERSION: u32 = 7;
 
 pub const DOMLEAF_STATUS_OK: u32 = 0;
 pub const DOMLEAF_STATUS_INVALID_ARGUMENT: u32 = 1;
@@ -81,6 +83,7 @@ pub(crate) enum Request {
         property: Option<String>,
     },
     Posted,
+    UpdateDom { window: u64, request: u64 },
     Quit,
 }
 
@@ -361,6 +364,16 @@ pub unsafe extern "C" fn domleaf_window_open(
 pub unsafe extern "C" fn domleaf_window_close(engine: *mut Engine, window: u64) -> u32 {
     call(|| {
         unsafe { shared(engine) }?.send(Request::Close { id: window });
+        Ok(())
+    })
+}
+
+/// # Safety
+/// `engine` must come from `domleaf_new`; the host retains its request callback until completion.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_window_update_dom(engine: *mut Engine, window: u64, request: u64) -> u32 {
+    call(|| {
+        unsafe { shared(engine) }?.send(Request::UpdateDom { window, request });
         Ok(())
     })
 }

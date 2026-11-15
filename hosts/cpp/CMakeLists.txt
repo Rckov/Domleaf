@@ -39,7 +39,7 @@ set_target_properties(domleaf_native PROPERTIES
     IMPORTED_LOCATION "${DOMLEAF_NATIVE_DIR}/domleafnative.dll"
     IMPORTED_IMPLIB "${domleaf_import_library}")
 
-add_library(domleaf_cpp STATIC src/application.cpp src/model.cpp src/property_model.cpp)
+add_library(domleaf_cpp STATIC src/application.cpp src/dom.cpp src/model.cpp src/property_model.cpp)
 add_library(Domleaf::Cpp ALIAS domleaf_cpp)
 target_compile_features(domleaf_cpp PUBLIC cxx_std_20)
 target_compile_definitions(domleaf_cpp PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

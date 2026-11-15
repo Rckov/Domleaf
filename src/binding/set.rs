@@ -12,6 +12,7 @@ use super::eval::{Context, Dependency, Evaluator, List, ScopeNode, same_dependen
 use super::expression::{Expr, Placeholder, Template};
 use super::value::{ModelHost, Value};
 use crate::dom;
+use crate::{DomAccess, Event};
 
 mod tree;
 mod virtualize;
@@ -117,6 +118,8 @@ pub(crate) struct BindingSet {
     menus: HashMap<NodeId, Rc<ScopeNode>>,
     rows: HashMap<NodeId, TreeEntry>,
     changed: bool,
+    removed_nodes: bool,
+    pending_focus: Vec<(Option<NodeId>, Option<NodeId>)>,
     pub(crate) problems: Vec<Problem>,
 }
 
@@ -146,6 +149,8 @@ impl BindingSet {
             menus: HashMap::new(),
             rows: HashMap::new(),
             changed: true,
+            removed_nodes: false,
+            pending_focus: Vec::new(),
             problems: Vec::new(),
         };
         set.load_components(document, components);
@@ -238,6 +243,77 @@ impl BindingSet {
         !self.dirty.is_empty()
     }
 
+    pub(crate) fn prune_missing(&mut self, document: &mut HtmlDocument) {
+        self.removed_nodes = false;
+        let mut removed = Vec::new();
+        for (id, binding) in self.values.iter().enumerate() {
+            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
+                removed.push(Target::Value(id));
+            }
+        }
+        for (id, binding) in self.properties.iter().enumerate() {
+            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
+                removed.push(Target::Property(id));
+            }
+        }
+        for (id, block) in self.blocks.iter().enumerate() {
+            if block.as_ref().is_some_and(|block| document.get_node(block.anchor).is_none()) {
+                removed.push(Target::Block(id));
+            }
+        }
+        for target in removed {
+            self.remove_target(document, target);
+            self.changed = true;
+        }
+        for id in 0..self.blocks.len() {
+            let Some(mut block) = self.blocks[id].take() else {
+                continue;
+            };
+            if block.virtualized.as_ref().is_some_and(|virtualized| virtualized.missing(document)) {
+                if let Some(virtualized) = block.virtualized.take() {
+                    virtualized.remove(document);
+                }
+                for entry in std::mem::take(&mut block.entries) {
+                    self.remove_entry(document, entry);
+                }
+                if let BlockKind::Each(spec) = &block.kind {
+                    block.virtualized = spec.item_height.map(Virtual::new);
+                }
+                self.dirty.push(Target::Block(id));
+            }
+            let mut entries = Vec::with_capacity(block.entries.len());
+            for entry in std::mem::take(&mut block.entries) {
+                if entry.nodes.iter().any(|node| document.get_node(*node).is_none()) {
+                    self.remove_entry(document, entry);
+                    self.dirty.push(Target::Block(id));
+                } else {
+                    entries.push(entry);
+                }
+            }
+            block.entries = entries;
+            self.blocks[id] = Some(block);
+        }
+        self.events.retain(|node, _| document.get_node(*node).is_some());
+        self.items.retain(|node, _| document.get_node(*node).is_some());
+        self.menus.retain(|node, _| document.get_node(*node).is_some());
+        self.rows.retain(|node, _| document.get_node(*node).is_some());
+    }
+
+    pub(crate) fn prune_events(&mut self, document: &mut HtmlDocument) {
+        if self.removed_nodes {
+            self.prune_missing(document);
+        }
+    }
+
+    pub(crate) fn flush_focus(&mut self, document: &mut HtmlDocument) {
+        while !self.pending_focus.is_empty() {
+            for (before, after) in std::mem::take(&mut self.pending_focus) {
+                self.focus_changed(document, before, after);
+            }
+        }
+        self.prune_events(document);
+    }
+
     pub(crate) fn take_changed(&mut self) -> bool {
         std::mem::take(&mut self.changed)
     }
@@ -267,13 +343,29 @@ impl BindingSet {
 
     pub(crate) fn handle_event(
         &mut self,
-        document: &HtmlDocument,
+        document: &mut HtmlDocument,
         target: NodeId,
         kind: EventKind,
         text: Option<&str>,
+    ) -> bool {
+        let mut event = Event::synthetic(kind, target.as_u64(), text);
+        self.dispatch_event(document, kind, &mut event, kind == EventKind::Click);
+        event.default_prevented
+    }
+
+    pub(crate) fn dispatch_event(
+        &mut self,
+        document: &mut HtmlDocument,
+        kind: EventKind,
+        event: &mut Event,
+        bubbles: bool,
     ) {
+        let target = NodeId::from_u64(event.target);
         let mut node = Some(target);
         while let Some(id) = node {
+            if document.get_node(id).is_none() {
+                return;
+            }
             let mut indices: Vec<usize> = self
                 .events
                 .get(&id)
@@ -285,8 +377,12 @@ impl BindingSet {
                 indices.sort_by_key(|index| {
                     matches!(self.events[&id][*index].action, EventAction::Command(_))
                 });
+                event.current_target = id.as_u64();
                 for index in indices {
-                    if let Err(message) = self.run_event(id, index, text) {
+                    if document.get_node(id).is_none() {
+                        break;
+                    }
+                    if let Err(message) = self.run_event(document, id, index, event) {
                         let markup = self.events[&id][index].markup.to_string();
                         self.problems.push(Problem {
                             source: format!("event {kind:?}"),
@@ -297,7 +393,7 @@ impl BindingSet {
                 }
                 return;
             }
-            if !matches!(kind, EventKind::Click | EventKind::DoubleClick) {
+            if !bubbles {
                 return;
             }
             node = document.get_node(id).and_then(|node| node.parent);
@@ -306,7 +402,7 @@ impl BindingSet {
 
     pub(crate) fn focus_changed(
         &mut self,
-        document: &HtmlDocument,
+        document: &mut HtmlDocument,
         before: Option<NodeId>,
         after: Option<NodeId>,
     ) {
@@ -328,7 +424,13 @@ impl BindingSet {
             .position(|event| event.kind == kind)
     }
 
-    fn run_event(&mut self, node: NodeId, index: usize, text: Option<&str>) -> Result<(), String> {
+    fn run_event(
+        &mut self,
+        document: &mut HtmlDocument,
+        node: NodeId,
+        index: usize,
+        snapshot: &mut Event,
+    ) -> Result<(), String> {
         let event = &self.events[&node][index];
         let mut dependencies = Vec::new();
         let mut evaluator = Evaluator {
@@ -341,7 +443,7 @@ impl BindingSet {
                 let Some(object) = owner.object_id() else {
                     return Err("the property owner is not an object".to_owned());
                 };
-                let text = text.unwrap_or_default();
+                let text = snapshot.value.as_str();
                 let binding = *binding;
                 self.host
                     .set_property(object, &path[path.len() - 1], &Value::Text(text.to_owned()))?;
@@ -358,7 +460,16 @@ impl BindingSet {
                 let (command, parameter) = command(&mut evaluator, &placeholder.expr, &event.context)?;
                 let id = command_id(&command)?;
                 if self.host.can_execute(id, &parameter)? {
-                    self.host.execute(id, &parameter)?;
+                    let before = document.get_focussed_node_id();
+                    let mut access = DomAccess::new(document);
+                    let result = self.host.execute_event(id, &parameter, snapshot, &mut access);
+                    self.removed_nodes |= access.has_removed_nodes();
+                    drop(access);
+                    let after = document.get_focussed_node_id();
+                    if before != after {
+                        self.pending_focus.push((before, after));
+                    }
+                    result?;
                 }
                 Ok(())
             }
@@ -981,7 +1092,11 @@ impl BindingSet {
         let mut dropped = Vec::new();
         let mut mutator = document.mutate();
         for node in entry.nodes {
-            mutator.remove_and_drop_node_with(node, &mut |id| dropped.push(id));
+            if mutator.doc.get_node(node).is_some() {
+                mutator.remove_and_drop_node_with(node, &mut |id| dropped.push(id));
+            } else {
+                dropped.push(node);
+            }
         }
         drop(mutator);
         for node in &dropped {

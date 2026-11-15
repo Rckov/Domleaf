@@ -64,6 +64,18 @@ public sealed class Window(string page)
     /// <exception cref="InvalidOperationException">The window is open and the call is not on its UI thread.</exception>
     public void Close() => _application?.Close(this);
 
+    /// <summary>
+    /// Queues DOM work on the UI thread, even when called inside a handler. The callback is dropped
+    /// if the window closes first. Its document and nodes expire when the callback returns.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The window is not open, the call is not on the UI thread or the loop has ended.</exception>
+    public void UpdateDom(Action<Document> update)
+    {
+        ArgumentNullException.ThrowIfNull(update);
+        Application application = _application ?? throw new InvalidOperationException("The window is not open.");
+        application.UpdateDom(this, update);
+    }
+
     internal void Open(Application application, ulong id)
     {
         _application = application;

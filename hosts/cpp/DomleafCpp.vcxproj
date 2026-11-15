@@ -40,6 +40,9 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\application.cpp" />
+    <ClCompile Include="src\dom.cpp" />
+    <ClInclude Include="src\dom_internal.hpp" />
+    <ClInclude Include="include\domleaf\dom.hpp" />
     <ClCompile Include="src\model.cpp" />
     <ClCompile Include="src\property_model.cpp" />
     <ClInclude Include="include\domleaf\application.hpp" />

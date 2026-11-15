@@ -1,4 +1,5 @@
 use crate::Document;
+use super::pointer::DragMode;
 use blitz_traits::events::{
     BlitzPointerEvent, BlitzPointerId, DomEvent, DomEventData, EventState, Point, PointerCoords,
     UiEvent,
@@ -14,6 +15,15 @@ pub trait EventHandler {
         doc: &mut dyn Document,
         event_state: &mut EventState,
     );
+
+    /// Runs after all cancellable handlers, including pointer compatibility handlers.
+    /// Returning true replaces the engine default action; `after_default` still runs.
+    fn before_default(&mut self, _event: &mut DomEvent, _doc: &mut dyn Document) -> bool {
+        false
+    }
+
+    /// Completes an uncancelled action if its target still exists.
+    fn after_default(&mut self, _event: &mut DomEvent, _doc: &mut dyn Document) {}
 }
 
 pub struct NoopEventHandler;
@@ -355,6 +365,15 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         if !event_state.is_cancelled() {
             self.run_default_action(&mut ptr_event);
         }
+        if matches!(ptr_event.data, DomEventData::PointerUp(_) | DomEventData::PointerCancel(_)) {
+            let mut doc = self.doc.inner_mut();
+            if let DragMode::ScrollbarDrag(drag) = doc.drag_mode.take() {
+                if doc.get_node(drag.scrollbar.node_id).is_some() {
+                    doc.show_scrollbars(drag.scrollbar.node_id);
+                    doc.shell_provider.request_redraw();
+                }
+            }
+        }
         self.process_queue();
     }
 
@@ -384,6 +403,11 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         event: &mut DomEvent,
         initial_event_state: EventState,
     ) -> EventState {
+        if self.doc.inner().get_node(event.target).is_none() {
+            let mut state = initial_event_state;
+            state.prevent_default();
+            return state;
+        }
         let chain = if event.bubbles {
             let doc = self.doc.inner();
             doc.node_chain(event.target)
@@ -430,7 +454,17 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
     }
 
     fn run_default_action(&mut self, event: &mut DomEvent) {
-        let mut doc = self.doc.inner_mut();
-        doc.handle_dom_event(event, |new_evt| self.queue.push_back(new_evt));
+        if self.doc.inner().get_node(event.target).is_none() {
+            return;
+        }
+        if !self.handler.before_default(event, self.doc)
+            && self.doc.inner().get_node(event.target).is_some()
+        {
+            let mut doc = self.doc.inner_mut();
+            doc.handle_dom_event(event, |new_evt| self.queue.push_back(new_evt));
+        }
+        if self.doc.inner().get_node(event.target).is_some() {
+            self.handler.after_default(event, self.doc);
+        }
     }
 }
