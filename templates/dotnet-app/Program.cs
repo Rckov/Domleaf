@@ -1,4 +1,5 @@
-﻿using Domleaf;
+﻿using System.Diagnostics;
+using Domleaf;
 
 namespace StarterApp._1;
 
@@ -8,9 +9,12 @@ internal static class Program
     private static void Main()
     {
         using Application application = new(new EmbeddedResourceProvider(typeof(Program).Assembly));
+        application.ProblemReported += (_, problem) => Trace.WriteLine(problem);
+        MainViewModel model = new(application.Dispatcher);
+        application.AddComponent("folder-results", _ => model);
         application.Show(new Window("Views/MainView.html")
         {
-            DataContext = new MainViewModel(application.Dispatcher),
+            DataContext = model,
             Title = "StarterApp.1",
             Width = 720,
             Height = 480,
