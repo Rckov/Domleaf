@@ -21,7 +21,7 @@ protected:
     // Application::changed on the returned command.
     std::shared_ptr<Command> bind_command(std::string name, Command::Action action, Command::Predicate enabled = {});
     template<class Callback>
-    requires std::invocable<Callback&, const Value&, DomEvent&>
+    requires std::invocable<Callback&, const Value&, DomEvent&> && (!std::invocable<Callback&, const Value&>)
     std::shared_ptr<Command> bind_command(std::string name, Callback action, Command::Predicate enabled = {}) {
         auto command = std::make_shared<Command>(std::move(action), std::move(enabled));
         bind_read_only(std::move(name), [command] { return command; });
