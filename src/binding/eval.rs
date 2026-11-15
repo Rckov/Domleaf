@@ -124,6 +124,11 @@ impl Evaluator<'_> {
             scope = node.parent.as_deref();
         }
         let start = usize::from(scope.is_some());
+        if length < start {
+            return Err(
+                "a scope variable cannot be assigned; bind one of its properties".to_owned(),
+            );
+        }
         let mut current = match scope {
             Some(node) => {
                 self.dependencies.push(Dependency::Scope(node.id));

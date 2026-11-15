@@ -12,7 +12,7 @@ Domleaf shows HTML pages in native windows and binds them to the objects of an a
 - `{Ready && Visible}` and `{Ready || Forced}` combine conditions.
 - `{Ready ? 'Yes' : 'No'}` picks one of two values.
 - `{Size | bytes}` passes the value through the converter named `bytes`.
-- Null, `true`, and `false` show as nothing.
+- Null shows as nothing; boolean values show as `true` or `false`.
 - An object shows as its display text, `ToString` in .NET.
 - Two objects are equal when they are the same object or the application says they are equal.
 - An object equals a text when its display text matches, so `{State == 'Running'}` works for an enum.
@@ -27,6 +27,8 @@ Domleaf shows HTML pages in native windows and binds them to the objects of an a
 - `onclick="{Remove(item)}"` runs a command with an argument.
 - A click goes to the nearest element with `onclick`, starting from the clicked one.
 - `oninput`, `onfocus`, and `onblur` run a command on input, focus, and loss of focus.
+- On input, two-way bindings write the model before `oninput` runs, regardless of attribute order. A failed write reports a problem and the command still runs with the model's current value.
+- A two-way binding must name a property. Within `each`, use `item.Property`; assigning the scope variable `item` itself reports a problem.
 - `data-window-drag` lets the user drag the window by the element. A double click on it maximizes or restores the window.
 - `data-window-action="minimize"`, `"maximize"`, or `"close"` does that to the window on click.
 

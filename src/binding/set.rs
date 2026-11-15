@@ -274,14 +274,26 @@ impl BindingSet {
     ) {
         let mut node = Some(target);
         while let Some(id) = node {
-            if let Some(index) = self.event_index(id, kind) {
-                if let Err(message) = self.run_event(id, index, text) {
-                    let markup = self.events[&id][index].markup.to_string();
-                    self.problems.push(Problem {
-                        source: format!("event {kind:?}"),
-                        markup,
-                        message,
-                    });
+            let mut indices: Vec<usize> = self
+                .events
+                .get(&id)
+                .into_iter()
+                .flat_map(|events| events.iter().enumerate())
+                .filter_map(|(index, event)| (event.kind == kind).then_some(index))
+                .collect();
+            if !indices.is_empty() {
+                indices.sort_by_key(|index| {
+                    matches!(self.events[&id][*index].action, EventAction::Command(_))
+                });
+                for index in indices {
+                    if let Err(message) = self.run_event(id, index, text) {
+                        let markup = self.events[&id][index].markup.to_string();
+                        self.problems.push(Problem {
+                            source: format!("event {kind:?}"),
+                            markup,
+                            message,
+                        });
+                    }
                 }
                 return;
             }

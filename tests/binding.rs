@@ -545,6 +545,133 @@ fn clicks_bubble_to_commands_and_typing_writes_back() {
 }
 
 #[test]
+fn quoted_pipes_remain_literal_in_text_and_command_arguments() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let root = host.model(&[("Run", Field::Object(command))]);
+    let mut bound = bound_with(
+        "<p id='text'>{'a|b'}</p><p id='converted'>{'a|b' | upper}</p>\
+         <p id='or'>{false || true}</p><button onclick=\"{Run('a|b')}\">run</button>",
+        "button{position:absolute;left:0;top:0;width:100px;height:40px}",
+        &host,
+        root,
+        Files::default(),
+    );
+    assert_eq!(bound.text("text"), "a|b");
+    assert_eq!(bound.text("converted"), "A|B");
+    assert_eq!(bound.text("or"), "true");
+    bound.click(20.0, 20.0);
+    assert_eq!(*host.executed.borrow(), [(command, "a|b".to_owned())]);
+    assert!(bound.problems().is_empty());
+}
+
+#[test]
+fn input_writes_before_commands_in_either_attribute_order() {
+    for attributes in [
+        "value='{Search, mode=twoway}' oninput='{Run(Search)}'",
+        "oninput='{Run(Search)}' value='{Search, mode=twoway}'",
+    ] {
+        let host = FakeHost::new();
+        let command = host.add(Object::Command);
+        let root = host.model(&[
+            ("Run", Field::Object(command)),
+            ("Search", Field::Text(String::new())),
+        ]);
+        let mut bound = bound_with(
+            &format!("<input {attributes}>"),
+            "input{position:absolute;left:0;top:0;width:100px;height:30px}",
+            &host,
+            root,
+            Files::default(),
+        );
+        bound.click(20.0, 15.0);
+        bound.page.handle_ui_event(UiEvent::KeyDown(BlitzKeyEvent {
+            key: Key::Character("z".to_owned()),
+            code: Code::KeyZ,
+            modifiers: Modifiers::default(),
+            location: Location::Standard,
+            is_auto_repeating: false,
+            is_composing: false,
+            state: KeyState::Pressed,
+            text: None,
+        }));
+        assert_eq!(host.field(root, "Search").as_deref(), Some("z"));
+        assert_eq!(*host.executed.borrow(), [(command, "z".to_owned())]);
+    }
+}
+
+#[test]
+fn writing_a_scope_variable_reports_a_problem_and_still_runs_input_action() {
+    let host = FakeHost::new();
+    let command = host.add(Object::Command);
+    let list = host.add(Object::List(vec![Field::Text(String::new())]));
+    let root = host.model(&[
+        ("Items", Field::Object(list)),
+        ("Run", Field::Object(command)),
+    ]);
+    let mut bound = bound_with(
+        "<div><template each='item in Items'><input value='{item, mode=twoway}' oninput='{Run(item)}'></template></div>",
+        "input{position:absolute;left:0;top:0;width:100px;height:30px}",
+        &host,
+        root,
+        Files::default(),
+    );
+    bound.click(20.0, 15.0);
+    bound.page.handle_ui_event(UiEvent::KeyDown(BlitzKeyEvent {
+        key: Key::Character("z".to_owned()),
+        code: Code::KeyZ,
+        modifiers: Modifiers::default(),
+        location: Location::Standard,
+        is_auto_repeating: false,
+        is_composing: false,
+        state: KeyState::Pressed,
+        text: None,
+    }));
+    bound.frame();
+    assert!(
+        bound
+            .problems()
+            .iter()
+            .any(|problem| problem.contains("scope variable"))
+    );
+    assert_eq!(*host.executed.borrow(), [(command, String::new())]);
+}
+
+#[test]
+fn selection_cannot_replace_a_scope_but_can_write_its_property() {
+    for (path, rejected) in [("item", true), ("item.Current", false)] {
+        let host = FakeHost::new();
+        let item = host.model(&[("Current", Field::Null)]);
+        let list = host.add(Object::List(vec![Field::Object(item)]));
+        let root = host.model(&[("Items", Field::Object(list))]);
+        let html = format!(
+            "<div><template each='item in Items'><list-box value='{{{path}, mode=twoway}}'><list-item>chosen</list-item></list-box></template></div>"
+        );
+        let mut bound = bound_with(
+            &html,
+            "list-box{position:absolute;left:0;top:0;width:200px}list-item{height:20px;padding:0}",
+            &host,
+            root,
+            Files::default(),
+        );
+        bound.click(10.0, 10.0);
+        bound.frame();
+        if rejected {
+            assert!(
+                bound
+                    .problems()
+                    .iter()
+                    .any(|problem| problem.contains("scope variable"))
+            );
+            assert_eq!(host.field(item, "Current"), None);
+        } else {
+            assert!(bound.problems().is_empty());
+            assert_eq!(host.object_field(item, "Current"), Some(item));
+        }
+    }
+}
+
+#[test]
 fn invalid_markup_and_failing_converters_are_reported() {
     let host = FakeHost::new();
     let root = host.model(&[("Name", Field::Text("ann".to_owned()))]);
