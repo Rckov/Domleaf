@@ -4,6 +4,7 @@
 /// A window that shows a page bound to a model.
 /// </summary>
 /// <param name="page">The path of the page in the resource provider, such as <c>Views/Main.html</c>.</param>
+/// <exception cref="ArgumentNullException">The page is null.</exception>
 public sealed class Window(string page)
 {
     private Application? _application;
@@ -13,7 +14,7 @@ public sealed class Window(string page)
     /// </summary>
     public event EventHandler? Closed;
 
-    public string Page { get; } = page;
+    public string Page { get; } = page ?? throw new ArgumentNullException(nameof(page));
 
     /// <summary>
     /// The model the page binds to, or null for a page without bindings.
@@ -58,8 +59,9 @@ public sealed class Window(string page)
     internal ulong Id { get; private set; }
 
     /// <summary>
-    /// Closes the window if it is open.
+    /// Requests closure on the application's UI thread; does nothing if the window is not open.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The window is open and the call is not on its UI thread.</exception>
     public void Close() => _application?.Close(this);
 
     internal void Open(Application application, ulong id)

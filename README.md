@@ -62,7 +62,24 @@ dotnet publish -c Release
 
 Use .NET 10 on Windows x64. The template references the `Domleaf` NuGet package, which supplies the model generator and matching native DLL; no Rust checkout is needed. Release publication uses NativeAOT and requires the .NET native build prerequisites (Visual Studio C++ desktop tools and a Windows SDK). Deploy the complete publish directory, including `domleafnative.dll`.
 
-The starter is a folder browser: edit the path, load files on a worker thread, select a result with the mouse or arrow keys, and reload another folder. File-system errors appear in its status text. `Program.cs` creates one STA-thread `Application`, registers the results component, opens a `Window`, and calls `Run`. Dispose the application on that thread after the loop ends. The application retains bound models but does not dispose application-owned models or services.
+The starter is a folder browser: edit the path, load files on a worker thread, select a result with the mouse or arrow keys, and reload another folder. File-system errors appear in its status text. `Program.cs` creates one STA-thread `Application`, registers the results component, opens a `Window`, and calls `Run`. A page without a model needs only:
+
+```csharp
+internal static class Program
+{
+    [STAThread]
+    private static void Main()
+    {
+        using Domleaf.Application app = new();
+        app.Show(new Domleaf.Window("Views/MainView.html"));
+        app.Run();
+    }
+}
+```
+
+The default application reads embedded resources from the managed entry assembly, including in NativeAOT builds. It does not depend on the current directory or the assembly containing a helper that constructs it. For resources in another assembly, pass `new EmbeddedResourceProvider(typeof(ViewMarker).Assembly)` to the constructor; for files, generated content or combined sources, pass an `IResourceProvider`. An unmanaged host without a managed entry assembly must supply a provider explicitly.
+
+Create only one application per process and dispose it on its UI thread after the loop ends. `Window` options and `DataContext` are set before `Show`; multiple windows can share the application. `Window.Close()` closes an individual window, while `Application.Quit()` requests that the loop end and closes all remaining windows. Call both on the UI thread, or use `application.Dispatcher.Post` from a worker. `Quit` does not interrupt the current callback or replace disposal. The application retains bound models but does not dispose application-owned models or services.
 
 Mark models with `[BindableModel]`, raise `INotifyPropertyChanged` for changed properties, and use `ObservableCollection<T>` for changing lists. Custom item models also need `[BindableModel]`. Models must be top-level, non-generic, non-static classes and cannot be file-local. Bindings read public instance properties; two-way bindings require a public non-init setter. An `onclick` binding resolves an `ICommand` property, not a C# method. The starter exposes its single command as `LoadFiles`; existing command libraries can be used without a required MVVM dependency.
 
@@ -83,6 +100,27 @@ cmake --build --preset release
 ```
 
 CMake FetchContent downloads the versioned SDK with a pinned SHA-256 and compiles the C++ wrapper. The native DLL is ready-built; Rust and a Domleaf checkout are not required. The application links `Domleaf::Cpp`. See [SDK distribution](docs/DISTRIBUTION.md) for prerequisites, Debug builds and release preparation.
+
+The default application loads `RCDATA` resources from the executable. Add a page and its stylesheet to the application's `.rc` file using their paths as resource identifiers:
+
+```rc
+Views/MainView.html RCDATA "Views/MainView.html"
+Views/MainView.css RCDATA "Views/MainView.css"
+```
+
+```cpp
+#include <domleaf/application.hpp>
+
+int main() {
+    domleaf::Application app;
+    app.show("memory:/Views/MainView.html");
+    app.run();
+}
+```
+
+No Win32 loading code or URI-to-resource table is needed. Resource identifiers follow Win32 naming rules: leave them unquoted, use uppercase for non-ASCII letters, and avoid spaces in identifiers. URI paths are UTF-8 and may be percent-encoded; query strings and fragments do not form part of the resource name. Relative links resolve from the page URI. The current directory is irrelevant to embedded resources.
+
+To use another source, pass a `ResourceLoader` to `Application`. The loader receives the URI unchanged and fully replaces the default; it can call `domleaf::load_embedded_resource(uri)` to combine executable resources with generated content. A custom loader can read resources from a DLL, archive or file system. Supply a model and `WindowOptions` to `show` when needed; converters and components require registration only when used. `Application` owns the message loop and initializes COM, `WindowId` identifies each window, and `close`/`quit` request individual/application shutdown. Call application methods on its creating thread; `post` accepts work from any thread. Stop and join producers before destroying the application.
 
 ## Language support
 

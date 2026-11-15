@@ -29,36 +29,6 @@ std::optional<std::string> read_file(const std::filesystem::path& path) {
     return std::string(std::istreambuf_iterator<char>(file), {});
 }
 
-std::optional<std::string> load_embedded(std::string_view name) {
-    std::string key(name);
-    for (char& character : key) {
-        if (character == '/' || character == '.' || character == '-') {
-            character = '_';
-        }
-    }
-    const auto resource_name = folded(key);
-    const HMODULE module = GetModuleHandleW(nullptr);
-    const HRSRC resource = FindResourceW(module, resource_name.c_str(), RT_RCDATA);
-    if (!resource) {
-        const DWORD error = GetLastError();
-        if (error == ERROR_RESOURCE_NAME_NOT_FOUND) {
-            return std::nullopt;
-        }
-        check_system(error, "Find embedded Taskmgr resource");
-    }
-    const HGLOBAL loaded = LoadResource(module, resource);
-    check(loaded != nullptr, "Load embedded Taskmgr resource");
-    const auto* data = static_cast<const char*>(LockResource(loaded));
-    const DWORD length = SizeofResource(module, resource);
-    if (length == 0) {
-        return std::string{};
-    }
-    if (!data) {
-        throw std::runtime_error("Cannot read embedded Taskmgr resource: " + std::string(name));
-    }
-    return std::string(data, length);
-}
-
 JsonObject json(std::string_view input) {
     if (input.starts_with("\xef\xbb\xbf")) {
         input.remove_prefix(3);
@@ -112,14 +82,7 @@ std::optional<std::string> Resources::load(std::string_view uri) const {
     if (const auto image = images_.find(uri); image != images_.end()) {
         return image->second;
     }
-    constexpr std::string_view prefix = "memory:/";
-    if (uri.starts_with(prefix)) {
-        uri.remove_prefix(prefix.size());
-        if (!uri.empty() && uri.find('\0') == std::string_view::npos) {
-            return load_embedded(uri);
-        }
-    }
-    return std::nullopt;
+    return domleaf::load_embedded_resource(uri);
 }
 
 std::string Resources::process_icon(std::optional<std::string_view> path) {
