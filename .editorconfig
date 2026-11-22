@@ -17,10 +17,3 @@ end_of_line = crlf
 
 [*.{json,yaml,yml}]
 indent_size = 2
-
-# Keep exact source text in parser and rendering fixtures.
-[tests/**/Data/*.{html,css}]
-charset = utf-8
-end_of_line = lf
-insert_final_newline = false
-trim_trailing_whitespace = false

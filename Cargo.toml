@@ -7,7 +7,7 @@ rust-version = "1.91"
 publish = false
 
 [workspace]
-members = ["native", "xtask"]
+members = ["native", ".cargo/xtask"]
 resolver = "3"
 
 [workspace.package]

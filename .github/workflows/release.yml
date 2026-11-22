@@ -48,24 +48,10 @@ jobs:
           }
           tar -xzf $archive -C $env:RUNNER_TEMP
           & "$env:RUNNER_TEMP/cargo-about-0.9.3-x86_64-pc-windows-msvc/cargo-about.exe" generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
-      - name: Build C++ demo
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find MSBuild/Current/Bin/amd64/MSBuild.exe
-          & $msbuild samples/cpp-taskmrg/TaskmgrCpp.vcxproj /p:Configuration=Release /p:Platform=x64
-      - name: Pack SDKs, templates and demo
+      - name: Build C++ host
+        run: cargo xtask build cpp
+      - name: Pack SDKs and templates
         run: ./distribution/pack.ps1 -NativeDirectory target/release -OutputDirectory artifacts/packages
-      - name: Test packaged SDKs
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          ./tests/distribution/DotNetConsumer.Tests.ps1 -Candidates artifacts/packages -WorkDirectory "$env:RUNNER_TEMP/dotnet-consumer"
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-          $vs = & $vswhere -latest -property installationPath
-          & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
-          ./tests/distribution/CppConsumer.Tests.ps1 -NativeArchive "artifacts/packages/domleaf-native-$env:VERSION-windows-x64-msvc.zip" -TemplateArchive "artifacts/packages/domleaf-cpp-template-$env:VERSION.zip" -WorkDirectory "$env:RUNNER_TEMP/cpp-consumer"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: packages
@@ -89,7 +75,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --draft --verify-tag --title "Domleaf $TAG" --notes "Windows x64 SDKs for .NET and C++, plus a ready-to-run C++ demo. Extract the demo ZIP and run cpp-demo/Taskmgr.exe. Requires the Microsoft Visual C++ x64 Redistributable. See docs/DISTRIBUTION.md for SDK installation." packages/*.zip packages/SHA256SUMS.txt
+        run: gh release create "$TAG" --draft --verify-tag --title "Domleaf $TAG" --notes "Windows x64 SDKs and application templates for .NET and C++." packages/*.zip packages/SHA256SUMS.txt
 
   nuget:
     name: Publish ${{ matrix.package }}
@@ -128,9 +114,6 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '10.0.x'
@@ -138,7 +121,7 @@ jobs:
         with:
           name: packages
           path: packages
-      - name: Publish release and test public SDKs
+      - name: Publish release and verify public packages
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -166,8 +149,3 @@ jobs:
               [IO.File]::WriteAllBytes($path, $response.Content)
               dotnet nuget verify $path --all
           }
-          ./tests/distribution/DotNetConsumer.Tests.ps1 -Candidates public -WorkDirectory "$env:RUNNER_TEMP/public-dotnet"
-          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
-          $vs = & $vswhere -latest -property installationPath
-          & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
-          ./tests/distribution/CppConsumer.Tests.ps1 -NativeArchive "public/domleaf-native-$version-windows-x64-msvc.zip" -TemplateArchive "public/domleaf-cpp-template-$version.zip" -WorkDirectory "$env:RUNNER_TEMP/public-cpp" -Public

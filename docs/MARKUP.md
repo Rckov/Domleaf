@@ -1,6 +1,6 @@
 # Markup
 
-Domleaf shows HTML pages in native windows and binds them to the objects of an application. An example application is in [`samples/dotnet-taskmgr`](../samples/dotnet-taskmgr).
+Domleaf shows HTML pages in native windows and binds them to application objects. See the main view in the [.NET template](../templates/dotnet-app/Views/MainView.html) or the [C++ template](../templates/cpp-app/Views/MainView.html).
 
 Expressions in braces are Domleaf bindings, not JavaScript. Start with ordinary HTML and CSS, then bind only the values and actions the page needs. A model is optional for a static page; bindings and linked components require a model.
 

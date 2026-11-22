@@ -12,7 +12,6 @@
     <NativeReleaseDirectory>$(MSBuildThisFileDirectory)../../../../target/release</NativeReleaseDirectory>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Domleaf.Tests" />
     <ProjectReference Include="../Domleaf.Generators/Domleaf.Generators.csproj"
                       ReferenceOutputAssembly="false"
                       PrivateAssets="all" />
