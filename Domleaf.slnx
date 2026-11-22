@@ -2,17 +2,13 @@
   <Configurations>
     <Platform Name="x64" />
   </Configurations>
-  <Folder Name="/distribution/">
-    <File Path="distribution/pack.ps1" />
-  </Folder>
   <Folder Name="/docs/">
-    <File Path="docs/DISTRIBUTION.md" />
     <File Path="docs/MARKUP.md" />
   </Folder>
   <Folder Name="/hosts/">
     <Project Path="hosts/cpp/DomleafCpp.vcxproj" Id="077bbd1c-819c-492d-af17-f2c95ef75a7d" />
-    <Project Path="hosts/dotnet/src/Domleaf/Domleaf.csproj" />
     <Project Path="hosts/dotnet/src/Domleaf.Generators/Domleaf.Generators.csproj" />
+    <Project Path="hosts/dotnet/src/Domleaf/Domleaf.csproj" />
     <Project Path="hosts/dotnet/tests/Domleaf.Tests.csproj" />
   </Folder>
   <Folder Name="/native/">
@@ -55,6 +51,7 @@
     <File Path="src/controls/popup.rs" />
     <File Path="src/controls/tabs.rs" />
   </Folder>
+  <Folder Name="/templates/" />
   <Folder Name="/templates/cpp-app/">
     <File Path="templates/cpp-app/.gitignore" />
     <File Path="templates/cpp-app/CMakeLists.txt.in" />
@@ -69,8 +66,8 @@
     <File Path="templates/cpp-app/Views/MainView.css" />
   </Folder>
   <Folder Name="/templates/dotnet-app/">
-    <Project Path="templates/dotnet-app/pack/Domleaf.Templates.csproj" />
     <File Path="templates/dotnet-app/StarterApp.1.csproj" />
+    <Project Path="templates/dotnet-app/pack/Domleaf.Templates.csproj" />
   </Folder>
   <Folder Name="/templates/dotnet-app/.template.config/">
     <File Path="templates/dotnet-app/.template.config/template.json" />
