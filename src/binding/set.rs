@@ -1384,7 +1384,8 @@ fn component_definitions(
                 let mut valid = true;
                 for parameter in declaration.split_whitespace() {
                     let identifier = matches!(parse_placeholder(parameter),
-                        Ok(Placeholder { expr: Expr::Path(path), two_way: false }) if path.len() == 1);
+                        Ok(Placeholder { expr: Expr::Path(path), two_way: false })
+                            if matches!(path.as_slice(), [segment] if &**segment == parameter));
                     if !identifier || !names.insert(parameter.to_ascii_lowercase()) {
                         problems.push(Problem {
                             source: format!("component {name} parameters"),

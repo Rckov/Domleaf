@@ -8,28 +8,28 @@
         </header>
         <div class="performance-layout">
             <nav class="resource-list">
-                <button class="resource tone-cpu {Resource == 'Cpu' ? 'active' : ''}" onclick="{Show('Cpu')}">
+                <button class="resource tone-cpu {Resource == 'Cpu' ? 'active' : ''}" on:click="Show('Cpu')">
                     <span class="resource-name">{Strings.ResourceCpu}</span>
                     <span class="resource-value">{Latest.Cpu | percent} · {Latest.Frequency | frequency}</span>
                     <svg class="spark" viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Cpu | plot}"/></svg>
                 </button>
-                <button class="resource tone-mem {Resource == 'Memory' ? 'active' : ''}" onclick="{Show('Memory')}">
+                <button class="resource tone-mem {Resource == 'Memory' ? 'active' : ''}" on:click="Show('Memory')">
                     <span class="resource-name">{Strings.ResourceMemory}</span>
                     <span class="resource-value">{Latest.Memory.Used | size} / {Latest.Memory.Total | size}</span>
                     <svg class="spark" viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Memory | plot}"/></svg>
                 </button>
-                <button class="resource tone-disk {Resource == 'Disk' ? 'active' : ''}" onclick="{Show('Disk')}">
+                <button class="resource tone-disk {Resource == 'Disk' ? 'active' : ''}" on:click="Show('Disk')">
                     <span class="resource-name">{Strings.ResourceDisk}</span>
                     <span class="resource-value">{Latest.DiskActive | percent} · {Latest.DiskRate | rate}</span>
                     <svg class="spark" viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Disk | plot}"/></svg>
                 </button>
-                <button class="resource tone-net {Resource == 'Network' ? 'active' : ''}" onclick="{Show('Network')}">
+                <button class="resource tone-net {Resource == 'Network' ? 'active' : ''}" on:click="Show('Network')">
                     <span class="resource-name">{Strings.ResourceNetwork}</span>
                     <span class="resource-value">↓ {Latest.Download | networkRate} ↑ {Latest.Upload | networkRate}</span>
                     <svg class="spark" viewBox="0 0 60 100" preserveAspectRatio="none"><path fill="currentColor" d="{Network | plot}"/></svg>
                 </button>
             </nav>
-            <template if="{Resource == 'Cpu'}">
+            <template if="Resource == 'Cpu'">
                 <article class="detail tone-cpu">
                     <header class="detail-head">
                         <h2>{Strings.ResourceCpu}</h2>
@@ -60,7 +60,7 @@
                     </ul>
                 </article>
             </template>
-            <template if="{Resource == 'Memory'}">
+            <template if="Resource == 'Memory'">
                 <article class="detail tone-mem">
                     <header class="detail-head">
                         <h2>{Strings.ResourceMemory}</h2>
@@ -82,7 +82,7 @@
                     </dl>
                 </article>
             </template>
-            <template if="{Resource == 'Disk'}">
+            <template if="Resource == 'Disk'">
                 <article class="detail tone-disk">
                     <header class="detail-head">
                         <h2>{Strings.ResourceDisk}</h2>
@@ -110,7 +110,7 @@
                     </ul>
                 </article>
             </template>
-            <template if="{Resource == 'Network'}">
+            <template if="Resource == 'Network'">
                 <article class="detail tone-net">
                     <header class="detail-head">
                         <h2>{Strings.ResourceNetwork}</h2>

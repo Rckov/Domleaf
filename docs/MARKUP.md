@@ -6,6 +6,8 @@ Expressions in braces are Domleaf bindings, not JavaScript. Start with ordinary 
 
 ## Placeholders
 
+In text, ordinary HTML attributes and component inputs, braces read a value from the model. In a Domleaf directive, the attribute name identifies the operation. Write a writable path in `bind:value`, an action in `on:click`, a condition in `if`, and an iteration such as `each="row in Rows"`, directly inside the quotes. A tree's `children="row.Children"` also reads an expression. Structural names such as the component's `name` and the property names in `parameters` are literal declarations.
+
 - `{Name}` shows a property of the model in text or in an attribute value.
 - `{Order.Customer.Name}` reads a nested property. If an object on the path is null, the result is null.
 - `{'text'}`, `{42}`, `{true}`, `{false}`, and `{null}` are literal values.
@@ -26,13 +28,13 @@ Expressions in braces are Domleaf bindings, not JavaScript. Start with ordinary 
 - `bind:value="Query"` shows the property and writes what the user types back to it.
 - `bind:checked="Enabled"` on a checkbox shows the property and writes the user's choice back.
 - These attributes take a writable property path, such as `bind:value="item.Name"`, without braces. The existing `value="{Query, mode=twoway}"` and `checked="{Enabled, mode=twoway}"` syntax remains supported. Use one form per attribute; combining `value` with `bind:value`, or `checked` with `bind:checked`, reports a conflict and ignores the `bind:` attribute. Invalid paths or unsupported `bind:` targets report a problem and create no binding.
-- `onclick="{Save}"` runs a command on click if the command allows it.
-- `onclick="{Remove(item)}"` runs a command with an argument.
-- A click goes to the nearest element with `onclick`, starting from the clicked one.
-- `ondblclick="{Open(item)}"` runs a command on double-click, using the same nearest-handler rule. It runs before the tree's default expand/collapse action; it does not replace the click events.
+- `on:click="Save"` runs a command on click if the command allows it.
+- `on:click="Remove(item)"` runs a command with an argument.
+- A click goes to the nearest element with `on:click`, starting from the clicked one.
+- `on:dblclick="Open(item)"` runs a command on double-click, using the same nearest-handler rule. It runs before the tree's default expand/collapse action; it does not replace the click events.
 - Disabled native form controls and disabled list, tree, menu and tab items do not run click or double-click commands, including through their descendants.
-- `oninput`, `onfocus`, and `onblur` run a command on input, focus, and loss of focus.
-- On input, two-way bindings write the model before `oninput` runs, regardless of attribute order. A failed write reports a problem and the command still runs with the model's current value.
+- `on:input`, `on:focus`, and `on:blur` run a command on input, focus, and loss of focus.
+- On input, two-way bindings write the model before `on:input` runs, regardless of attribute order. A failed write reports a problem and the command still runs with the model's current value.
 - A two-way binding must name a property. Within `each`, use `item.Property`; assigning the scope variable `item` itself reports a problem.
 - Two-way writes belong on a single `value` placeholder of an input, textarea or selection control, or `checked` on an input (use it with a checkbox). Text, mixed interpolation, other attributes, event expressions and conditions are one-way. An unsupported `mode=twoway` reports a problem and keeps its one-way behavior; it never writes input into an unrelated property such as `placeholder`.
 - `data-window-drag` lets the user drag the window by the element. A double click on it maximizes or restores the window.
@@ -40,7 +42,9 @@ Expressions in braces are Domleaf bindings, not JavaScript. Start with ordinary 
 
 ## Actions in application code
 
-An event expression resolves a model property containing an action. `onclick="{Save}"` and `onclick="{Save()}"` invoke it without an argument; `onclick="{Save(item)}"` supplies one value. Conditional actions keep the selected branch's argument, for example `onclick="{Ready ? Save(item) : Explain('Not ready')}"`. Only the chosen branch is evaluated. A trailing converter transforms the command object, preserving its argument; to convert the argument, expose the converted value on the model.
+Write an action expression directly inside `on:<event>`. For `on:click="Save"`, the model supplies an action named `Save`, and a click runs it with a null argument. `Save()` is equivalent. To supply one argument, use parentheses: `on:click="Sort('Name')"` passes the literal string `Name`, while `on:click="Sort(Name)"` reads the model property. Inside an `each` row, `on:click="Remove(item)"` passes the row object itself.
+
+An expression can choose both the action and its argument: `on:click="Ready ? Save(item) : Explain('Not ready')"`. Only the selected branch is evaluated. A trailing converter transforms the action and preserves its argument. Existing pages using `onclick="{Save(item)}"` remain supported. To migrate that handler, write `on:click="Save(item)"`. Use one spelling per event on each element.
 
 In C#, a public `Action` or `Action<object?>` property can expose a synchronous method or lambda without a command class:
 
@@ -53,7 +57,7 @@ internal sealed class MainModel(Domleaf.Application application)
 ```
 
 ```html
-<button onclick="{Quit}">Exit</button>
+<button on:click="Quit">Exit</button>
 ```
 
 Pass the model as the window's `DataContext`. `Action` ignores the markup argument; `Action<object?>` receives the value, including the original model object for an item. `Action<DomEvent>` receives event details and the same argument as `Parameter`. Other `Action<T>`, `Func<T>` and direct method names are not automatically adapted. Use `ICommand` when availability or asynchronous work needs to be managed, including existing command libraries. `Action` is always executable; an `async void` callback does not gain task lifetime or exception handling from Domleaf. Synchronous execution failures are rethrown by `Application.Run`.
@@ -75,11 +79,11 @@ Domleaf checks availability before executing a command and when opening a menu. 
 
 ## Event details and cancellation
 
-Use the same command expression for keyboard, pointer and other events:
+The same syntax applies to keyboard and pointer events. The action can receive both the markup argument and the event details. In the pointer example below, C# exposes `item` as `DomEvent.Parameter`, and a C++ event callback receives it as its first `Value` parameter.
 
 ```html
-<input onkeydown="{HandleKey}">
-<div onpointerdown="{BeginDrag(item)}">{item.Name}</div>
+<input on:keydown="HandleKey">
+<div on:pointerdown="BeginDrag(item)">{item.Name}</div>
 ```
 
 In C#, expose a public `Action<DomEvent>` property on the bindable model:
@@ -108,11 +112,11 @@ bind_command("HandleKey", [](const domleaf::Value&, domleaf::DomEvent& e) {
 
 Existing one-argument C++ callbacks and C# `Action`, `Action<object?>` and `ICommand` continue to work. Event-aware callbacks require an actual DOM event; directly executing an event-only C++ command without one fails.
 
-The engine supplies `keydown`, `keyup`, `pointerdown/up/move/cancel/enter/leave/over/out`, `mousedown/up/move/enter/leave/over/out`, `touchstart/end/move/cancel`, `wheel`, `scroll`, `click`, `dblclick`, `contextmenu`, `input`, `focus`, `blur`, `focusin`, `focusout` and `composition`. Prefix the complete name with `on`, such as `onpointermove`. `keypress` is recognized but not emitted by the current engine. Composition uses one engine event, not separate browser composition-start/update/end events. Programmatic focus and Domleaf controls emit `focus`/`blur`; native engine focus transitions also emit `focusin`/`focusout`. Programmatic scrolling does not promise a `scroll` notification.
+The engine supplies `keydown`, `keyup`, `pointerdown/up/move/cancel/enter/leave/over/out`, `mousedown/up/move/enter/leave/over/out`, `touchstart/end/move/cancel`, `wheel`, `scroll`, `click`, `dblclick`, `contextmenu`, `input`, `focus`, `blur`, `focusin`, `focusout` and `composition`. Prefix the complete name with `on:`, such as `on:pointermove`. `keypress` is recognized but not emitted by the current engine. Composition uses one engine event, not separate browser composition-start/update/end events. Programmatic focus and Domleaf controls emit `focus`/`blur`; native engine focus transitions also emit `focusin`/`focusout`. Programmatic scrolling does not promise a `scroll` notification.
 
 `Target` is the original node and `CurrentTarget` owns the matching handler. A bubbling event uses the nearest matching handler, not every ancestor. Non-bubbling events and `input` stay on their target. Keyboard details include key, physical code, modifiers, repeat and composition state. Pointer details include type, buttons, coordinates and device pressure/tilt when supplied by the engine. Mouse and pen have no numeric device identifier; touch retains its identifier. `Value` contains native input text; for a selection object, pass the selected model property as the command argument. Fields unrelated to the event family are empty or zero.
 
-**Event timing:** commands now run synchronously before their event's default action, including existing `onclick` commands. `PreventDefault()` skips that action only when `Cancelable` is true. It does not undo earlier events: canceling a click does not undo focus acquired on pointer-down. Pointer and compatibility mouse/touch events share the default action; canceling the pointer event also suppresses its compatibility callback. Canceling a click can suppress the engine's subsequent double-click generation. `input`, `focus` and `blur` report changes that already happened and are not cancelable. Two-way input writes still precede `oninput`.
+**Event timing:** commands run synchronously before their event's default action. `PreventDefault()` skips that action only when `Cancelable` is true. It does not undo earlier events: canceling a click does not undo focus acquired on pointer-down. Pointer and compatibility mouse/touch events share the default action; canceling the pointer event also suppresses its compatibility callback. Canceling a click can suppress the engine's subsequent double-click generation. `input`, `focus` and `blur` report changes that already happened and are not cancelable. Two-way input writes still precede `on:input`.
 
 Event text and scalar fields are copied and can be retained. DOM access and cancellation are valid only on the UI thread during the handler. They fail after it returns; this also rules out using them after an `await`. There is no propagation-control API or automatic task lifetime for handlers.
 
@@ -151,7 +155,7 @@ DOM writes do not write model properties, emit input events or compile new bindi
 - Rows are reused by position. A row that gets a different item updates in place.
 - `virtualize item-height="40"` on an `each` template creates only the rows near the visible area. The template must hold one element, and every row must be `item-height` CSS pixels tall.
 - Whitespace and comments around that element do not count as extra rows.
-- `<template if="{Condition}">` shows its content only while the condition is true.
+- `<template if="Condition">` shows its content only while the condition is true. Existing templates with `if="{Condition}"` also work.
 - A template takes either `each` or `if`, not both.
 
 Names resolve first to the nearest loop variable with that name, then to a property of the current model. Use distinct aliases to refer to outer and inner rows. A loop or conditional does not replace the model; a component does. There are no reserved `root`, `parent` or `event` objects. `target` inside a context menu is the row that opened it.
@@ -161,12 +165,12 @@ In .NET, iteration requires the runtime collection to implement `System.Collecti
 ## Controls
 
 - `<list-box bind:value="Current">` shows the current selection and writes the user's choice back to `Current`.
-- `oninput="{SelectionChanged}"` on a list box, tree view or tab control runs after a user selection attempts to write the model, for both mouse and keyboard. It also works without a value binding. A failed write reports a problem and the action reads the unchanged model. Initial rendering and programmatic model changes do not emit this event. For a combo box, put the handler on its inner list box.
+- `on:input="SelectionChanged"` on a list box, tree view or tab control runs after a user selection attempts to write the model, for both mouse and keyboard. It also works without a value binding. A failed write reports a problem and the action reads the unchanged model. Initial rendering and programmatic model changes do not emit this event. For a combo box, put the handler on its inner list box.
 - A `<list-item>` made by `each` writes the object from that row. Other list items use their `value` attribute or, if they have none, their text.
 - Up, Down, Home, and End move the selection when the list box has focus.
 - `<combo-box>` shows its own content. A click, Enter, Space, F4, or Alt+Down opens the `<list-box>` inside it. Up and Down change the selection while the list is closed.
 - A `<menu-bar>` contains `<menu-item>` elements. Put a `<menu-list>` inside a menu item to add a submenu. Use `<hr>` to separate items.
-- Click an item with an `onclick` command or press Enter while it is highlighted to run the command and close the menu. Arrow keys move through the open menu. Escape closes one level.
+- Click an item with an `on:click` command or press Enter while it is highlighted to run the command and close the menu. Arrow keys move through the open menu. Escape closes one level.
 - `<context-menu id="rows">` opens at the pointer when the user right-clicks an element with `context-menu="rows"`. Inside that menu, `target` is the item from the clicked `each` row.
 - When a menu opens, Domleaf sets `aria-disabled="true"` on items whose commands cannot run. Clicking one of these items or an item with `disabled` does nothing.
 - `<tree-view>` with `<template each="node in Roots" children="node.Children">` shows a tree. Bind `value` to the selected node as in a list box.
@@ -196,18 +200,33 @@ Declare writable component model properties in the linked definition:
 <component name="app-card" parameters="Title Item">
     <template>
         <h2>{Title}</h2>
-        <button onclick="{Open(Item)}">Open</button>
+        <button on:click="Open(Item)">Open</button>
     </template>
 </component>
 ```
 
-Supply values from the parent view:
+This page lets a user filter rows, select one and open its details. Its model supplies the filtered `Rows` collection and writable `Query` and `SelectedRow` properties. The linked component above receives the selected object.
 
 ```html
-<link rel="component" href="Card.html">
-<template each="row in Rows">
-    <app-card title="{row.Name}" item="{row}"></app-card>
-</template>
+<!doctype html>
+<html lang="en">
+    <head>
+        <title>Rows</title>
+        <link rel="component" href="Card.html">
+    </head>
+    <body>
+        <label for="query">Filter rows</label>
+        <input id="query" type="search" bind:value="Query">
+        <list-box aria-label="Results" bind:value="SelectedRow">
+            <template each="row in Rows">
+                <list-item>{row.Name}</list-item>
+            </template>
+        </list-box>
+        <template if="SelectedRow != null">
+            <app-card title="{SelectedRow.Name}" item="{SelectedRow}"></app-card>
+        </template>
+    </body>
+</html>
 ```
 
 Register the existing factory API, for example `application.AddComponent("app-card", _ => new CardModel())` in C#, or `app.add_component("app-card", [&app](const domleaf::Application::Attributes&) { return std::make_shared<CardModel>(app); })` in C++. `CardModel` exposes writable `Title` and `Item` properties using the normal model mechanism and an `Open` command. No component base class or subscription interface is required.

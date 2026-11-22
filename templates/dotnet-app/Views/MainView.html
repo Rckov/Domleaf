@@ -10,7 +10,7 @@
             <h1>Folder browser</h1>
             <label for="folder">Folder</label>
             <input id="folder" type="text" bind:value="Folder">
-            <button onclick="{LoadFiles}" disabled="{IsLoading}">Load files</button>
+            <button on:click="LoadFiles" disabled="{IsLoading}">Load files</button>
             <p role="status">{Status}</p>
             <folder-results></folder-results>
         </main>

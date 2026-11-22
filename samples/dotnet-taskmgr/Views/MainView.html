@@ -35,53 +35,53 @@
             <div class="workspace">
                 <aside class="sidebar">
                     <nav class="navigation">
-                        <button class="nav-item {Page == 'Processes' ? 'active' : ''}" onclick="{Navigate('Processes')}">
+                        <button class="nav-item {Page == 'Processes' ? 'active' : ''}" on:click="Navigate('Processes')">
                             <span class="icon icon-processes"></span>
                             <span class="nav-label">{Strings.NavProcesses}</span>
                             <span class="badge">{ProcessCount | count}</span>
                         </button>
-                        <button class="nav-item {Page == 'Performance' ? 'active' : ''}" onclick="{Navigate('Performance')}">
+                        <button class="nav-item {Page == 'Performance' ? 'active' : ''}" on:click="Navigate('Performance')">
                             <span class="icon icon-performance"></span>
                             <span class="nav-label">{Strings.NavPerformance}</span>
                         </button>
-                        <button class="nav-item {Page == 'History' ? 'active' : ''}" onclick="{Navigate('History')}">
+                        <button class="nav-item {Page == 'History' ? 'active' : ''}" on:click="Navigate('History')">
                             <span class="icon icon-history"></span>
                             <span class="nav-label">{Strings.NavHistory}</span>
                         </button>
-                        <button class="nav-item {Page == 'Startup' ? 'active' : ''}" onclick="{Navigate('Startup')}">
+                        <button class="nav-item {Page == 'Startup' ? 'active' : ''}" on:click="Navigate('Startup')">
                             <span class="icon icon-power"></span>
                             <span class="nav-label">{Strings.NavStartup}</span>
                         </button>
-                        <button class="nav-item {Page == 'Users' ? 'active' : ''}" onclick="{Navigate('Users')}">
+                        <button class="nav-item {Page == 'Users' ? 'active' : ''}" on:click="Navigate('Users')">
                             <span class="icon icon-users"></span>
                             <span class="nav-label">{Strings.NavUsers}</span>
                         </button>
-                        <button class="nav-item {Page == 'Services' ? 'active' : ''}" onclick="{Navigate('Services')}">
+                        <button class="nav-item {Page == 'Services' ? 'active' : ''}" on:click="Navigate('Services')">
                             <span class="icon icon-services"></span>
                             <span class="nav-label">{Strings.NavServices}</span>
                         </button>
-                        <button class="nav-item {Page == 'Tests' ? 'active' : ''}" onclick="{Navigate('Tests')}">
+                        <button class="nav-item {Page == 'Tests' ? 'active' : ''}" on:click="Navigate('Tests')">
                             <span class="icon icon-tests"></span>
                             <span class="nav-label">{Strings.NavTests}</span>
                         </button>
-                        <button class="nav-item settings-link {Page == 'Settings' ? 'active' : ''}" onclick="{Navigate('Settings')}">
+                        <button class="nav-item settings-link {Page == 'Settings' ? 'active' : ''}" on:click="Navigate('Settings')">
                             <span class="icon icon-settings"></span>
                             <span class="nav-label">{Strings.NavSettings}</span>
                         </button>
                     </nav>
                 </aside>
                 <main class="content">
-                    <template if="{Page == 'Processes'}"><taskmgr-processes class="page"></taskmgr-processes></template>
-                    <template if="{Page == 'Performance'}"><taskmgr-performance class="page"></taskmgr-performance></template>
-                    <template if="{Page == 'History'}"><taskmgr-history class="page"></taskmgr-history></template>
-                    <template if="{Page == 'Startup'}"><taskmgr-startup class="page"></taskmgr-startup></template>
-                    <template if="{Page == 'Users'}"><taskmgr-users class="page"></taskmgr-users></template>
-                    <template if="{Page == 'Services'}"><taskmgr-services class="page"></taskmgr-services></template>
-                    <template if="{Page == 'Settings'}"><taskmgr-settings class="page"></taskmgr-settings></template>
-                    <template if="{Page == 'Tests'}"><taskmgr-tests class="page"></taskmgr-tests></template>
+                    <template if="Page == 'Processes'"><taskmgr-processes class="page"></taskmgr-processes></template>
+                    <template if="Page == 'Performance'"><taskmgr-performance class="page"></taskmgr-performance></template>
+                    <template if="Page == 'History'"><taskmgr-history class="page"></taskmgr-history></template>
+                    <template if="Page == 'Startup'"><taskmgr-startup class="page"></taskmgr-startup></template>
+                    <template if="Page == 'Users'"><taskmgr-users class="page"></taskmgr-users></template>
+                    <template if="Page == 'Services'"><taskmgr-services class="page"></taskmgr-services></template>
+                    <template if="Page == 'Settings'"><taskmgr-settings class="page"></taskmgr-settings></template>
+                    <template if="Page == 'Tests'"><taskmgr-tests class="page"></taskmgr-tests></template>
                 </main>
             </div>
-            <template if="{RunTask.IsOpen}">
+            <template if="RunTask.IsOpen">
                 <div class="overlay">
                     <section class="dialog">
                         <span class="dialog-icon icon icon-run"></span>
@@ -95,8 +95,8 @@
                         </label>
                         <p class="error" hidden="{RunTask.Error == ''}">{RunTask.Error}</p>
                         <div class="dialog-footer">
-                            <button class="button" onclick="{RunTask.Cancel}">{Strings.DialogCancel}</button>
-                            <button class="button primary" onclick="{RunTask.Run}">{Strings.DialogRun}</button>
+                            <button class="button" on:click="RunTask.Cancel">{Strings.DialogCancel}</button>
+                            <button class="button primary" on:click="RunTask.Run">{Strings.DialogRun}</button>
                         </div>
                     </section>
                 </div>

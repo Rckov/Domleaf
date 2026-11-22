@@ -621,9 +621,11 @@ fn quoted_pipes_remain_literal_in_text_and_command_arguments() {
 
 #[test]
 fn conditional_commands_keep_the_selected_argument_through_converters() {
-    for expression in [
-        "Ready ? Run(Argument) : Missing('unused')",
-        "(Ready ? Run(Argument) : Missing('unused')) | identity",
+    for attribute in [
+        r#"onclick="{Ready ? Run(Argument) : Missing('unused')}""#,
+        r#"onclick="{(Ready ? Run(Argument) : Missing('unused')) | identity}""#,
+        r#"on:click="Ready ? Run(Argument) : Missing('unused')""#,
+        r#"on:click="(Ready ? Run(Argument) : Missing('unused')) | identity""#,
     ] {
         let host = FakeHost::new();
         let command = host.add(Object::Command);
@@ -633,7 +635,7 @@ fn conditional_commands_keep_the_selected_argument_through_converters() {
             ("Argument", Field::Text("chosen".to_owned())),
         ]);
         let mut bound = bound_with(
-            &format!("<button onclick=\"{{{expression}}}\">run</button>"),
+            &format!("<button {attribute}>run</button>"),
             "button{width:100px;height:40px}",
             &host,
             root,
@@ -645,6 +647,94 @@ fn conditional_commands_keep_the_selected_argument_through_converters() {
         assert_eq!(host.reads.get() - reads, 3);
         assert!(bound.problems().is_empty());
     }
+}
+
+#[test]
+fn editable_rows_bind_conditions_values_and_event_arguments() {
+    let host = FakeHost::new();
+    let first = host.model(&[("Name", Field::Text(String::new()))]);
+    let next = host.model(&[("Name", Field::Text("next".to_owned()))]);
+    let list = host.add(Object::List(vec![Field::Object(first)]));
+    let save = host.add(Object::Command);
+    let explain = host.add(Object::Command);
+    let root = host.model(&[
+        ("Items", Field::Object(list)),
+        ("Visible", Field::Bool(false)),
+        ("Ready", Field::Bool(true)),
+        ("Save", Field::Object(save)),
+        ("Explain", Field::Object(explain)),
+    ]);
+    let mut bound = bound_with(
+        r#"<main><template if="Visible"><template each="item in Items">
+            <input bind:value="item.Name"><button on:click="Ready ? Save(item) : Explain('x')">{item.Name}</button>
+        </template></template></main>"#,
+        "input,button{position:absolute;left:0;width:100px;height:30px}input{top:0}button{top:50px}",
+        &host, root, Files::default(),
+    );
+    assert!(bound.nodes("button").is_empty());
+    host.set(root, "Visible", Field::Bool(true));
+    bound.changed(root, Some("Visible"));
+    assert_eq!(bound.nodes("input").len(), 1, "{:?}", bound.problems());
+    bound.click(15.0, 15.0);
+    bound.key(Key::Character("z".to_owned()));
+    assert_eq!(host.field(first, "Name").as_deref(), Some("z"));
+    bound.click(15.0, 65.0);
+    if let Some(Object::List(rows)) = host.objects.borrow_mut().get_mut(&list) {
+        rows[0] = Field::Object(next);
+    }
+    bound.changed(list, None);
+    bound.click(15.0, 65.0);
+    host.set(root, "Ready", Field::Bool(false));
+    bound.changed(root, Some("Ready"));
+    bound.click(15.0, 65.0);
+    assert_eq!(*host.executed.borrow(), [(save, format!("#{first}")), (save, format!("#{next}")), (explain, "x".to_owned())]);
+    assert!(bound.problems().is_empty());
+}
+
+#[test]
+fn invalid_event_declarations_report_a_problem_and_never_execute() {
+    for attributes in [
+        "on:click='Run' onclick='{Run}'",
+        "onclick='{Run}' on:click='Run'",
+        "on:lick='Run'",
+        "onlick='{Run(1)}'",
+        "on:click='{Run}'",
+        "on:click='Run(Run())'",
+        "on:click='Run() ? Run : Run'",
+    ] {
+        let host = FakeHost::new();
+        let command = host.add(Object::Command);
+        let root = host.model(&[("Run", Field::Object(command))]);
+        let mut bound = bound_with(
+            &format!("<button {attributes}>run</button>"),
+            "button{width:100px;height:40px}", &host, root, Files::default(),
+        );
+        assert!(!bound.problems().is_empty(), "{attributes}");
+        bound.click(20.0, 20.0);
+        assert!(host.executed.borrow().is_empty(), "{attributes}");
+    }
+}
+
+#[test]
+fn action_arguments_cannot_be_discarded_in_scalar_bindings() {
+    let host = FakeHost::new();
+    let root = host.model(&[("Read", Field::Text("value".to_owned()))]);
+    let files = Files(HashMap::from([("memory:/views/card.html".to_owned(),
+        "<component name='x-card' parameters='Item'><template><i>{Item}</i></template></component>".to_owned())]));
+    let bound = bound_with(
+        "<link rel='component' href='card.html'><x-card item='{Read(1)}'></x-card>\
+         <p>{Read(2)}</p><input value='{Read(3)}'>\
+         <template if='Read(4)'><span id='invalid'>invalid</span></template>\
+         <template each='item in Read(5)'><p>{item}</p></template>",
+        "", &host, root, files,
+    );
+    let problems = bound.problems();
+    for argument in 1..=5 {
+        let expression = format!("Read({argument})");
+        assert!(problems.iter().any(|problem| problem.contains(&expression)), "{problems:?}");
+    }
+    assert!(host.component_writes.borrow().is_empty());
+    assert!(bound.nodes("#invalid").is_empty());
 }
 
 #[test]
@@ -997,7 +1087,7 @@ fn component_parameters_recover_after_setter_and_expression_failures() {
 
 #[test]
 fn component_parameters_reject_ambiguous_metadata_and_two_way_inputs() {
-    for parameters in ["Title title", "Item.Name", "true", "Title {Item}"] {
+    for parameters in ["Title title", "Item.Name", "true", "Title {Item}", "(Title)"] {
         let host = FakeHost::new();
         let root = host.model(&[]);
         let files = Files(HashMap::from([("memory:/views/card.html".to_owned(),
@@ -1034,8 +1124,8 @@ fn component_parameters_initialize_null_and_stabilize_shared_nan_models() {
 fn short_bind_rejects_unsupported_targets_and_non_paths() {
     let host = FakeHost::new();
     let root = host.model(&[("Name", Field::Text("original".to_owned()))]);
-    let bound = bound("<div bind:value='Name'></div><input bind:placeholder='Name'><input bind:value='{Name}'><input bind:value='true'><input bind:value='Name, mode=twoway'>", &host, root);
-    assert_eq!(bound.problems().len(), 5);
+    let bound = bound("<div bind:value='Name'></div><input bind:placeholder='Name'><input bind:value='{Name}'><input bind:value='true'><input bind:value='Name, mode=twoway'><input bind:value='(Name)'>", &host, root);
+    assert_eq!(bound.problems().len(), 6);
     assert_eq!(host.field(root, "Name").as_deref(), Some("original"));
 }
 
@@ -1347,7 +1437,7 @@ fn event_handlers_cancel_keyboard_and_click_defaults() {
         Ok(())
     }));
     let mut bound = bound_with(
-        "<input id='text' value='{Search, mode=twoway}' onkeydown=\"{Run('key')}\">\
+        "<input id='text' value='{Search, mode=twoway}' on:keydown=\"Run('key')\">\
          <input id='check' type='checkbox' checked='{Enabled, mode=twoway}' onclick=\"{Run('check')}\">",
         "#text{position:absolute;left:0;top:0;width:100px;height:30px}\
          #check{position:absolute;left:0;top:50px;width:30px;height:30px;margin:0}",
@@ -1378,7 +1468,7 @@ fn pointer_events_keep_metadata_and_cancel_compatibility_defaults() {
         Ok(())
     }));
     let mut bound = bound_with(
-        "<input id='check' type='checkbox' onpointerdown='{Run}' onmouseup='{Run}'>",
+        "<input id='check' type='checkbox' on:pointerdown='Run' onmouseup='{Run}'>",
         "input{position:absolute;left:0;top:0;width:30px;height:30px;margin:0}",
         &host, root, Files::default(),
     );

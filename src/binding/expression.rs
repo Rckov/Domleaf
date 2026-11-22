@@ -58,6 +58,17 @@ impl Template {
 const TWO_WAY_OPTION: &str = "mode=twoway";
 
 pub(crate) fn parse_template(text: &str) -> Result<Option<Template>, String> {
+    parse_template_with(text, parse_placeholder)
+}
+
+pub(crate) fn parse_event_template(text: &str) -> Result<Option<Template>, String> {
+    parse_template_with(text, |body| parse_binding(body, true))
+}
+
+fn parse_template_with(
+    text: &str,
+    parse: fn(&str) -> Result<Placeholder, String>,
+) -> Result<Option<Template>, String> {
     if !text.contains('{') {
         return Ok(None);
     }
@@ -70,7 +81,7 @@ pub(crate) fn parse_template(text: &str) -> Result<Option<Template>, String> {
         };
         literal.push_str(&rest[..open]);
         let body = &rest[open + 1..open + 1 + close];
-        let placeholder = parse_placeholder(body)
+        let placeholder = parse(body)
             .map_err(|reason| format!("invalid placeholder {{{body}}}: {reason}"))?;
         if !literal.is_empty() {
             parts.push(Part::Literal(std::mem::take(&mut literal)));
@@ -89,6 +100,10 @@ pub(crate) fn parse_template(text: &str) -> Result<Option<Template>, String> {
 }
 
 pub(crate) fn parse_placeholder(body: &str) -> Result<Placeholder, String> {
+    parse_binding(body, false)
+}
+
+fn parse_binding(body: &str, action: bool) -> Result<Placeholder, String> {
     let pieces = split_options(body);
     let mut two_way = false;
     for option in &pieces[1..] {
@@ -100,7 +115,14 @@ pub(crate) fn parse_placeholder(body: &str) -> Result<Placeholder, String> {
         }
     }
 
-    let mut text = pieces[0];
+    let expr = parse_expression(pieces[0], action)?;
+    if two_way && !matches!(expr, Expr::Path(_)) {
+        return Err("a two-way binding must name a property".to_owned());
+    }
+    Ok(Placeholder { expr, two_way })
+}
+
+pub(crate) fn parse_expression(mut text: &str, action: bool) -> Result<Expr, String> {
     let mut converter = None;
     let mut quote = None;
     let mut pipe = None;
@@ -140,10 +162,27 @@ pub(crate) fn parse_placeholder(body: &str) -> Result<Placeholder, String> {
         },
         None => expr,
     };
-    if two_way && !matches!(expr, Expr::Path(_)) {
-        return Err("a two-way binding must name a property".to_owned());
+    if !valid_calls(&expr, action) {
+        return Err("an action call is only allowed as an event handler or its selected branch".to_owned());
     }
-    Ok(Placeholder { expr, two_way })
+    Ok(expr)
+}
+
+fn valid_calls(expr: &Expr, action: bool) -> bool {
+    match expr {
+        Expr::Call { argument, .. } => {
+            action && argument.as_ref().is_none_or(|arg| valid_calls(arg, false))
+        }
+        Expr::Conditional(test, yes, no) => {
+            valid_calls(test, false) && valid_calls(yes, action) && valid_calls(no, action)
+        }
+        Expr::Convert { value, .. } => valid_calls(value, action),
+        Expr::Not(value) => valid_calls(value, false),
+        Expr::And(a, b) | Expr::Or(a, b) | Expr::Equal(a, b) | Expr::NotEqual(a, b) => {
+            valid_calls(a, false) && valid_calls(b, false)
+        }
+        Expr::Literal(_) | Expr::Path(_) => true,
+    }
 }
 
 fn closing_brace(text: &str) -> Option<usize> {

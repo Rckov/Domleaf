@@ -84,7 +84,7 @@ impl Evaluator<'_> {
                     self.evaluate(when_false, context)
                 }
             }
-            Expr::Call { command, .. } => self.path(command, command.len(), context),
+            Expr::Call { .. } => Err("an action call cannot produce a binding value".to_owned()),
             Expr::Convert { value, converter } => {
                 let value = self.evaluate(value, context)?;
                 self.host

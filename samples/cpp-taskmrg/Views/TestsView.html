@@ -13,22 +13,22 @@
                 <menu-bar class="menu-bar">
                     <menu-item>{Strings.MenuFile}
                         <menu-list>
-                            <menu-item onclick="{Run(Strings.MenuNew)}">{Strings.MenuNew}<kbd>Ctrl+N</kbd></menu-item>
-                            <menu-item onclick="{Run(Strings.MenuOpen)}">{Strings.MenuOpen}<kbd>Ctrl+O</kbd></menu-item>
+                            <menu-item on:click="Run(Strings.MenuNew)">{Strings.MenuNew}<kbd>Ctrl+N</kbd></menu-item>
+                            <menu-item on:click="Run(Strings.MenuOpen)">{Strings.MenuOpen}<kbd>Ctrl+O</kbd></menu-item>
                             <menu-item>{Strings.MenuRecent}
                                 <menu-list>
-                                    <menu-item onclick="{Run('report.txt')}">report.txt</menu-item>
-                                    <menu-item onclick="{Run('notes.md')}">notes.md</menu-item>
+                                    <menu-item on:click="Run('report.txt')">report.txt</menu-item>
+                                    <menu-item on:click="Run('notes.md')">notes.md</menu-item>
                                 </menu-list>
                             </menu-item>
                             <hr>
-                            <menu-item onclick="{Locked}">{Strings.TestsLocked}</menu-item>
+                            <menu-item on:click="Locked">{Strings.TestsLocked}</menu-item>
                         </menu-list>
                     </menu-item>
                     <menu-item>{Strings.MenuEdit}
                         <menu-list>
-                            <menu-item onclick="{Run(Strings.MenuCopy)}">{Strings.MenuCopy}<kbd>Ctrl+C</kbd></menu-item>
-                            <menu-item onclick="{Run(Strings.MenuPaste)}">{Strings.MenuPaste}<kbd>Ctrl+V</kbd></menu-item>
+                            <menu-item on:click="Run(Strings.MenuCopy)">{Strings.MenuCopy}<kbd>Ctrl+C</kbd></menu-item>
+                            <menu-item on:click="Run(Strings.MenuPaste)">{Strings.MenuPaste}<kbd>Ctrl+V</kbd></menu-item>
                         </menu-list>
                     </menu-item>
                 </menu-bar>
@@ -45,8 +45,8 @@
                     <span class="check-mark" aria-hidden="true"></span>
                     {Strings.TestsAgree}
                 </label>
-                <label class="check" onclick="{SetMode('Auto')}"><input type="radio" name="mode" checked="{Mode == 'Auto'}">{Strings.TestsModeAuto}</label>
-                <label class="check" onclick="{SetMode('Manual')}"><input type="radio" name="mode" checked="{Mode == 'Manual'}">{Strings.TestsModeManual}</label>
+                <label class="check" on:click="SetMode('Auto')"><input type="radio" name="mode" checked="{Mode == 'Auto'}">{Strings.TestsModeAuto}</label>
+                <label class="check" on:click="SetMode('Manual')"><input type="radio" name="mode" checked="{Mode == 'Manual'}">{Strings.TestsModeManual}</label>
                 <p class="test-value">{Strings.TestsValue}: {Notify ? '✓' : '—'} · {Agree ? '✓' : '—'} · {Mode}</p>
             </section>
             <section class="test-card">
@@ -94,10 +94,10 @@
                 </list-box>
                 <p class="test-value">{Strings.TestsListHint}</p>
                 <context-menu id="color-menu">
-                    <menu-item onclick="{Choose(target)}">{Strings.TestsChoose}</menu-item>
-                    <menu-item onclick="{Remove(target)}">{Strings.TestsRemove}</menu-item>
+                    <menu-item on:click="Choose(target)">{Strings.TestsChoose}</menu-item>
+                    <menu-item on:click="Remove(target)">{Strings.TestsRemove}</menu-item>
                     <hr>
-                    <menu-item onclick="{Locked}">{Strings.TestsLocked}</menu-item>
+                    <menu-item on:click="Locked">{Strings.TestsLocked}</menu-item>
                 </context-menu>
             </section>
             <section class="test-card">

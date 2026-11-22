@@ -30,7 +30,7 @@ This view renders one row per item in `Processes`. Right-click a row and choose 
     </template>
 
     <context-menu id="process-actions">
-        <menu-item onclick="{StopProcess(target)}">End process</menu-item>
+        <menu-item on:click="StopProcess(target)">End process</menu-item>
     </context-menu>
 </section>
 ```
@@ -123,7 +123,7 @@ No Win32 loading code or URI-to-resource table is needed. Resource identifiers f
 
 To use another source, pass a `ResourceLoader` to `Application`. The loader receives the URI unchanged and fully replaces the default; it can call `domleaf::load_embedded_resource(uri)` to combine executable resources with generated content. A custom loader can read resources from a DLL, archive or file system. Supply a model and `WindowOptions` to `show` when needed; converters and components require registration only when used. `Application` owns the message loop and initializes COM, `WindowId` identifies each window, and `close`/`quit` request individual/application shutdown. Call application methods on its creating thread; `post` accepts work from any thread. Stop and join producers before destroying the application.
 
-For C++ models derived from `PropertyModel`, `bind_command("Save", callback, predicate)` creates and registers a command together; the predicate is optional. HTML can bind `onclick` or `ondblclick` to it. Selection controls also deliver `oninput` after the user's choice writes the model. The [markup reference](docs/MARKUP.md) describes scopes, supported events and the engine features that are not exposed through the host bindings.
+For C++ models derived from `PropertyModel`, `bind_command("Save", callback, predicate)` creates and registers a command together; the predicate is optional. HTML can bind `on:click` or `on:dblclick` to it. Selection controls also deliver `on:input` after the user's choice writes the model. The [markup reference](docs/MARKUP.md) describes scopes, supported events and the engine features that are not exposed through the host bindings.
 
 ## Language support
 

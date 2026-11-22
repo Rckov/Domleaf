@@ -4,7 +4,10 @@ use std::rc::Rc;
 use blitz_dom::{NodeData, NodeId};
 use blitz_html::HtmlDocument;
 
-use super::expression::{Expr, Part, Placeholder, Template, parse_placeholder, parse_template};
+use super::expression::{
+    Expr, Part, Placeholder, Template, parse_event_template, parse_expression, parse_placeholder,
+    parse_template,
+};
 use crate::dom;
 
 pub(crate) struct Problem {
@@ -84,12 +87,19 @@ pub(crate) const SELECTIONS: [&str; 3] = ["list-box", "tree-view", "tab-control"
 
 pub(crate) const MENU_TARGET: &str = "target";
 
-fn event_kind(attribute: &str) -> Option<EventKind> {
-    let name = attribute.strip_prefix("on")?;
+fn event_kind(name: &str) -> Option<EventKind> {
     if name.starts_with("on") {
         return None;
     }
     name.parse().ok()
+}
+
+fn legacy_handler(value: &str) -> Result<Option<Placeholder>, String> {
+    match parse_event_template(value)? {
+        Some(template) => template.single().cloned().map(Some)
+            .ok_or_else(|| "an event attribute must contain exactly one placeholder".to_owned()),
+        None => Ok(None),
+    }
 }
 
 enum Strip {
@@ -216,7 +226,29 @@ impl Compiler<'_> {
             return;
         }
 
+        let component_link = tag == "link" && attributes.iter().any(|(name, value)| {
+            name == "rel" && value.eq_ignore_ascii_case("component")
+        });
         for (name, value) in &attributes {
+            if component_link && name == "href" {
+                continue;
+            }
+            if let Some(suffix) = name.strip_prefix("on")
+                && (suffix.starts_with(':') || value.contains('{'))
+            {
+                match self.event(&tag, suffix, value, &attributes) {
+                    Ok(None) if !suffix.starts_with(':') => continue,
+                    Ok(None) => {}
+                    Ok(Some(kind)) => specs.push(Spec { root, path: path.clone(), kind }),
+                    Err(message) => self.problems.push(Problem {
+                        source: format!("{tag} attribute {name}"),
+                        markup: value.clone(),
+                        message,
+                    }),
+                }
+                strips.push(Strip::Attribute(node, Rc::from(name.as_str())));
+                continue;
+            }
             if let Some(target) = name.strip_prefix("bind:") {
                 strips.push(Strip::Attribute(node, Rc::from(name.as_str())));
                 let result = if attributes.iter().any(|(name, _)| name == target) {
@@ -225,7 +257,8 @@ impl Compiler<'_> {
                     Err("bind:value requires an input, textarea or selection; bind:checked requires an input".to_owned())
                 } else {
                     parse_placeholder(value).and_then(|placeholder| {
-                        if !placeholder.two_way && matches!(placeholder.expr, Expr::Path(_)) {
+                        if !placeholder.two_way && matches!(placeholder.expr, Expr::Path(path)
+                            if path.iter().map(AsRef::as_ref).eq(value.trim().split('.'))) {
                             Ok(format!("{{{}, mode=twoway}}", value.trim()))
                         } else {
                             Err("a bind attribute requires a property path without braces or options".to_owned())
@@ -292,6 +325,52 @@ impl Compiler<'_> {
         self.visit_children(document, children, root, path, specs, strips);
     }
 
+    fn event(
+        &mut self,
+        tag: &str,
+        suffix: &str,
+        value: &str,
+        attributes: &[(String, String)],
+    ) -> Result<Option<SpecKind>, String> {
+        let (event, mut handler) = if let Some(event) = suffix.strip_prefix(':') {
+            let expr = parse_expression(value, true)?;
+            if attributes.iter().any(|(other, body)| {
+                other.strip_prefix("on") == Some(event) && matches!(legacy_handler(body), Ok(Some(_)))
+            }) {
+                return Ok(None);
+            }
+            (event, Placeholder { expr, two_way: false })
+        } else {
+            let Some(handler) = legacy_handler(value)? else {
+                return Ok(None);
+            };
+            if attributes.iter().any(|(other, _)| other.strip_prefix("on:") == Some(suffix)) {
+                return Err(format!("'on:{suffix}' conflicts with 'on{suffix}'; use only one handler"));
+            }
+            (suffix, handler)
+        };
+        let kind = event_kind(event).ok_or_else(|| format!("unknown event '{event}'"))?;
+        let mut report = |message: &str| {
+            self.problems.push(Problem {
+                source: format!("{tag} attribute on{suffix}"),
+                markup: value.to_owned(),
+                message: message.to_owned(),
+            });
+        };
+        if handler.two_way {
+            report("two-way binding requires a writable property, not an event");
+            handler.two_way = false;
+        }
+        if event == "keypress" {
+            report("keypress is recognized but is not emitted; use keydown or keyup");
+        }
+        Ok(Some(SpecKind::Event {
+            kind,
+            placeholder: Rc::new(handler),
+            markup: Rc::from(value),
+        }))
+    }
+
     fn visit_children(
         &mut self,
         document: &mut HtmlDocument,
@@ -340,21 +419,7 @@ impl Compiler<'_> {
             value,
         );
         let markup: Rc<str> = Rc::from(value);
-        let kind = if let Some(kind) = event_kind(name) {
-            let Some(placeholder) = template.single() else {
-                self.problems.push(Problem {
-                    source: format!("attribute {name}"),
-                    markup: value.to_owned(),
-                    message: "an event attribute must contain exactly one placeholder".to_owned(),
-                });
-                return;
-            };
-            SpecKind::Event {
-                kind,
-                placeholder: Rc::new(placeholder.clone()),
-                markup,
-            }
-        } else if name == "value" && SELECTIONS.contains(&tag) {
+        let kind = if name == "value" && SELECTIONS.contains(&tag) {
             let Some(placeholder) = template.single() else {
                 self.problems.push(Problem {
                     source: format!("attribute {name}"),
@@ -389,12 +454,18 @@ impl Compiler<'_> {
         declaration: &str,
         contents: Option<NodeId>,
     ) -> Option<IfSpec> {
-        let condition = match parse_template(declaration) {
-            Ok(Some(mut template)) => {
+        let condition = if declaration.trim_start().starts_with('{') {
+            parse_template(declaration).and_then(|template| {
+                let mut template = template.ok_or("expected a condition inside braces")?;
                 self.validate_two_way(&mut template, false, "attribute if", declaration);
                 template.single().map(|placeholder| placeholder.expr.clone())
-            }
-            Ok(None) => None,
+                    .ok_or_else(|| "expected one condition expression".to_owned())
+            })
+        } else {
+            parse_expression(declaration, false)
+        };
+        let condition = match condition {
+            Ok(expr) => expr,
             Err(message) => {
                 self.problems.push(Problem {
                     source: "attribute if".to_owned(),
@@ -403,14 +474,6 @@ impl Compiler<'_> {
                 });
                 return None;
             }
-        };
-        let Some(condition) = condition else {
-            self.problems.push(Problem {
-                source: "attribute if".to_owned(),
-                markup: declaration.to_owned(),
-                message: "expected a single placeholder such as '{Condition}'".to_owned(),
-            });
-            return None;
         };
         let roots = contents
             .and_then(|contents| document.get_node(contents))
@@ -489,13 +552,20 @@ impl Compiler<'_> {
         let children = match attributes.iter().find(|(name, _)| name == "children") {
             Some((_, declaration)) => match parse_placeholder(declaration.trim()) {
                 Ok(placeholder) if placeholder.two_way => {
-                    self.problems
-                        .push(problem("children cannot be bound two-way".to_owned()));
+                    self.problems.push(Problem {
+                        source: "attribute children".to_owned(),
+                        markup: declaration.clone(),
+                        message: "children cannot be bound two-way".to_owned(),
+                    });
                     return None;
                 }
                 Ok(placeholder) => Some(placeholder.expr),
                 Err(message) => {
-                    self.problems.push(problem(message));
+                    self.problems.push(Problem {
+                        source: "attribute children".to_owned(),
+                        markup: declaration.clone(),
+                        message,
+                    });
                     return None;
                 }
             },

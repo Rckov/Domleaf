@@ -17,9 +17,9 @@
                             <small>{Strings.SettingsLanguageHint}</small>
                         </div>
                         <div class="segmented" role="group">
-                            <button class="{Preferences.Language == 'en' ? 'on' : ''}" onclick="{SetLanguage('en')}">English</button>
-                            <button class="{Preferences.Language == 'ru' ? 'on' : ''}" onclick="{SetLanguage('ru')}">Русский</button>
-                            <button class="{Preferences.Language == 'zh-CN' ? 'on' : ''}" onclick="{SetLanguage('zh-CN')}">简体中文</button>
+                            <button class="{Preferences.Language == 'en' ? 'on' : ''}" on:click="SetLanguage('en')">English</button>
+                            <button class="{Preferences.Language == 'ru' ? 'on' : ''}" on:click="SetLanguage('ru')">Русский</button>
+                            <button class="{Preferences.Language == 'zh-CN' ? 'on' : ''}" on:click="SetLanguage('zh-CN')">简体中文</button>
                         </div>
                     </div>
                     <div class="setting">
@@ -29,8 +29,8 @@
                             <small>{Strings.SettingsThemeHint}</small>
                         </div>
                         <div class="segmented" role="group">
-                            <button class="{Preferences.Theme == 'light' ? 'on' : ''}" onclick="{SetTheme('light')}">{Strings.ThemeLight}</button>
-                            <button class="{Preferences.Theme == 'dark' ? 'on' : ''}" onclick="{SetTheme('dark')}">{Strings.ThemeDark}</button>
+                            <button class="{Preferences.Theme == 'light' ? 'on' : ''}" on:click="SetTheme('light')">{Strings.ThemeLight}</button>
+                            <button class="{Preferences.Theme == 'dark' ? 'on' : ''}" on:click="SetTheme('dark')">{Strings.ThemeDark}</button>
                         </div>
                     </div>
                 </div>
@@ -45,10 +45,10 @@
                             <small>{Strings.SettingsIntervalHint}</small>
                         </div>
                         <div class="segmented" role="group">
-                            <button class="{Preferences.Interval == 500 ? 'on' : ''}" onclick="{SetInterval(500)}">{Strings.Interval500}</button>
-                            <button class="{Preferences.Interval == 1000 ? 'on' : ''}" onclick="{SetInterval(1000)}">{Strings.Interval1000}</button>
-                            <button class="{Preferences.Interval == 2000 ? 'on' : ''}" onclick="{SetInterval(2000)}">{Strings.Interval2000}</button>
-                            <button class="{Preferences.Interval == 5000 ? 'on' : ''}" onclick="{SetInterval(5000)}">{Strings.Interval5000}</button>
+                            <button class="{Preferences.Interval == 500 ? 'on' : ''}" on:click="SetInterval(500)">{Strings.Interval500}</button>
+                            <button class="{Preferences.Interval == 1000 ? 'on' : ''}" on:click="SetInterval(1000)">{Strings.Interval1000}</button>
+                            <button class="{Preferences.Interval == 2000 ? 'on' : ''}" on:click="SetInterval(2000)">{Strings.Interval2000}</button>
+                            <button class="{Preferences.Interval == 5000 ? 'on' : ''}" on:click="SetInterval(5000)">{Strings.Interval5000}</button>
                         </div>
                     </div>
                     <div class="setting">
@@ -58,8 +58,8 @@
                             <small>{Strings.SettingsUnitsHint}</small>
                         </div>
                         <div class="segmented" role="group">
-                            <button class="{Preferences.BitRates ? '' : 'on'}" onclick="{SetBitRates(false)}">{Strings.UnitsBytes}</button>
-                            <button class="{Preferences.BitRates ? 'on' : ''}" onclick="{SetBitRates(true)}">{Strings.UnitsBits}</button>
+                            <button class="{Preferences.BitRates ? '' : 'on'}" on:click="SetBitRates(false)">{Strings.UnitsBytes}</button>
+                            <button class="{Preferences.BitRates ? 'on' : ''}" on:click="SetBitRates(true)">{Strings.UnitsBits}</button>
                         </div>
                     </div>
                 </div>

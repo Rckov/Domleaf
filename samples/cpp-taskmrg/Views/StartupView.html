@@ -10,8 +10,8 @@
                     <span class="icon icon-search"></span>
                     <input type="search" placeholder="{Strings.SearchPlaceholder}" bind:value="Search">
                 </label>
-                <button class="command" onclick="{Refresh}"><span class="icon icon-refresh"></span>{Strings.ActionRefresh}</button>
-                <button class="command" onclick="{OpenSettings}"><span class="icon icon-settings"></span>{Strings.ActionOpenSettings}</button>
+                <button class="command" on:click="Refresh"><span class="icon icon-refresh"></span>{Strings.ActionRefresh}</button>
+                <button class="command" on:click="OpenSettings"><span class="icon icon-settings"></span>{Strings.ActionOpenSettings}</button>
             </div>
         </header>
         <section class="data-panel">
