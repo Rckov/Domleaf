@@ -312,13 +312,7 @@ pub unsafe extern "C" fn domleaf_free(engine: *mut Engine) -> u32 {
         }
         unsafe { owned(engine) }?;
         let engine = unsafe { Box::from_raw(engine) };
-        for request in engine.shared.take() {
-            if let Request::Open { root, .. } = request
-                && root != 0
-            {
-                engine.host.release(root);
-            }
-        }
+        drop(PendingRequests::new(engine.shared.take(), &|root| engine.host.release(root)));
         Ok(())
     })
 }
