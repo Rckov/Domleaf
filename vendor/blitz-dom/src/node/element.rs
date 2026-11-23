@@ -590,6 +590,14 @@ impl ElementData {
         }
     }
 
+    /// Whether layout creates a text editor for this element.
+    pub fn is_text_input(&self) -> bool {
+        self.name.local == local_name!("textarea")
+            || (self.name.local == local_name!("input")
+                && matches!(self.attr(local_name!("type")),
+                    None | Some("text" | "password" | "email" | "number" | "search" | "tel" | "url")))
+    }
+
     pub fn text_input_data(&self) -> Option<&TextInputData> {
         match &self.special_data {
             SpecialElementData::TextInput(data) => Some(data),

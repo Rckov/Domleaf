@@ -37,6 +37,7 @@ struct ValueBinding {
     context: Context,
     dependencies: Vec<Dependency>,
     applied: Option<Option<String>>,
+    row_changed: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -976,6 +977,7 @@ impl BindingSet {
             context: context.clone(),
             dependencies: Vec::new(),
             applied: None,
+            row_changed: false,
         };
         let id = match self.free_values.pop() {
             Some(id) => {
@@ -1120,6 +1122,13 @@ impl BindingSet {
                         apply(document, &binding, checked.then_some(""));
                     }
                     Readback::EditedText { .. } => binding.applied = None,
+                    Readback::Model if binding.row_changed && name == Some("value")
+                        && document.get_node(binding.node).and_then(|node| node.element_data())
+                            .is_some_and(|element| element.is_text_input()) =>
+                    {
+                        apply(document, &binding, Some(""));
+                        binding.applied = None;
+                    }
                     Readback::Model => {}
                 }
                 self.problems.push(Problem {
@@ -1132,6 +1141,7 @@ impl BindingSet {
                 });
             }
         }
+        binding.row_changed = false;
         self.values[id] = Some(binding);
     }
 
@@ -1290,7 +1300,14 @@ impl BindingSet {
         *scope.value.borrow_mut() = item;
         self.changed = true;
         if let Some(targets) = self.scopes.get(&scope.id) {
-            self.dirty.extend(targets.iter().copied());
+            for &target in targets {
+                if let Target::Value(id) = target
+                    && let Some(binding) = &mut self.values[id]
+                {
+                    binding.row_changed = true;
+                }
+                self.dirty.push(target);
+            }
         }
     }
 

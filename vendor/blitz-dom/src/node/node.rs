@@ -60,6 +60,8 @@ bitflags! {
         const IS_IN_DOCUMENT = 0b00000100;
         /// Whether the node is an inline box whose in-flow content is block-level only
         const IS_INLINE_WITH_ONLY_BLOCK_CHILDREN = 0b00001000;
+        /// A textarea received a value before layout created its editor.
+        const HAS_PENDING_TEXTAREA_VALUE = 0b00010000;
     }
 }
 

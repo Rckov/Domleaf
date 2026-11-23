@@ -352,6 +352,8 @@ impl DocumentMutator<'_> {
                     &mut self.doc.layout_ctx,
                     value,
                 );
+            } else if element.name.local == local_name!("textarea") {
+                node.flags.insert(NodeFlags::HAS_PENDING_TEXTAREA_VALUE);
             }
             return;
         }

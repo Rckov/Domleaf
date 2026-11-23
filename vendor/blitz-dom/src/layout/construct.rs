@@ -1,5 +1,4 @@
 use blitz_traits::node_id::NodeId;
-use core::str;
 use std::sync::Arc;
 use stylo_taffy::CopyStyleGetters;
 
@@ -424,24 +423,12 @@ fn collect_layout_children_with_wrap(
     if let Some(el) = doc.nodes[container_node_id].data.downcast_element() {
         // Handle text inputs
         let tag_name = el.name.local.as_ref();
-        if matches!(tag_name, "input" | "textarea") {
-            let type_attr: Option<&str> = doc.nodes[container_node_id]
-                .data
-                .downcast_element()
-                .and_then(|el| el.attr(local_name!("type")));
-            if tag_name == "textarea" {
-                create_text_editor(doc, container_node_id, true);
-                return;
-            } else if matches!(
-                type_attr,
-                None | Some("text" | "password" | "email" | "number" | "search" | "tel" | "url")
-            ) {
-                create_text_editor(doc, container_node_id, false);
-                return;
-            } else if el.checkable_input_type().is_some() {
-                create_checkbox_input(doc, container_node_id);
-                return;
-            }
+        if el.is_text_input() {
+            create_text_editor(doc, container_node_id, tag_name == "textarea");
+            return;
+        } else if el.checkable_input_type().is_some() {
+            create_checkbox_input(doc, container_node_id);
+            return;
         }
 
         #[cfg(feature = "svg")]
@@ -870,26 +857,25 @@ fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeId, is_multi
         .map(|s| stylo_to_parley::base_direction(s.clone_direction(), s.clone_unicode_bidi()))
         .unwrap_or(parley::BaseDirection::Auto);
 
-    let initial_text = if is_multiline {
-        node.text_content()
-    } else {
-        node.attr(local_name!("value")).unwrap_or("").to_string()
-    };
-    let is_focussed = node.is_focussed();
-    let element = &mut node.data.downcast_element_mut().unwrap();
-    if !matches!(element.special_data, SpecialElementData::TextInput(_)) {
+    if node.element_data().unwrap().text_input_data().is_none() {
+        let initial_text = if is_multiline && !node.flags.contains(NodeFlags::HAS_PENDING_TEXTAREA_VALUE) {
+            node.text_content()
+        } else {
+            node.attr(local_name!("value")).unwrap_or("").to_string()
+        };
+        node.flags.remove(NodeFlags::HAS_PENDING_TEXTAREA_VALUE);
         let mut text_input_data = TextInputData::new(is_multiline);
-        let editor = &mut text_input_data.editor;
-        editor.set_text(&initial_text);
-        element.special_data = SpecialElementData::TextInput(text_input_data);
+        text_input_data.editor.set_text(&initial_text);
+        node.element_data_mut().unwrap().special_data = SpecialElementData::TextInput(text_input_data);
 
         // An input focused before its editor existed (e.g. focused before the first layout)
         // could not enable IME when it was focused, so enable it now.
-        if is_focussed {
+        if node.is_focussed() {
             doc.shell_provider.set_ime_enabled(true);
         }
     }
 
+    let element = node.element_data_mut().unwrap();
     let SpecialElementData::TextInput(text_input_data) = &mut element.special_data else {
         unreachable!();
     };
