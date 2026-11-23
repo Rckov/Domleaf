@@ -521,12 +521,18 @@ impl BindingSet {
                 binding.applied = Some((node == target).then(String::new));
             }
         }
-        self.reconcile_radios(document);
+        if document.take_radio_groups_dirty() {
+            self.reconcile_checked(document, &checked);
+        }
     }
 
     pub(crate) fn reconcile_radios(&mut self, document: &mut HtmlDocument) {
-        if !document.take_radio_groups_dirty() { return; }
-        let checked = self.checked_bindings();
+        if document.take_radio_groups_dirty() {
+            self.reconcile_checked(document, &self.checked_bindings());
+        }
+    }
+
+    fn reconcile_checked(&mut self, document: &mut HtmlDocument, checked: &HashMap<NodeId, usize>) {
         let conflicts = document.reconcile_radio_groups(|node| {
             let id = *checked.get(&node)?;
             self.values[id].as_ref()?.applied.as_ref().map(Option::is_some)

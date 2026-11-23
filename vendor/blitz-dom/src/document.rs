@@ -770,13 +770,18 @@ impl BaseDocument {
     fn radio_groups(&self, root: NodeId) -> Vec<Vec<NodeId>> {
         let mut groups: Vec<Vec<NodeId>> = Vec::new();
         let mut named = HashMap::new();
+        let mut explicit_owners = HashMap::new();
         for id in TreeTraverser::new_with_root(self, root) {
             let Some(el) = self.nodes[id].element_data() else { continue };
             if el.checkable_input_type() != Some("radio") {
                 continue;
             }
             if let Some(name) = el.attr(local_name!("name")).filter(|n| !n.is_empty()) {
-                let index = *named.entry((self.form_owner(id), name)).or_insert_with(|| {
+                let owner = match el.attr(local_name!("form")) {
+                    Some(form) => *explicit_owners.entry(form).or_insert_with(|| self.form_owner(id)),
+                    None => self.form_owner(id),
+                };
+                let index = *named.entry((owner, name)).or_insert_with(|| {
                     groups.push(Vec::new());
                     groups.len() - 1
                 });
