@@ -217,7 +217,7 @@ impl BindingSet {
         set
     }
 
-    pub(crate) fn component_links(document: &HtmlDocument) -> Vec<String> {
+    pub(crate) fn component_links(document: &HtmlDocument, problems: &mut Vec<Problem>) -> Vec<String> {
         let mut links = Vec::new();
         for (_, node) in document.tree().iter() {
             let Some(element) = node.element_data() else {
@@ -230,10 +230,15 @@ impl BindingSet {
             {
                 continue;
             }
-            if let Some(href) = element.attr(blitz_dom::LocalName::from("href"))
-                && let Ok(uri) = document.url().join(href)
-            {
-                links.push(uri.to_string());
+            if let Some(href) = element.attr(blitz_dom::LocalName::from("href")) {
+                match document.url().join(href) {
+                    Ok(uri) => links.push(uri.to_string()),
+                    Err(error) => problems.push(Problem {
+                        source: "component file".to_owned(),
+                        markup: href.to_owned(),
+                        message: error.to_string(),
+                    }),
+                }
             }
         }
         links

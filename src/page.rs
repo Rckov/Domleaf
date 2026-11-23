@@ -261,7 +261,7 @@ impl Page {
             document.defer_focus_events();
             let mut components = Vec::new();
             let mut problems = Vec::new();
-            for link in BindingSet::component_links(&document) {
+            for link in BindingSet::component_links(&document, &mut problems) {
                 let source = resources.read(&link).and_then(|bytes| {
                     String::from_utf8(bytes).map_err(|_| "the component file is not UTF-8".into())
                 });
