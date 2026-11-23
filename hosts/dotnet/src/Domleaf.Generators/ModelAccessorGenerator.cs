@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -155,7 +156,15 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         EquatableArray<PropertyInfo> Properties,
         LocationInfo? UnsupportedAt)
     {
-        public string HintName => TypeDisplayName.Substring("global::".Length) + ".g.cs";
+        public string HintName
+        {
+            get
+            {
+                using SHA256 hash = SHA256.Create();
+                byte[] digest = hash.ComputeHash(Encoding.UTF8.GetBytes(TypeDisplayName));
+                return BitConverter.ToString(digest) + ".g.cs";
+            }
+        }
     }
 
     private readonly record struct PropertyInfo(string Name, string TypeDisplayName, string DeclaringTypeDisplayName, bool CanWrite);
