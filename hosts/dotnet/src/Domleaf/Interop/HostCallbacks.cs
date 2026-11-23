@@ -279,7 +279,18 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     private static void Retain(nint userData, ulong target) => From(userData).Objects.Retain(target);
 
     [UnmanagedCallersOnly]
-    private static void Release(nint userData, ulong target) => From(userData).Objects.Release(target);
+    private static void Release(nint userData, ulong target)
+    {
+        HostCallbacks host = From(userData);
+        try
+        {
+            host.Objects.Release(target);
+        }
+        catch (Exception exception)
+        {
+            host._application.Fail(exception);
+        }
+    }
 
     [UnmanagedCallersOnly]
     private static void ErrorMessage(nint userData, NativeStringView* message)

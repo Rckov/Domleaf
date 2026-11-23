@@ -193,7 +193,9 @@ public sealed class Application : IDisposable
             _failure ??= closeFailure;
         }
 
-        _failure?.Throw();
+        ExceptionDispatchInfo? failure = _failure;
+        _failure = null;
+        failure?.Throw();
     }
 
     /// <summary>
@@ -229,7 +231,7 @@ public sealed class Application : IDisposable
             _disposed = true;
             _handle.Free();
             _callbacks.Dispose();
-            failure?.Throw();
+            (failure ?? _failure)?.Throw();
         }
         finally
         {
@@ -302,7 +304,10 @@ public sealed class Application : IDisposable
     internal void Fail(Exception exception)
     {
         _failure ??= ExceptionDispatchInfo.Capture(exception);
-        _core.Quit();
+        if (!_ended)
+        {
+            _core.Quit();
+        }
     }
 
     private void VerifyActive()

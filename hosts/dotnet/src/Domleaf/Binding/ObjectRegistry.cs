@@ -33,7 +33,13 @@ internal sealed class ObjectRegistry
         {
             if (_ids.TryGetValue(target, out ulong id))
             {
-                _entries[id].References++;
+                Entry existing = _entries[id];
+                if (existing.References == 0)
+                {
+                    throw new InvalidOperationException("Registration of this model is already in progress.");
+                }
+
+                existing.References++;
                 return id;
             }
 
@@ -41,12 +47,19 @@ internal sealed class ObjectRegistry
             _ids.Add(target, id);
             Entry entry = new(target);
             _entries.Add(id, entry);
-            Subscribe(target);
-            if (target is ICommand command)
+            try
             {
-                entry.CommandChanged = (_, _) => _dispatcher.NotifyChanged(id, null);
-                command.CanExecuteChanged += entry.CommandChanged;
+                Subscribe(entry, id);
             }
+            catch
+            {
+                _entries.Remove(id);
+                _ids.Remove(target);
+                Unsubscribe(entry);
+                throw;
+            }
+
+            entry.References = 1;
             return id;
         }
     }
@@ -80,11 +93,7 @@ internal sealed class ObjectRegistry
 
             _entries.Remove(id);
             _ids.Remove(entry.Target);
-            Unsubscribe(entry.Target);
-            if (entry.Target is ICommand command)
-            {
-                command.CanExecuteChanged -= entry.CommandChanged;
-            }
+            Unsubscribe(entry);
         }
     }
 
@@ -92,29 +101,51 @@ internal sealed class ObjectRegistry
         ? entry
         : throw new InvalidOperationException($"Model object {id} is not registered.");
 
-    private void Subscribe(object target)
+    private void Subscribe(Entry entry, ulong id)
     {
-        if (target is INotifyPropertyChanged properties)
+        if (entry.Target is INotifyPropertyChanged properties)
         {
             properties.PropertyChanged += _propertyChanged;
         }
 
-        if (target is INotifyCollectionChanged collection)
+        if (entry.Target is INotifyCollectionChanged collection)
         {
+            entry.CollectionNotifications = collection;
             collection.CollectionChanged += _collectionChanged;
+        }
+
+        if (entry.Target is ICommand command)
+        {
+            entry.CommandChanged = (_, _) => _dispatcher.NotifyChanged(id, null);
+            command.CanExecuteChanged += entry.CommandChanged;
         }
     }
 
-    private void Unsubscribe(object target)
+    private void Unsubscribe(Entry entry)
     {
-        if (target is INotifyPropertyChanged properties)
+        try
         {
-            properties.PropertyChanged -= _propertyChanged;
+            if (entry.Target is INotifyPropertyChanged properties)
+            {
+                properties.PropertyChanged -= _propertyChanged;
+            }
         }
-
-        if (target is INotifyCollectionChanged collection)
+        finally
         {
-            collection.CollectionChanged -= _collectionChanged;
+            try
+            {
+                if (entry.CollectionNotifications is { } collection)
+                {
+                    collection.CollectionChanged -= _collectionChanged;
+                }
+            }
+            finally
+            {
+                if (entry.CommandChanged is { } handler)
+                {
+                    ((ICommand)entry.Target).CanExecuteChanged -= handler;
+                }
+            }
         }
     }
 
@@ -136,7 +167,9 @@ internal sealed class ObjectRegistry
     {
         public object Target { get; } = target;
 
-        public int References { get; set; } = 1;
+        public int References { get; set; }
+
+        public INotifyCollectionChanged? CollectionNotifications { get; set; }
 
         public EventHandler? CommandChanged { get; set; }
     }
