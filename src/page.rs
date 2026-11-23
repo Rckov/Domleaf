@@ -298,10 +298,11 @@ impl Page {
     }
 
     /// Runs a DOM transaction on the page's thread. Element access is valid only in the callback.
+    /// If the callback panics, changes already made are finalized before unwinding continues.
     pub fn update_dom(&mut self, callback: impl FnOnce(&mut DomAccess<'_>)) {
         self.resources.begin_callbacks();
         let mut access = DomAccess::new(&mut self.html);
-        callback(&mut access);
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| callback(&mut access)));
         let removed = access.has_removed_nodes();
         drop(access);
         self.controls.invalidate();
@@ -310,6 +311,9 @@ impl Page {
         }
         self.finish_dom_update();
         self.resources.finish_callbacks();
+        if let Err(panic) = result {
+            std::panic::resume_unwind(panic);
+        }
     }
 
     fn finish_dom_update(&mut self) -> bool {
@@ -401,5 +405,63 @@ fn latin_shortcut(event: &mut BlitzKeyEvent) {
     let code = event.code.to_string();
     if let Some(letter) = code.strip_prefix("Key") {
         event.key = Key::Character(letter.to_ascii_lowercase());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
+
+    #[derive(Default)]
+    struct Loader(Mutex<Vec<String>>);
+
+    impl ResourceLoader for Loader {
+        fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String> {
+            self.0.lock().unwrap().push(uri.to_owned());
+            Ok(None)
+        }
+    }
+
+    struct UnboundHost;
+
+    impl ModelHost for UnboundHost {
+        fn get_property(&self, _: u64, _: &str) -> Result<Value, String> { unreachable!() }
+        fn set_property(&self, _: u64, _: &str, _: &Value) -> Result<(), String> { unreachable!() }
+        fn can_execute(&self, _: u64, _: &Value) -> Result<bool, String> { unreachable!() }
+        fn execute(&self, _: u64, _: &Value) -> Result<(), String> { unreachable!() }
+        fn convert(&self, _: &str, _: &Value) -> Result<Value, String> { unreachable!() }
+        fn list_length(&self, _: u64) -> Result<Option<usize>, String> { unreachable!() }
+        fn list_item(&self, _: u64, _: usize) -> Result<Value, String> { unreachable!() }
+        fn display(&self, _: u64) -> Result<String, String> { unreachable!() }
+        fn equals(&self, _: u64, _: u64) -> Result<bool, String> { unreachable!() }
+        fn create_component(&self, _: &str, _: &[(String, String)]) -> Result<Option<Value>, String> { unreachable!() }
+        fn retain(&self, _: u64) { unreachable!() }
+        fn release(&self, _: u64) { unreachable!() }
+        fn report(&self, _: &str) {}
+    }
+
+    #[test]
+    fn dom_callback_panic_preserves_pending_resource_requests() {
+        let loader = Arc::new(Loader::default());
+        let mut page = Page::new(
+            "<img>", "https://example.test/", loader.clone(), Rc::new(UnboundHost), None,
+        );
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            page.update_dom(|dom| {
+                let image = dom.query(0, "img", true).unwrap()[0];
+                dom.set_attribute(image, "src", Some("picture.png")).unwrap();
+                panic!("application callback");
+            });
+        }));
+        assert_eq!(result.unwrap_err().downcast_ref::<&str>(), Some(&"application callback"));
+        page.update_dom(|dom| {
+            let image = dom.query(0, "img", true).unwrap()[0];
+            dom.set_attribute(image, "src", Some("next.png")).unwrap();
+        });
+        assert_eq!(*loader.0.lock().unwrap(), [
+            "https://example.test/picture.png",
+            "https://example.test/next.png",
+        ]);
     }
 }
