@@ -179,8 +179,8 @@ impl CallError {
 
 fn call(operation: impl FnOnce() -> Result<(), CallError>) -> u32 {
     let (status, message) = match catch_unwind(AssertUnwindSafe(operation)) {
-        Ok(Ok(())) => (DOMLEAF_STATUS_OK, None),
-        Ok(Err(error)) => (error.status, Some(error.message)),
+        Ok(Ok(())) => return DOMLEAF_STATUS_OK,
+        Ok(Err(error)) => (error.status, error.message),
         Err(payload) => {
             let message = payload
                 .downcast_ref::<String>()
@@ -191,10 +191,10 @@ fn call(operation: impl FnOnce() -> Result<(), CallError>) -> u32 {
                         .map(|text| (*text).to_owned())
                 })
                 .unwrap_or_else(|| "panic in the engine".to_owned());
-            (DOMLEAF_STATUS_PANIC, Some(message))
+            (DOMLEAF_STATUS_PANIC, message)
         }
     };
-    LAST_ERROR.with(|slot| *slot.borrow_mut() = message);
+    LAST_ERROR.with(|slot| *slot.borrow_mut() = Some(message));
     status
 }
 
