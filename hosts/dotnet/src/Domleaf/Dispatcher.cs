@@ -62,19 +62,13 @@ public sealed class Dispatcher
 
     internal void RunPending()
     {
-        while (true)
+        Action? action;
+        lock (_gate)
         {
-            Action? action;
-            lock (_gate)
-            {
-                if (!_pending.TryDequeue(out action))
-                {
-                    return;
-                }
-            }
-
-            action();
+            _pending.TryDequeue(out action);
         }
+
+        action?.Invoke();
     }
 
     /// <summary>
