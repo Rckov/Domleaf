@@ -566,6 +566,9 @@ void Application::changed(const Model& model, std::string_view property) {
 }
 
 bool Application::post(std::function<void()> action) {
+    if (!action) {
+        throw std::invalid_argument("Posting work requires an action.");
+    }
     auto& host = *state_;
     std::unique_lock lock(host.queue_mutex);
     if (host.loop == State::Loop::ended) {

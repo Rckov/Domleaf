@@ -137,7 +137,8 @@ public:
     // Notify on the UI thread. An empty property invalidates the whole object or collection.
     // A model with no references from the engine needs no notification.
     void changed(const Model& model, std::string_view property = {});
-    // Queue work from any thread. Returns false once the UI loop has ended.
+    // Queue work from any thread. An empty action throws std::invalid_argument.
+    // Returns false for valid work once the UI loop has ended.
     // Accepted work still pending when the loop ends is discarded.
     bool post(std::function<void()> action);
 
