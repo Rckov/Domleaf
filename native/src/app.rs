@@ -198,7 +198,14 @@ impl App {
             root,
         );
         let config = WindowConfig::with_attributes(Box::new(page), renderer(), attributes);
-        let mut view = View::init(config, event_loop, &self.shell.proxy);
+        let mut view = match View::try_init(config, event_loop, &self.shell.proxy) {
+            Ok(view) => view,
+            Err(error) => {
+                self.host.report(&format!("the window could not be opened: {error}"));
+                self.closed(id);
+                return;
+            }
+        };
         view.resume();
         view.window.set_title(&options.title);
         let window = view.window_id();

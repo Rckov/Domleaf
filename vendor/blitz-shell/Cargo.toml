@@ -1,0 +1,60 @@
+[package]
+name = "blitz-shell"
+description = "Blitz application shell"
+documentation = "https://docs.rs/blitz-shell"
+version = "0.3.0-beta.4"
+license = "MIT OR Apache-2.0"
+homepage = "https://github.com/dioxuslabs/blitz"
+repository = "https://github.com/dioxuslabs/blitz"
+categories = ["gui"]
+edition = "2024"
+rust-version = "1.91.0"
+
+[features]
+default = ["accessibility", "file-dialog"]
+accessibility = [
+    "dep:accesskit",
+    "dep:accesskit_xplat",
+    "blitz-dom/accessibility",
+]
+tracing = ["dep:tracing", "blitz-dom/tracing"]
+file-dialog = ["dep:rfd"]
+# Enables a data-uri-only NetProvider. Only needed if you aren't using the regular NetProvider
+data-uri = ["dep:data-url"]
+custom-widget = ["blitz-dom/custom-widget"]
+
+[dependencies]
+# Blitz dependencies
+blitz-traits = { version = "=0.3.0-beta.4", git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874ff52acac6f2eecedfbb13886f77194", default-features = false }
+blitz-dom = { version = "=0.3.0-beta.4", git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874ff52acac6f2eecedfbb13886f77194", default-features = false }
+blitz-paint = { version = "=0.3.0-beta.4", git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874ff52acac6f2eecedfbb13886f77194", default-features = false }
+anyrender = { git = "https://github.com/DioxusLabs/anyrender", branch = "main" }
+
+# Windowing & Input
+winit = { version = "=0.31.0-beta.4" }
+keyboard-types = { version = "0.8" }
+accesskit = { version = "0.25", optional = true }
+accesskit_xplat = { version = "0.2", git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874ff52acac6f2eecedfbb13886f77194", default-features = false, optional = true }
+
+# Other dependencies
+atomic_refcell = { version = "0.1.13" }
+tracing = { version = "0.1.40", optional = true }
+futures-util = { version = "0.3.30" }
+data-url = { version = "0.3.1", optional = true }
+
+# WASM
+web-time = { version = "1" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3.98", features = ["HtmlCanvasElement", "Window"] }
+wasm-bindgen = { version = "0.2" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+android-activity = { version = "0.6.0" }
+
+[target.'cfg(any(target_os = "windows",target_os = "macos",target_os = "linux",target_os = "freebsd", target_os = "dragonfly", target_os = "netbsd", target_os = "openbsd"))'.dependencies]
+rfd = { version = "0.17.1", default-features = false, optional = true, features = ["xdg-portal"] }
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

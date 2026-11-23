@@ -22,6 +22,7 @@ keyboard-types = "=0.8.3"
 
 [patch."https://github.com/DioxusLabs/blitz"]
 blitz-dom = { path = "vendor/blitz-dom" }
+blitz-shell = { path = "vendor/blitz-shell" }
 
 [patch.crates-io]
 glifo = { git = "https://github.com/DioxusLabs/vello", rev = "ccdad69675882f5b75a2a365027c6febabacb5cc" }
