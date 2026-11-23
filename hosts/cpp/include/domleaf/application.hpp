@@ -77,8 +77,8 @@ enum class WindowChrome { native, custom };
 
 struct WindowOptions {
     std::string title;
-    int width = 800;
-    int height = 600;
+    int width = 960;
+    int height = 640;
     int min_width = 0;
     int min_height = 0;
     WindowChrome chrome = WindowChrome::native;

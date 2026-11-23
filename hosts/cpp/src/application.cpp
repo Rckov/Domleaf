@@ -551,10 +551,10 @@ void Application::run() {
         abandoned.swap(host.queue);
     }
     host.dom_requests.clear();
-    check(status);
     if (host.failure) {
         std::rethrow_exception(host.failure);
     }
+    check(status);
 }
 
 void Application::changed(const Model& model, std::string_view property) {

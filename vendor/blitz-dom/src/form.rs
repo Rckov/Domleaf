@@ -27,37 +27,22 @@ const DEFAULT_ENCODE_SET: percent_encoding::AsciiSet = percent_encoding::CONTROL
     .add(b'}');
 
 impl BaseDocument {
-    /// Resets the form owner for a given node by either using an explicit form attribute
-    /// or finding the nearest ancestor form element
-    ///
-    /// # Arguments
-    /// * `node_id` - The ID of the node whose form owner needs to be reset
-    ///
-    /// <https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#reset-the-form-owner>
-    pub fn reset_form_owner(&mut self, node_id: NodeId) {
-        let node = &self.nodes[node_id];
-        let Some(element) = node.element_data() else {
-            return;
-        };
-
-        // First try explicit form attribute
-        let final_owner_id = element
-            .attr(local_name!("form"))
-            .and_then(|owner| self.get_element_by_id(owner))
-            .filter(|owner_id| {
-                self.get_node(*owner_id)
-                    .is_some_and(|node| node.data.is_element_with_tag_name(&local_name!("form")))
-            })
-            .or_else(|| {
-                AncestorTraverser::new(self, node_id).find(|ancestor_id| {
-                    self.nodes[*ancestor_id]
-                        .data
-                        .is_element_with_tag_name(&local_name!("form"))
-                })
-            });
-
-        if let Some(final_owner_id) = final_owner_id {
-            self.controls_to_form.insert(node_id, final_owner_id);
+    pub(crate) fn form_owner(&self, node_id: NodeId) -> Option<NodeId> {
+        let element = self.nodes[node_id].element_data()?;
+        if !matches!(&*element.name.local, "button" | "fieldset" | "input" | "select" | "textarea" | "object" | "output") {
+            return None;
+        }
+        let mut ancestors = AncestorTraverser::new(self, node_id);
+        if let Some(id) = element.attr(local_name!("form")) {
+            if id.is_empty() {
+                return None;
+            }
+            let root = ancestors.last().unwrap_or(node_id);
+            TreeTraverser::new_with_root(self, root)
+                .find(|n| self.nodes[*n].element_data().and_then(|e| e.attr(local_name!("id"))) == Some(id))
+                .filter(|n| self.nodes[*n].data.is_element_with_tag_name(&local_name!("form")))
+        } else {
+            ancestors.find(|n| self.nodes[*n].data.is_element_with_tag_name(&local_name!("form")))
         }
     }
 
@@ -211,12 +196,7 @@ fn construct_entry_list(doc: &BaseDocument, form_id: NodeId, submitter_id: NodeI
         };
 
         // Check if the form owner is same as form_id
-        if doc
-            .controls_to_form
-            .get(&control_id)
-            .map(|owner_id| *owner_id != form_id)
-            .unwrap_or(true)
-        {
+        if doc.form_owner(control_id) != Some(form_id) {
             continue;
         }
 
@@ -233,7 +213,7 @@ fn construct_entry_list(doc: &BaseDocument, form_id: NodeId, submitter_id: NodeI
             || element.attr(local_name!("disabled")).is_some()
             || (element.name.local == local_name!("button") && node.id != submitter_id)
             || element.name.local == local_name!("input")
-                && ((matches!(element_type, Some("checkbox" | "radio"))
+                && ((element.checkable_input_type().is_some()
                     && !element.checkbox_input_checked().unwrap_or(false))
                     || matches!(element_type, Some("submit" | "button")))
         {
@@ -277,7 +257,7 @@ fn construct_entry_list(doc: &BaseDocument, form_id: NodeId, submitter_id: NodeI
 
         // Otherwise, if the field element is an input element whose type attribute is in the Checkbox state or the Radio Button state, then:
         if element.name.local == local_name!("input")
-            && matches!(element_type, Some("checkbox" | "radio"))
+            && element.checkable_input_type().is_some()
         {
             // If the field element has a value attribute specified, then let value be the value of that attribute; otherwise, let value be the string "on".
             let value = element.attr(local_name!("value")).unwrap_or("on");

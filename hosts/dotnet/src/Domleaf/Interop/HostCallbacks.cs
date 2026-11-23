@@ -118,18 +118,14 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         HostCallbacks host = From(userData);
         try
         {
-            switch (host.Command(command))
+            object handler = host.Command(command);
+            switch (handler)
             {
-                case ICommand executable:
-                    executable.Execute(host._values.FromNative(parameter));
-                    break;
-                case Action action:
-                    action();
-                    break;
                 case Action<object?> action:
                     action(host._values.FromNative(parameter));
                     break;
-                case Action<DomEvent> action:
+                case IEventCommand when nativeEvent != null && handle != 0:
+                case Action<DomEvent>:
                     if (nativeEvent == null || handle == 0)
                     {
                         throw new InvalidOperationException("The command has no DOM event context.");
@@ -139,13 +135,26 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
                     DomEvent value = new(*nativeEvent, document, host._values.FromNative(parameter));
                     try
                     {
-                        action(value);
+                        if (handler is IEventCommand eventCommand)
+                        {
+                            eventCommand.Execute(value.Parameter, value);
+                        }
+                        else
+                        {
+                            ((Action<DomEvent>)handler)(value);
+                        }
                     }
                     finally
                     {
                         nativeEvent->DefaultPrevented = value.DefaultPrevented ? (byte)1 : (byte)0;
                         document.End();
                     }
+                    break;
+                case ICommand executable:
+                    executable.Execute(host._values.FromNative(parameter));
+                    break;
+                case Action action:
+                    action();
                     break;
             }
         }
@@ -369,6 +378,6 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         object command = Objects.Get(id);
         return command is ICommand or Action or Action<object?> or Action<DomEvent>
             ? command
-            : throw new InvalidOperationException($"'{command.GetType()}' is not a command.");
+            : throw new InvalidOperationException($"'{command.GetType()}' is not a supported action. Expected ICommand, Action, Action<object?> or Action<DomEvent>.");
     }
 }

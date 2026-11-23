@@ -1,5 +1,6 @@
 ﻿using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Windows.Input;
 
 namespace Domleaf.Binding;
 
@@ -38,8 +39,14 @@ internal sealed class ObjectRegistry
 
             id = ++_lastId;
             _ids.Add(target, id);
-            _entries.Add(id, new Entry(target));
+            Entry entry = new(target);
+            _entries.Add(id, entry);
             Subscribe(target);
+            if (target is ICommand command)
+            {
+                entry.CommandChanged = (_, _) => _dispatcher.NotifyChanged(id, null);
+                command.CanExecuteChanged += entry.CommandChanged;
+            }
             return id;
         }
     }
@@ -74,6 +81,10 @@ internal sealed class ObjectRegistry
             _entries.Remove(id);
             _ids.Remove(entry.Target);
             Unsubscribe(entry.Target);
+            if (entry.Target is ICommand command)
+            {
+                command.CanExecuteChanged -= entry.CommandChanged;
+            }
         }
     }
 
@@ -126,5 +137,7 @@ internal sealed class ObjectRegistry
         public object Target { get; } = target;
 
         public int References { get; set; } = 1;
+
+        public EventHandler? CommandChanged { get; set; }
     }
 }

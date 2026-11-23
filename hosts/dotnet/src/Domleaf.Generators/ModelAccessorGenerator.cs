@@ -18,6 +18,9 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
 {
     private const string AttributeName = "Domleaf.BindableModelAttribute";
 
+    private static readonly SymbolDisplayFormat s_propertyTypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
+        .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+
     private static readonly Lazy<string> s_accessorTemplate = new(static () =>
     {
         using Stream stream = typeof(ModelAccessorGenerator).Assembly
@@ -67,7 +70,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
                     bool canWrite = property.SetMethod is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false };
                     properties.Add(new PropertyInfo(
                         property.Name,
-                        property.Type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                        property.Type.ToDisplayString(s_propertyTypeFormat),
                         property.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
                         canWrite));
                 }

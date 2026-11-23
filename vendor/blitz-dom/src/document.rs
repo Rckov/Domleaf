@@ -33,7 +33,7 @@ use selectors::{Element, matching::QuirksMode};
 use smallvec::SmallVec;
 use std::any::Any;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, Bound, HashMap, HashSet};
+use std::collections::{BTreeMap, Bound, HashMap, HashSet, VecDeque};
 use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
 use std::str::FromStr;
@@ -350,6 +350,7 @@ pub struct BaseDocument {
     pub(crate) last_client_pointer_position: Option<taffy::Point<f32>>,
     /// The node which is currently focussed (if any)
     pub(crate) focus_node_id: Option<NodeId>,
+    pub(crate) deferred_focus_events: Option<VecDeque<DomEvent>>,
     /// The node which is currently active (if any)
     pub(crate) active_node_id: Option<NodeId>,
     /// The node which recieved a mousedown event (if any)
@@ -391,8 +392,8 @@ pub struct BaseDocument {
     /// added, replaced or removed), so that CSSOM wrappers can detect that
     /// their cached rule data is stale.
     pub(crate) stylesheet_generation: u64,
-    /// Map from form control node ID's to their associated forms node ID's
-    pub(crate) controls_to_form: HashMap<NodeId, NodeId>,
+    pub(crate) radio_groups_dirty: bool,
+    radio_activation: Option<(NodeId, Vec<(NodeId, bool)>)>,
     /// Nodes that contain sub documents
     pub(crate) sub_document_nodes: HashSet<NodeId>,
     /// Load state (abort controller and in-flight request id) for each
@@ -540,6 +541,7 @@ impl BaseDocument {
             hover_node_is_text: false,
             last_client_pointer_position: None,
             focus_node_id: None,
+            deferred_focus_events: None,
             active_node_id: None,
             mousedown_node_id: None,
             has_active_animations: false,
@@ -559,7 +561,8 @@ impl BaseDocument {
             pending_images: HashMap::new(),
             pending_style_image_nodes: Vec::new(),
             pending_critical_resources: HashSet::new(),
-            controls_to_form: HashMap::new(),
+            radio_groups_dirty: true,
+            radio_activation: None,
             net_provider,
             navigation_provider,
             shell_provider,
@@ -678,6 +681,27 @@ impl BaseDocument {
             .or(self.try_root_element().map(|el| el.id))
     }
 
+    /// Collect every focus transition, including DOM mutations, for delivery by the host.
+    /// The host drains these events after its current callback has returned.
+    pub fn defer_focus_events(&mut self) {
+        self.deferred_focus_events.get_or_insert_with(VecDeque::new);
+    }
+
+    pub fn pop_focus_event(&mut self) -> Option<DomEvent> {
+        self.deferred_focus_events.as_mut()?.pop_front()
+    }
+
+    pub fn has_pending_focus_events(&self) -> bool {
+        self.deferred_focus_events.as_ref().is_some_and(|queue| !queue.is_empty())
+    }
+
+    fn commit_focus(&mut self, next: Option<NodeId>) {
+        let previous = std::mem::replace(&mut self.focus_node_id, next);
+        if let Some(queue) = self.deferred_focus_events.as_mut() {
+            crate::events::dispatch_focus_change(previous, next, &mut |event| queue.push_back(event));
+        }
+    }
+
     pub fn mutate<'doc>(&'doc mut self) -> DocumentMutator<'doc> {
         DocumentMutator::new(self)
     }
@@ -743,27 +767,88 @@ impl BaseDocument {
         checked
     }
 
-    pub fn toggle_radio(&mut self, radio_set_name: String, target_radio_id: NodeId) {
-        let radio_ids: Vec<NodeId> = self
-            .nodes
-            .iter()
-            .filter_map(|(i, node)| {
-                let el = node.data.downcast_element()?;
-                (el.attr(local_name!("name")) == Some(&radio_set_name)
-                    && el.checkbox_input_checked().is_some())
-                .then_some(i)
-            })
-            .collect();
-
-        for i in radio_ids {
-            let checked = i == target_radio_id;
-            self.snapshot_node_and(i, ElementState::CHECKED, |node| {
-                if let Some(el) = node.element_data_mut() {
-                    el.set_checkbox_input_checked(checked);
-                }
-                node.mark_ancestors_dirty();
-            });
+    fn radio_groups(&self, root: NodeId) -> Vec<Vec<NodeId>> {
+        let mut groups: Vec<Vec<NodeId>> = Vec::new();
+        let mut named = HashMap::new();
+        for id in TreeTraverser::new_with_root(self, root) {
+            let Some(el) = self.nodes[id].element_data() else { continue };
+            if el.checkable_input_type() != Some("radio") {
+                continue;
+            }
+            if let Some(name) = el.attr(local_name!("name")).filter(|n| !n.is_empty()) {
+                let index = *named.entry((self.form_owner(id), name)).or_insert_with(|| {
+                    groups.push(Vec::new());
+                    groups.len() - 1
+                });
+                groups[index].push(id);
+            } else {
+                groups.push(vec![id]);
+            }
         }
+        groups
+    }
+
+    pub fn take_radio_groups_dirty(&mut self) -> bool {
+        std::mem::take(&mut self.radio_groups_dirty)
+    }
+
+    pub fn reconcile_radio_groups(&mut self, requested: impl Fn(NodeId) -> Option<bool>) -> Vec<NodeId> {
+        let mut conflicts = Vec::new();
+        for group in self.radio_groups(self.root_node().id) {
+            let mut selected = false;
+            for node in group {
+                let checked = requested(node).unwrap_or_else(|| {
+                    self.nodes[node].element_data().is_some_and(|el|
+                        el.checkbox_input_checked().unwrap_or_else(|| el.has_attr(local_name!("checked"))))
+                });
+                if checked && selected {
+                    conflicts.push(node);
+                }
+                self.set_checked(node, checked && !selected);
+                selected |= checked;
+            }
+        }
+        conflicts
+    }
+
+    fn set_checked(&mut self, id: NodeId, checked: bool) {
+        if self.nodes[id].element_data().and_then(ElementData::checkbox_input_checked) == Some(checked) {
+            return;
+        }
+        self.snapshot_node_and(id, ElementState::CHECKED, |node| {
+            if let Some(el) = node.element_data_mut() {
+                if el.checkbox_input_checked().is_none() {
+                    el.special_data = crate::node::SpecialElementData::CheckboxInput(checked);
+                }
+                el.set_checkbox_input_checked(checked);
+            }
+            node.mark_ancestors_dirty();
+        });
+    }
+
+    pub(crate) fn activate_radio(&mut self, id: NodeId) -> bool {
+        if self.nodes[id].element_data().and_then(ElementData::checkbox_input_checked) == Some(true) {
+            return false;
+        }
+        let root = crate::traversal::AncestorTraverser::new(self, id).last().unwrap_or(id);
+        let Some(group) = self.radio_groups(root).into_iter().find(|g| g.contains(&id)) else {
+            return false;
+        };
+        let mut previous = Vec::with_capacity(group.len());
+        for peer in group {
+            let was_checked = self.nodes[peer].element_data().and_then(ElementData::checkbox_input_checked) == Some(true);
+            previous.push((peer, was_checked));
+            self.set_checked(peer, peer == id);
+        }
+        self.radio_activation = Some((id, previous));
+        true
+    }
+
+    pub fn take_radio_activation(&mut self, target: NodeId) -> Option<Vec<(NodeId, bool)>> {
+        if self.radio_activation.as_ref()?.0 != target {
+            return None;
+        }
+        self.radio_activation.take().map(|(_, previous)| previous)
     }
 
     /// Toggle the `open` attribute of a `<details>` element, expanding or
@@ -1001,7 +1086,7 @@ impl BaseDocument {
                     self.nodes[id].remove_focus_within();
                 }
             }
-            self.focus_node_id = None;
+            self.commit_focus(None);
         }
         if self.mousedown_node_id == Some(node_id) {
             self.mousedown_node_id = None;
@@ -1757,7 +1842,7 @@ impl BaseDocument {
                     node.remove_focus_within()
                 });
             }
-            self.focus_node_id = None;
+            self.commit_focus(None);
             self.shell_provider.request_redraw();
         }
     }
@@ -1815,7 +1900,7 @@ impl BaseDocument {
             });
         }
 
-        self.focus_node_id = Some(focus_node_id);
+        self.commit_focus(Some(focus_node_id));
 
         // The focus is styled (:focus, :focus-visible, :focus-within), so
         // moving it changes what is on screen. Nothing else asks for the

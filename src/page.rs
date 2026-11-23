@@ -35,11 +35,25 @@ impl EventHandler for Dispatch<'_> {
         state: &mut EventState,
     ) {
         let document = html_document(document);
-        if matches!(event.data, DomEventData::Click(_) | DomEventData::DoubleClick(_))
-            && controls::blocks(document, event.target)
-        {
-            state.prevent_default();
-            return;
+        match &event.data {
+            DomEventData::Click(_) | DomEventData::DoubleClick(_)
+            | DomEventData::PointerDown(_) | DomEventData::PointerUp(_)
+            | DomEventData::MouseDown(_) | DomEventData::MouseUp(_)
+            | DomEventData::TouchStart(_) | DomEventData::TouchEnd(_)
+                if controls::blocks(document, event.target) =>
+            {
+                state.prevent_default();
+                return;
+            }
+            DomEventData::KeyDown(key) | DomEventData::KeyUp(key)
+                if controls::blocks(document, event.target) =>
+            {
+                if key.key != Key::Named(NamedKey::Tab) {
+                    state.prevent_default();
+                }
+                return;
+            }
+            _ => {}
         }
         if let Some(bindings) = self.bindings.as_mut() {
             let mut snapshot = Event::from_dom(event);
@@ -52,10 +66,8 @@ impl EventHandler for Dispatch<'_> {
             if snapshot.cancelable && snapshot.default_prevented {
                 state.prevent_default();
             }
-            bindings.prune_events(document);
-            bindings.flush_focus(document);
         }
-        self.controls.prune_missing(document);
+        finish_event(document, self.bindings.as_mut(), self.controls);
     }
 
     fn before_default(&mut self, event: &mut DomEvent, document: &mut dyn Document) -> bool {
@@ -93,15 +105,10 @@ impl EventHandler for Dispatch<'_> {
                 if self.controls.key(document, self.bindings.as_mut(), &key.key, key.modifiers) {
                     return true;
                 }
-                if key.key == Key::Named(NamedKey::Tab) {
-                    let before = document.get_focussed_node_id();
-                    if controls::redirect_tab_focus(document, key.modifiers.contains(Modifiers::SHIFT)) {
-                        let after = document.get_focussed_node_id();
-                        if let Some(bindings) = self.bindings.as_mut() {
-                            bindings.focus_changed(document, before, after);
-                        }
-                        return true;
-                    }
+                if key.key == Key::Named(NamedKey::Tab)
+                    && controls::redirect_tab_focus(document, key.modifiers.contains(Modifiers::SHIFT))
+                {
+                    return true;
                 }
             }
             DomEventData::Click(_) => return controls::tab_click_target(document, event.target).is_some(),
@@ -130,11 +137,21 @@ impl EventHandler for Dispatch<'_> {
             ),
             _ => {}
         }
-        if let Some(bindings) = self.bindings.as_mut() {
-            bindings.flush_focus(document);
-        }
-        self.controls.prune_missing(document);
+        finish_event(document, self.bindings.as_mut(), self.controls);
     }
+}
+
+fn finish_event(
+    document: &mut HtmlDocument,
+    bindings: Option<&mut BindingSet>,
+    controls: &mut Controls,
+) -> bool {
+    let handled = bindings.is_some_and(|bindings| bindings.flush_focus(document));
+    if handled {
+        controls.invalidate();
+    }
+    controls.prune_missing(document);
+    handled
 }
 
 fn html_document(document: &mut dyn Document) -> &mut HtmlDocument {
@@ -237,7 +254,11 @@ impl Page {
             },
         );
         controls::install(&mut document);
+        if root.is_none() && document.take_radio_groups_dirty() {
+            document.reconcile_radio_groups(|_| None);
+        }
         let bindings = root.map(|root| {
+            document.defer_focus_events();
             let mut components = Vec::new();
             let mut problems = Vec::new();
             for link in BindingSet::component_links(&document) {
@@ -279,28 +300,25 @@ impl Page {
     /// Runs a DOM transaction on the page's thread. Element access is valid only in the callback.
     pub fn update_dom(&mut self, callback: impl FnOnce(&mut DomAccess<'_>)) {
         self.resources.begin_callbacks();
-        let before = self.html.get_focussed_node_id();
         let mut access = DomAccess::new(&mut self.html);
         callback(&mut access);
         let removed = access.has_removed_nodes();
         drop(access);
         self.controls.invalidate();
-        if let Some(bindings) = self.bindings.as_mut() {
-            if removed {
-                bindings.prune_missing(&mut self.html);
-            }
-            let after = self.html.get_focussed_node_id();
-            bindings.focus_changed(&mut self.html, before, after);
+        if removed && let Some(bindings) = self.bindings.as_mut() {
+            bindings.prune_missing(&mut self.html);
         }
         self.finish_dom_update();
         self.resources.finish_callbacks();
     }
 
-    fn finish_dom_update(&mut self) {
+    fn finish_dom_update(&mut self) -> bool {
         if let Some(bindings) = self.bindings.as_mut() {
-            bindings.flush_focus(&mut self.html);
+            bindings.reconcile_radios(&mut self.html);
+        } else if self.html.take_radio_groups_dirty() {
+            self.html.reconcile_radio_groups(|_| None);
         }
-        self.controls.prune_missing(&mut self.html);
+        finish_event(&mut self.html, self.bindings.as_mut(), &mut self.controls)
     }
 
     fn report(&mut self) {
@@ -357,6 +375,11 @@ impl Document for Page {
             changed = true;
         }
         changed |= self.controls.position(&mut self.html);
+        if self.html.has_pending_focus_events() {
+            self.resources.begin_callbacks();
+            changed |= self.finish_dom_update();
+            self.resources.finish_callbacks();
+        }
         self.report();
         changed
     }

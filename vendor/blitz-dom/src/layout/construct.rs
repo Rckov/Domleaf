@@ -438,7 +438,7 @@ fn collect_layout_children_with_wrap(
             ) {
                 create_text_editor(doc, container_node_id, false);
                 return;
-            } else if matches!(type_attr, Some("checkbox" | "radio")) {
+            } else if el.checkable_input_type().is_some() {
                 create_checkbox_input(doc, container_node_id);
                 return;
             }

@@ -15,6 +15,22 @@ pub(crate) fn attribute_name(name: &str) -> QualName {
     QualName::new(None, Namespace::from(""), LocalName::from(name))
 }
 
+pub(crate) fn attribute<'a>(document: &'a HtmlDocument, node: NodeId, name: &str) -> Option<&'a str> {
+    document.get_node(node)?.element_data()?.attr(LocalName::from(name))
+}
+
+pub(crate) fn set_attribute(document: &mut HtmlDocument, node: NodeId, name: &str, value: Option<&str>) -> bool {
+    if document.get_node(node).is_none() || attribute(document, node, name) == value {
+        return false;
+    }
+    let mut mutator = document.mutate();
+    match value {
+        Some(value) => mutator.set_attribute(node, attribute_name(name), value),
+        None => mutator.clear_attribute(node, attribute_name(name)),
+    }
+    true
+}
+
 pub(crate) fn closest_attribute<'a>(
     document: &'a HtmlDocument,
     node: NodeId,

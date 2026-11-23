@@ -43,6 +43,7 @@ impl Tabs {
         document: &mut HtmlDocument,
         control: NodeId,
         selection: Option<&Value>,
+        bound: bool,
     ) -> bool {
         let requested = match selection {
             Some(Value::Text(value)) => Some(value.as_str()),
@@ -55,12 +56,13 @@ impl Tabs {
             .into_iter()
             .chain(enabled)
             .find(|(item, _)| key(document, *item) == requested)
-            .or(first);
+            .or(if bound { None } else { first });
         let (active_item, active_panel) = match active {
             Some((item, panel)) => (Some(item), Some(panel)),
             None => (None, None),
         };
 
+        let focus_item = active_item.or_else(|| first.map(|(item, _)| item));
         let mut changed = set(document, self.list, "role", Some("tablist"));
         for &(item, panel) in &self.items {
             let selected = Some(item) == active_item;
@@ -76,7 +78,7 @@ impl Tabs {
                 document,
                 item,
                 "tabindex",
-                Some(if selected { "0" } else { "-1" }),
+                Some(if Some(item) == focus_item { "0" } else { "-1" }),
             );
             changed |= set(document, item, "aria-disabled", disabled.then_some("true"));
             let controls = panel.map(|panel| element_id(document, panel));
@@ -93,12 +95,12 @@ impl Tabs {
             changed |= set(document, panel, "active", (Some(panel) == active_panel).then_some(""));
         }
         if let Some(focus) = document.get_focussed_node_id()
-            && (within(document, focus, self.list) && Some(focus) != active_item
+            && (within(document, focus, self.list) && Some(focus) != focus_item
                 || self.panels.iter().any(|&panel| {
                     Some(panel) != active_panel && within(document, focus, panel)
                 }))
         {
-            if let Some(item) = active_item {
+            if let Some(item) = focus_item {
                 changed |= document.set_focus_to(item);
             } else {
                 document.clear_focus();

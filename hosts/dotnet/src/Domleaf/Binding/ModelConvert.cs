@@ -1,6 +1,8 @@
-﻿using System.ComponentModel;
+﻿using System.Buffers;
+using System.ComponentModel;
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 
 namespace Domleaf.Binding;
 
@@ -10,22 +12,30 @@ namespace Domleaf.Binding;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class ModelConvert
 {
+    private const string AsciiWhitespace = " \t\n\r\f\v";
+    private static readonly SearchValues<char> s_integerChars = SearchValues.Create("0123456789+-");
+    private static readonly SearchValues<char> s_realChars = SearchValues.Create("0123456789+-.eE");
+
+    private static readonly Dictionary<Type, Func<object, object?>> s_wireConversions = new()
+    {
+        [typeof(bool)] = value => value is string text ? ParseBoolean(text.AsSpan().Trim(AsciiWhitespace)) : null,
+        [typeof(string)] = FormatText,
+        [typeof(sbyte)] = Integer<sbyte>,
+        [typeof(byte)] = Integer<byte>,
+        [typeof(short)] = Integer<short>,
+        [typeof(ushort)] = Integer<ushort>,
+        [typeof(int)] = Integer<int>,
+        [typeof(uint)] = Integer<uint>,
+        [typeof(long)] = Integer<long>,
+        [typeof(ulong)] = Integer<ulong>,
+        [typeof(float)] = Real<float>,
+        [typeof(double)] = Real<double>,
+    };
+
     private static readonly Dictionary<Type, Func<string, object?>> s_parsers = new()
     {
-        [typeof(string)] = text => text,
         [typeof(char)] = text => char.TryParse(text, out char parsed) ? parsed : null,
-        [typeof(sbyte)] = text => Number<sbyte>(text, NumberStyles.Integer),
-        [typeof(byte)] = text => Number<byte>(text, NumberStyles.Integer),
-        [typeof(short)] = text => Number<short>(text, NumberStyles.Integer),
-        [typeof(ushort)] = text => Number<ushort>(text, NumberStyles.Integer),
-        [typeof(int)] = text => Number<int>(text, NumberStyles.Integer),
-        [typeof(uint)] = text => Number<uint>(text, NumberStyles.Integer),
-        [typeof(long)] = text => Number<long>(text, NumberStyles.Integer),
-        [typeof(ulong)] = text => Number<ulong>(text, NumberStyles.Integer),
-        [typeof(double)] = text => Number<double>(text, NumberStyles.Float),
-        [typeof(float)] = text => Number<float>(text, NumberStyles.Float),
-        [typeof(decimal)] = text => Number<decimal>(text, NumberStyles.Float),
-        [typeof(bool)] = text => bool.TryParse(text, out bool parsed) ? parsed : null,
+        [typeof(decimal)] = text => decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal parsed) ? parsed : null,
         [typeof(DateTime)] = text => DateTime.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out DateTime parsed) ? parsed : null,
         [typeof(DateTimeOffset)] = Parsable<DateTimeOffset>,
         [typeof(DateOnly)] = Parsable<DateOnly>,
@@ -51,16 +61,19 @@ public static class ModelConvert
             return !typeof(T).IsValueType || Nullable.GetUnderlyingType(typeof(T)) is not null;
         }
 
-        string? text = value as string ?? Convert.ToString(value, CultureInfo.InvariantCulture);
-        if (text is null)
-        {
-            return false;
-        }
-
         Type target = Nullable.GetUnderlyingType(typeof(T)) ?? typeof(T);
-        object? parsed = s_parsers.TryGetValue(target, out Func<string, object?>? parse)
-            ? parse(text)
-            : target.IsEnum && Enum.TryParse(target, text, true, out object? member) ? member : null;
+        object? parsed;
+        if (s_wireConversions.TryGetValue(target, out Func<object, object?>? convert))
+        {
+            parsed = convert(value);
+        }
+        else
+        {
+            string? text = Convert.ToString(value, CultureInfo.InvariantCulture);
+            parsed = text is null ? null : s_parsers.TryGetValue(target, out Func<string, object?>? parse)
+                ? parse(text)
+                : target.IsEnum && Enum.TryParse(target, text, true, out object? member) ? member : null;
+        }
         if (parsed is null)
         {
             return false;
@@ -70,9 +83,105 @@ public static class ModelConvert
         return true;
     }
 
-    private static object? Number<TNumber>(string text, NumberStyles styles)
-        where TNumber : INumberBase<TNumber> =>
-        TNumber.TryParse(text, styles, CultureInfo.InvariantCulture, out TNumber? parsed) ? parsed : null;
+    private static bool? ParseBoolean(ReadOnlySpan<char> text) =>
+        Ascii.EqualsIgnoreCase(text, "true") ? true :
+        Ascii.EqualsIgnoreCase(text, "false") ? false : null;
+
+    private static object? Integer<TNumber>(object value) where TNumber : struct, IBinaryInteger<TNumber>
+    {
+        long number;
+        if (value is string text)
+        {
+            ReadOnlySpan<char> digits = text.AsSpan().Trim(AsciiWhitespace);
+            if (digits.ContainsAnyExcept(s_integerChars) ||
+                !long.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number))
+            {
+                return null;
+            }
+        }
+        else if (value is double real && real >= long.MinValue && real < -(double)long.MinValue && real == Math.Truncate(real))
+        {
+            number = (long)real;
+        }
+        else if (value is int or long)
+        {
+            number = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            return null;
+        }
+
+        TNumber result = TNumber.CreateSaturating(number);
+        return long.CreateSaturating(result) == number ? result : null;
+    }
+
+    private static object? Real<TNumber>(object value) where TNumber : struct, IFloatingPointIeee754<TNumber>
+    {
+        if (value is int or long)
+        {
+            return TNumber.CreateChecked(Convert.ToInt64(value, CultureInfo.InvariantCulture));
+        }
+
+        if (value is double number)
+        {
+            TNumber converted = TNumber.CreateChecked(number);
+            return double.IsFinite(number) && !TNumber.IsFinite(converted) ? null : converted;
+        }
+
+        if (value is not string text)
+        {
+            return null;
+        }
+
+        ReadOnlySpan<char> token = text.AsSpan().Trim(AsciiWhitespace);
+        if (Ascii.EqualsIgnoreCase(token, "NaN"))
+        {
+            return TNumber.NaN;
+        }
+
+        if (Ascii.EqualsIgnoreCase(token, "Infinity") || Ascii.EqualsIgnoreCase(token, "+Infinity"))
+        {
+            return TNumber.PositiveInfinity;
+        }
+
+        if (Ascii.EqualsIgnoreCase(token, "-Infinity"))
+        {
+            return TNumber.NegativeInfinity;
+        }
+
+        return !token.ContainsAnyExcept(s_realChars) &&
+            TNumber.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out TNumber result) &&
+            TNumber.IsFinite(result) ? result : null;
+    }
+
+    private static string? FormatText(object value)
+    {
+        if (value is bool flag)
+        {
+            return flag ? "true" : "false";
+        }
+
+        if (value is int or long)
+        {
+            return Convert.ToString(value, CultureInfo.InvariantCulture);
+        }
+
+        if (value is not double real)
+        {
+            return null;
+        }
+
+        string formatted = real.ToString("G17", CultureInfo.InvariantCulture);
+        int exponent = formatted.IndexOf('E', StringComparison.Ordinal);
+        if (exponent < 0)
+        {
+            return formatted;
+        }
+
+        int power = int.Parse(formatted.AsSpan(exponent + 1), CultureInfo.InvariantCulture);
+        return string.Concat(formatted.AsSpan(0, exponent), "e", power.ToString(CultureInfo.InvariantCulture));
+    }
 
     private static object? Parsable<TParsed>(string text)
         where TParsed : IParsable<TParsed> =>

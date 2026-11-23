@@ -22,6 +22,7 @@ use virtualize::Virtual;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 enum Target {
+    Availability(NodeId),
     Value(usize),
     Block(usize),
     Property(usize),
@@ -38,6 +39,13 @@ struct ValueBinding {
     applied: Option<Option<String>>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum SelectionRefresh {
+    Immediate,
+    ComboPending,
+    ComboCurrent,
+}
+
 struct PropertyBinding {
     node: NodeId,
     placeholder: Rc<Placeholder>,
@@ -45,6 +53,7 @@ struct PropertyBinding {
     context: Context,
     dependencies: Vec<Dependency>,
     value: Value,
+    refresh: SelectionRefresh,
 }
 
 struct ComponentInput {
@@ -63,11 +72,36 @@ enum EventAction {
     Write(Vec<Rc<str>>, usize),
 }
 
+enum Readback {
+    Model,
+    EditedText { rejected: bool },
+    Checked { before: bool },
+}
+
 struct EventBinding {
     kind: EventKind,
     action: EventAction,
     markup: Rc<str>,
     context: Context,
+}
+
+struct Availability {
+    event_index: Option<usize>,
+    authored_disabled: Option<String>,
+    command_disabled: bool,
+    dependencies: Vec<Dependency>,
+}
+
+impl Availability {
+    fn apply(&self, document: &mut HtmlDocument, node: NodeId) {
+        let disabled = self.authored_disabled.as_deref().or(self.command_disabled.then_some(""));
+        dom::set_attribute(document, node, "disabled", disabled);
+        if document.get_node(node).and_then(|node| node.element_data())
+            .is_some_and(|element| &*element.name.local == "menu-item")
+        {
+            dom::set_attribute(document, node, "aria-disabled", disabled.map(|_| "true"));
+        }
+    }
 }
 
 struct Entry {
@@ -126,6 +160,7 @@ pub(crate) struct BindingSet {
     next_scope: u64,
     dirty: Vec<Target>,
     events: HashMap<NodeId, Vec<EventBinding>>,
+    availability: HashMap<NodeId, Availability>,
     components: HashMap<String, Rc<Blueprint>>,
     selections: HashMap<NodeId, usize>,
     items: HashMap<NodeId, Rc<ScopeNode>>,
@@ -133,7 +168,6 @@ pub(crate) struct BindingSet {
     rows: HashMap<NodeId, TreeEntry>,
     changed: bool,
     removed_nodes: bool,
-    pending_focus: Vec<(Option<NodeId>, Option<NodeId>)>,
     pub(crate) problems: Vec<Problem>,
 }
 
@@ -159,6 +193,7 @@ impl BindingSet {
             next_scope: 0,
             dirty: Vec::new(),
             events: HashMap::new(),
+            availability: HashMap::new(),
             components: HashMap::new(),
             selections: HashMap::new(),
             items: HashMap::new(),
@@ -166,7 +201,6 @@ impl BindingSet {
             rows: HashMap::new(),
             changed: true,
             removed_nodes: false,
-            pending_focus: Vec::new(),
             problems: Vec::new(),
         };
         let parameters = set.load_components(document, components);
@@ -262,6 +296,11 @@ impl BindingSet {
     pub(crate) fn prune_missing(&mut self, document: &mut HtmlDocument) {
         self.removed_nodes = false;
         let mut removed = Vec::new();
+        for &node in self.availability.keys() {
+            if document.get_node(node).is_none() {
+                removed.push(Target::Availability(node));
+            }
+        }
         for (id, binding) in self.values.iter().enumerate() {
             if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
                 removed.push(Target::Value(id));
@@ -326,13 +365,15 @@ impl BindingSet {
         }
     }
 
-    pub(crate) fn flush_focus(&mut self, document: &mut HtmlDocument) {
-        while !self.pending_focus.is_empty() {
-            for (before, after) in std::mem::take(&mut self.pending_focus) {
-                self.focus_changed(document, before, after);
-            }
+    pub(crate) fn flush_focus(&mut self, document: &mut HtmlDocument) -> bool {
+        let mut handled = false;
+        while let Some(event) = document.pop_focus_event() {
+            let mut snapshot = Event::from_dom(&event);
+            self.dispatch_event(document, event.data.kind(), &mut snapshot, event.bubbles);
+            handled |= snapshot.current_target != 0;
         }
         self.prune_events(document);
+        handled
     }
 
     pub(crate) fn take_changed(&mut self) -> bool {
@@ -354,13 +395,15 @@ impl BindingSet {
             }
             for target in &batch {
                 match target {
+                    Target::Availability(node) => self.refresh_availability(document, *node),
                     Target::Value(id) => self.refresh_value(document, *id),
-                    Target::Property(id) => self.refresh_property(*id),
+                    Target::Property(id) => self.invalidate_selection(*id),
                     Target::ComponentInput(id) => self.refresh_input(*id),
                     Target::Block(_) => {}
                 }
             }
         }
+        self.reconcile_radios(document);
     }
 
     pub(crate) fn handle_event(
@@ -383,6 +426,14 @@ impl BindingSet {
         bubbles: bool,
     ) {
         let target = NodeId::from_u64(event.target);
+        let radio_written = if kind == EventKind::Input
+            && let Some(group) = document.take_radio_activation(target)
+        {
+            self.write_radio_group(document, target, &group);
+            true
+        } else {
+            false
+        };
         let mut node = Some(target);
         while let Some(id) = node {
             if document.get_node(id).is_none() {
@@ -393,7 +444,11 @@ impl BindingSet {
                 .get(&id)
                 .into_iter()
                 .flat_map(|events| events.iter().enumerate())
-                .filter_map(|(index, event)| (event.kind == kind).then_some(index))
+                .filter_map(|(index, event)| {
+                    let group_write = radio_written
+                        && matches!(event.action, EventAction::Write(_, id) if self.is_checked_binding(id));
+                    (event.kind == kind && !group_write).then_some(index)
+                })
                 .collect();
             if !indices.is_empty() {
                 indices.sort_by_key(|index| {
@@ -422,28 +477,59 @@ impl BindingSet {
         }
     }
 
-    pub(crate) fn focus_changed(
-        &mut self,
-        document: &mut HtmlDocument,
-        before: Option<NodeId>,
-        after: Option<NodeId>,
-    ) {
-        if before == after {
-            return;
-        }
-        if let Some(node) = before {
-            self.handle_event(document, node, EventKind::Blur, None);
-        }
-        if let Some(node) = after {
-            self.handle_event(document, node, EventKind::Focus, None);
-        }
+    pub(crate) fn has_input_handler(&self, node: NodeId) -> bool {
+        self.events.get(&node).is_some_and(|events| events.iter().any(|e|
+            e.kind == EventKind::Input && matches!(e.action, EventAction::Command(_))))
     }
 
-    fn event_index(&self, node: NodeId, kind: EventKind) -> Option<usize> {
-        self.events
-            .get(&node)?
-            .iter()
-            .position(|event| event.kind == kind)
+    fn is_checked_binding(&self, id: usize) -> bool {
+        self.values[id].as_ref().and_then(|value| value.attribute.as_ref())
+            .is_some_and(|(name, _)| name.as_ref() == "checked")
+    }
+
+    fn checked_bindings(&self) -> HashMap<NodeId, usize> {
+        self.values.iter().enumerate().filter_map(|(id, binding)| {
+            let binding = binding.as_ref()?;
+            self.is_checked_binding(id).then_some((binding.node, id))
+        }).collect()
+    }
+
+    fn write_radio_group(&mut self, document: &mut HtmlDocument, target: NodeId, group: &[(NodeId, bool)]) {
+        let checked = self.checked_bindings();
+        let peers = group.iter().filter_map(|&(peer, was_checked)| was_checked.then_some(peer));
+        for node in peers.chain(std::iter::once(target)) {
+            let Some(binding) = checked.get(&node).and_then(|&id| self.values[id].as_ref()) else { continue };
+            let Some(Placeholder { expr: Expr::Path(path), two_way: true }) = binding.template.single() else { continue };
+            let mut deps = Vec::new();
+            let mut evaluator = Evaluator { host: &*self.host, dependencies: &mut deps };
+            if let Err(message) = write_path(&mut evaluator, path, &binding.context, &Value::Text((node == target).to_string())) {
+                self.problems.push(Problem { source: "attribute checked".into(), markup: binding.markup.to_string(), message });
+                break;
+            }
+        }
+        for &(node, before) in group {
+            let Some(&id) = checked.get(&node) else { continue };
+            let binding = self.values[id].as_mut().unwrap();
+            if binding.template.single().is_some_and(|p| p.two_way) {
+                self.read_value(document, id, Readback::Checked { before });
+            } else {
+                binding.applied = Some((node == target).then(String::new));
+            }
+        }
+        self.reconcile_radios(document);
+    }
+
+    pub(crate) fn reconcile_radios(&mut self, document: &mut HtmlDocument) {
+        if !document.take_radio_groups_dirty() { return; }
+        let checked = self.checked_bindings();
+        let conflicts = document.reconcile_radio_groups(|node| {
+            let id = *checked.get(&node)?;
+            self.values[id].as_ref()?.applied.as_ref().map(Option::is_some)
+        });
+        for node in conflicts {
+            self.problems.push(Problem { source: "radio group".to_owned(), markup: node.as_u64().to_string(),
+                message: "multiple checked values; the first radio in document order wins".to_owned() });
+        }
     }
 
     fn run_event(
@@ -461,36 +547,24 @@ impl BindingSet {
         };
         match &event.action {
             EventAction::Write(path, binding) => {
-                let owner = evaluator.path(path, path.len() - 1, &event.context)?;
-                let Some(object) = owner.object_id() else {
-                    return Err("the property owner is not an object".to_owned());
-                };
                 let text = snapshot.value.as_str();
                 let binding = *binding;
-                self.host
-                    .set_property(object, &path[path.len() - 1], &Value::Text(text.to_owned()))?;
-                if let Some(binding) = self.values.get_mut(binding).and_then(Option::as_mut) {
-                    binding.applied = Some(match binding.attribute {
-                        Some((_, true)) => (text == "true").then(String::new),
-                        _ => Some(text.to_owned()),
-                    });
-                }
-                self.dirty.push(Target::Value(binding));
-                Ok(())
+                let result = write_path(&mut evaluator, path, &event.context, &Value::Text(text.to_owned()));
+                let mode = if self.is_checked_binding(binding) {
+                    Readback::Checked { before: text != "true" }
+                } else {
+                    Readback::EditedText { rejected: result.is_err() }
+                };
+                self.read_value(document, binding, mode);
+                result
             }
             EventAction::Command(placeholder) => {
                 let (command, parameter) = command(&mut evaluator, &placeholder.expr, &event.context)?;
-                let id = command_id(&command)?;
+                let id = command_object(&command)?.id();
                 if self.host.can_execute(id, &parameter)? {
-                    let before = document.get_focussed_node_id();
                     let mut access = DomAccess::new(document);
                     let result = self.host.execute_event(id, &parameter, snapshot, &mut access);
                     self.removed_nodes |= access.has_removed_nodes();
-                    drop(access);
-                    let after = document.get_focussed_node_id();
-                    if before != after {
-                        self.pending_focus.push((before, after));
-                    }
                     result?;
                 }
                 Ok(())
@@ -498,39 +572,49 @@ impl BindingSet {
         }
     }
 
-    pub(crate) fn can_click(&mut self, node: NodeId) -> Option<bool> {
-        let index = self.event_index(node, EventKind::Click)?;
-        let event = &self.events[&node][index];
-        let EventAction::Command(placeholder) = &event.action else {
-            return None;
-        };
+    fn refresh_availability(&mut self, document: &mut HtmlDocument, node: NodeId) {
+        let Some(mut state) = self.availability.remove(&node) else { return };
         let mut dependencies = Vec::new();
-        let mut evaluator = Evaluator {
-            host: &*self.host,
-            dependencies: &mut dependencies,
-        };
-        let result = command(&mut evaluator, &placeholder.expr, &event.context).and_then(
-            |(command, parameter)| self.host.can_execute(command_id(&command)?, &parameter),
-        );
-        match result {
-            Ok(enabled) => Some(enabled),
-            Err(message) => {
-                let markup = event.markup.to_string();
-                self.problems.push(Problem {
-                    source: "event Click".to_owned(),
-                    markup,
-                    message,
-                });
-                Some(false)
+        let applies = document.get_node(node).and_then(|node| node.element_data()).is_some_and(|element| {
+            &*element.name.local != "input" || dom::attribute(document, node, "type")
+                .is_some_and(|kind| ["button", "submit", "reset"].iter().any(|name| kind.eq_ignore_ascii_case(name)))
+        });
+        state.command_disabled = if let Some(index) = state.event_index.filter(|_| applies) {
+            let event = &self.events[&node][index];
+            let EventAction::Command(placeholder) = &event.action else {
+                unreachable!("availability only tracks click commands");
+            };
+            let mut evaluator = Evaluator { host: &*self.host, dependencies: &mut dependencies };
+            let result = command(&mut evaluator, &placeholder.expr, &event.context).and_then(|(action, payload)| {
+                let object = command_object(&action)?;
+                dependencies.push(Dependency::Property(object.clone(), Rc::from("")));
+                self.host.can_execute(object.id(), &payload)
+            });
+            match result {
+                Ok(enabled) => !enabled,
+                Err(message) => {
+                    self.problems.push(Problem {
+                        source: "event Click".to_owned(),
+                        markup: event.markup.to_string(),
+                        message,
+                    });
+                    true
+                }
             }
-        }
+        } else {
+            applies
+        };
+        state.apply(document, node);
+        self.reindex(Target::Availability(node), &state.dependencies, &dependencies);
+        state.dependencies = dependencies;
+        self.availability.insert(node, state);
     }
 
-    pub(crate) fn selection(&self, node: NodeId) -> Option<Value> {
+    pub(crate) fn selection(&self, node: NodeId) -> Option<&Value> {
         let id = *self.selections.get(&node)?;
         self.properties[id]
             .as_ref()
-            .map(|binding| binding.value.clone())
+            .map(|binding| &binding.value)
     }
 
     pub(crate) fn select(&mut self, node: NodeId, value: Value) {
@@ -540,30 +624,20 @@ impl BindingSet {
         let Some(binding) = self.properties[id].as_mut() else {
             return;
         };
-        binding.value = value.clone();
         self.changed = true;
+        if !binding.placeholder.two_way {
+            binding.value = value;
+            return;
+        }
         let Expr::Path(path) = &binding.placeholder.expr else {
             return;
         };
-        if !binding.placeholder.two_way {
-            return;
-        }
         let mut dependencies = Vec::new();
         let mut evaluator = Evaluator {
             host: &*self.host,
             dependencies: &mut dependencies,
         };
-        let result = evaluator
-            .path(path, path.len() - 1, &binding.context)
-            .and_then(|owner| {
-                owner
-                    .object_id()
-                    .ok_or_else(|| "the property owner is not an object".to_owned())
-            })
-            .and_then(|object| {
-                self.host
-                    .set_property(object, &path[path.len() - 1], &value)
-            });
+        let result = write_path(&mut evaluator, path, &binding.context, &value);
         if let Err(message) = result {
             self.problems.push(Problem {
                 source: "attribute value".to_owned(),
@@ -571,7 +645,7 @@ impl BindingSet {
                 message,
             });
         }
-        self.dirty.push(Target::Property(id));
+        self.refresh_property(id);
     }
 
     pub(crate) fn item_value(&self, document: &HtmlDocument, item: NodeId, until: NodeId) -> Value {
@@ -670,16 +744,36 @@ impl BindingSet {
                     kind,
                     placeholder,
                     markup,
-                } => self.events.entry(node).or_default().push(EventBinding {
-                    kind: *kind,
-                    action: EventAction::Command(Rc::clone(placeholder)),
-                    markup: Rc::clone(markup),
-                    context: context.clone(),
-                }),
+                } => {
+                    let event_index = placeholder.as_ref().map(|placeholder| {
+                        let events = self.events.entry(node).or_default();
+                        let index = events.len();
+                        events.push(EventBinding {
+                            kind: *kind,
+                            action: EventAction::Command(Rc::clone(placeholder)),
+                            markup: Rc::clone(markup),
+                            context: context.clone(),
+                        });
+                        index
+                    });
+                    if *kind == EventKind::Click && document.get_node(node)
+                        .and_then(|node| node.element_data())
+                        .is_some_and(|element| matches!(&*element.name.local, "button" | "input" | "menu-item"))
+                    {
+                        self.availability.insert(node, Availability {
+                            event_index,
+                            authored_disabled: dom::attribute(document, node, "disabled").map(str::to_owned),
+                            command_disabled: false,
+                            dependencies: Vec::new(),
+                        });
+                        targets.push(Target::Availability(node));
+                        self.dirty.push(Target::Availability(node));
+                    }
+                }
                 SpecKind::Property {
                     placeholder,
                     markup,
-                } => targets.push(self.add_property(node, placeholder, markup, context)),
+                } => targets.push(self.add_property(document, node, placeholder, markup, context)),
                 SpecKind::Each(spec) => {
                     let kind = BlockKind::Each(Rc::clone(spec));
                     targets.push(self.add_block(document, node, kind, context));
@@ -888,6 +982,7 @@ impl BindingSet {
 
     fn add_property(
         &mut self,
+        document: &HtmlDocument,
         node: NodeId,
         placeholder: &Rc<Placeholder>,
         markup: &Rc<str>,
@@ -900,6 +995,13 @@ impl BindingSet {
             context: context.clone(),
             dependencies: Vec::new(),
             value: Value::Null,
+            refresh: if document.get_node(node).and_then(|n| n.element_data())
+                .is_some_and(|el| &*el.name.local == "combo-box")
+            {
+                SelectionRefresh::ComboPending
+            } else {
+                SelectionRefresh::Immediate
+            },
         };
         let id = match self.free_properties.pop() {
             Some(id) => {
@@ -912,7 +1014,7 @@ impl BindingSet {
             }
         };
         self.selections.insert(node, id);
-        self.refresh_property(id);
+        self.invalidate_selection(id);
         Target::Property(id)
     }
 
@@ -954,6 +1056,10 @@ impl BindingSet {
     }
 
     fn refresh_value(&mut self, document: &mut HtmlDocument, id: usize) {
+        self.read_value(document, id, Readback::Model);
+    }
+
+    fn read_value(&mut self, document: &mut HtmlDocument, id: usize, mode: Readback) {
         let Some(mut binding) = self.values.get_mut(id).and_then(Option::take) else {
             return;
         };
@@ -973,22 +1079,73 @@ impl BindingSet {
         };
         self.reindex(Target::Value(id), &previous, &binding.dependencies);
         drop(previous);
+        let name = binding.attribute.as_ref().map(|(name, _)| name.as_ref());
+        let native_input = matches!(name, Some("value" | "checked"))
+            && document.get_node(binding.node).and_then(|node| node.element_data())
+                .is_some_and(|el| matches!(&*el.name.local, "input" | "textarea"));
         match result {
-            Ok(value) if binding.applied.as_ref() != Some(&value) => {
-                apply(document, &binding, value.as_deref());
+            Ok(_) if matches!(mode, Readback::EditedText { rejected: true }) => {
+                binding.applied = None;
+            }
+            Ok(value) if native_input || binding.applied.as_ref() != Some(&value) => {
+                if name == Some("disabled")
+                    && let Some(state) = self.availability.get_mut(&binding.node)
+                {
+                    state.authored_disabled.clone_from(&value);
+                    state.apply(document, binding.node);
+                } else {
+                    apply(document, &binding, value.as_deref());
+                    if name == Some("type") && self.availability.contains_key(&binding.node) {
+                        self.dirty.push(Target::Availability(binding.node));
+                    }
+                }
                 binding.applied = Some(value);
             }
             Ok(_) => {}
-            Err(message) => self.problems.push(Problem {
-                source: match &binding.attribute {
-                    Some((name, _)) => format!("attribute {name}"),
-                    None => "text".to_owned(),
-                },
-                markup: binding.markup.to_string(),
-                message,
-            }),
+            Err(message) => {
+                match mode {
+                    Readback::Checked { before } => {
+                        let checked = binding.applied.as_ref().map_or(before, Option::is_some);
+                        apply(document, &binding, checked.then_some(""));
+                    }
+                    Readback::EditedText { .. } => binding.applied = None,
+                    Readback::Model => {}
+                }
+                self.problems.push(Problem {
+                    source: match &binding.attribute {
+                        Some((name, _)) => format!("attribute {name}"),
+                        None => "text".to_owned(),
+                    },
+                    markup: binding.markup.to_string(),
+                    message,
+                });
+            }
         }
         self.values[id] = Some(binding);
+    }
+
+    fn invalidate_selection(&mut self, id: usize) {
+        if let Some(binding) = self.properties.get_mut(id).and_then(Option::as_mut)
+            && binding.refresh != SelectionRefresh::Immediate
+        {
+            binding.refresh = SelectionRefresh::ComboPending;
+        } else {
+            self.refresh_property(id);
+        }
+    }
+
+    pub(crate) fn sync_combo_value(&mut self, combo: NodeId, shadowed: bool) {
+        let Some(&id) = self.selections.get(&combo) else { return };
+        let Some(binding) = self.properties[id].as_mut() else { return };
+        if shadowed {
+            binding.value = Value::Null;
+            binding.refresh = SelectionRefresh::ComboPending;
+            let previous = std::mem::take(&mut binding.dependencies);
+            self.unindex(Target::Property(id), &previous);
+        } else if binding.refresh == SelectionRefresh::ComboPending {
+            binding.refresh = SelectionRefresh::ComboCurrent;
+            self.refresh_property(id);
+        }
     }
 
     fn refresh_property(&mut self, id: usize) {
@@ -1207,6 +1364,11 @@ impl BindingSet {
 
     fn remove_target(&mut self, document: &mut HtmlDocument, target: Target) {
         match target {
+            Target::Availability(node) => {
+                if let Some(state) = self.availability.remove(&node) {
+                    self.unindex(target, &state.dependencies);
+                }
+            }
             Target::Value(id) => {
                 if let Some(binding) = self.values.get_mut(id).and_then(Option::take) {
                     self.unindex(target, &binding.dependencies);
@@ -1296,6 +1458,12 @@ impl BindingSet {
     }
 }
 
+fn write_path(evaluator: &mut Evaluator<'_>, path: &[Rc<str>], context: &Context, value: &Value) -> Result<(), String> {
+    let owner = evaluator.path(path, path.len() - 1, context)?;
+    let object = owner.object_id().ok_or("the property owner is not an object")?;
+    evaluator.host.set_property(object, &path[path.len() - 1], value)
+}
+
 fn command(
     evaluator: &mut Evaluator<'_>,
     expr: &Expr,
@@ -1328,10 +1496,11 @@ fn command(
     })
 }
 
-fn command_id(command: &Value) -> Result<u64, String> {
-    command
-        .object_id()
-        .ok_or_else(|| "the expression does not evaluate to a command".to_owned())
+fn command_object(command: &Value) -> Result<&ObjectRef, String> {
+    match command {
+        Value::Object(object) => Ok(object),
+        _ => Err("the expression does not evaluate to a command".to_owned()),
+    }
 }
 
 fn apply(document: &mut HtmlDocument, binding: &ValueBinding, value: Option<&str>) {

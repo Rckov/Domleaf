@@ -33,12 +33,33 @@ In text, ordinary HTML attributes and component inputs, braces read a value from
 - A click goes to the nearest element with `on:click`, starting from the clicked one.
 - `on:dblclick="Open(item)"` runs a command on double-click, using the same nearest-handler rule. It runs before the tree's default expand/collapse action; it does not replace the click events.
 - Disabled native form controls and disabled list, tree, menu and tab items do not run click or double-click commands, including through their descendants.
+- If a focused button becomes disabled, its key handlers stop running. Tab can still move focus to the next available control.
 - `on:input`, `on:focus`, and `on:blur` run a command on input, focus, and loss of focus.
-- On input, two-way bindings write the model before `on:input` runs, regardless of attribute order. A failed write reports a problem and the command still runs with the model's current value.
+- On input, a two-way binding calls the setter once, reads the property back and applies the resulting state before `on:input` runs. A setter can trim text or normalize a selection. Rejected text remains visible for editing. A checkbox falls back to its last successful read, or its pre-click state on the first failed read. A selection falls back to its last successful read, initially no selection. Write and read failures are reported individually. An action argument that fails to evaluate also reports a problem and skips that action.
 - A two-way binding must name a property. Within `each`, use `item.Property`; assigning the scope variable `item` itself reports a problem.
 - Two-way writes belong on a single `value` placeholder of an input, textarea or selection control, or `checked` on an input (use it with a checkbox). Text, mixed interpolation, other attributes, event expressions and conditions are one-way. An unsupported `mode=twoway` reports a problem and keeps its one-way behavior; it never writes input into an unrelated property such as `placeholder`.
 - `data-window-drag` lets the user drag the window by the element. A double click on it maximizes or restores the window.
 - `data-window-action="minimize"`, `"maximize"`, or `"close"` does that to the window on click.
+
+### Radio buttons
+
+Use `bind:checked` for a writable boolean on each option. Radios share a group when they have the same nonempty name, tree and form owner. A checkbox with the same name stays independent. A user selection writes the peers that actually turned off in DOM order, then writes the newly selected option. Writes stop at the first failure. The group reads back its two-way values before the original target's single `on:input`. If several properties remain true, the first in DOM order is shown and a problem is reported. The application owns any correction to its model.
+
+An already selected radio still receives its click handler. It emits no further input until the selection changes. Use `on:click` for actions that must run on repeated activation. One-way and unbound radios retain their local choice until a relevant model update or a new selection.
+
+### Values written to model properties
+
+Commands receive the original argument. Property setters on C# and C++ use the following common conversions.
+
+| Target | Accepted values |
+| --- | --- |
+| Boolean | A boolean or the text `true` / `false`, ignoring ASCII case. |
+| Integer | An integer in range, an exactly integral finite number in range, or signed decimal digits. The result must also fit the signed 64-bit wire value. |
+| Float or double | A number or decimal text with an optional exponent. Both hosts accept `NaN` and signed infinity and preserve representable subnormals. Finite overflow reports an error. |
+| String | Text unchanged, lowercase boolean, decimal integer, or a float formatted to 17 significant digits with a normalized exponent. Negative zero formats as `-0`. To write an object's label, bind its display property or supply a converter. |
+| Nullable or optional | Null clears the value. All other inputs follow the underlying type. A compatible model reference retains its identity. |
+
+Boolean and numeric parsing trims ASCII whitespace and consumes the entire string using a decimal point. Group separators and hexadecimal prefixes are rejected. For example, a numeric `1000.0` can set an integer, and the text `"1e3"` can set a float. To keep a localized number or the former string formatting, expose a string property or format it with an application converter. Additional .NET types such as enums and GUIDs retain their host-specific conversions.
 
 ## Actions in application code
 
@@ -75,7 +96,11 @@ public:
 
 The callback receives one `Value`; without a markup argument it receives null. An optional predicate controls whether it can run. The returned `shared_ptr<Command>` is the registered object, so callers can keep it for `app.changed(*command)`. Names must be nonempty and unique within the model; an empty action is also invalid. These registration errors throw `std::invalid_argument`. Existing `Model` implementations and explicitly constructed `Command` objects remain supported. C++ callbacks are synchronous; application workers use `post` to return to the UI thread.
 
-Domleaf checks availability before executing a command and when opening a menu. It does not automatically bind an ordinary button's `disabled` attribute to `ICommand.CanExecuteChanged` or a C++ predicate. Bind a model condition to `disabled` when the visual state needs to change.
+A primary `on:click` determines availability on buttons, button/submit/reset inputs and menu items. Raise `ICommand.CanExecuteChanged` or call `app.changed(*command)` to update their disabled state, including in an open menu. Changes to bound arguments or the selected command also update it. An explicit `disabled` or `disabled="{Busy}"` adds an independent restriction. A missing action or a failed predicate reports a problem and disables the control until a successful update. A list item remains selectable when its additional command is unavailable. On containers and for other handlers, the predicate governs only execution of that handler.
+
+In C#, implement `IEventCommand : ICommand` when a command needs both availability and event details. Implement `Execute(object? parameter, DomEvent e)` for event dispatch. It receives the same argument as `e.Parameter`. Ordinary command execution still calls `ICommand.Execute(parameter)`. A delegate declared as `Action<object?>` receives the payload even when it could also accept a `DomEvent`.
+
+A literal or comparison used directly as an action, such as `on:keydown="42"`, reports a problem when the view is bound. It leaves the event available to a matching handler on an ancestor. An invalid primary click action disables its button. A path, selected conditional branch or converter can supply an action dynamically.
 
 ## Event details and cancellation
 
@@ -112,7 +137,9 @@ bind_command("HandleKey", [](const domleaf::Value&, domleaf::DomEvent& e) {
 
 Existing one-argument C++ callbacks and C# `Action`, `Action<object?>` and `ICommand` continue to work. Event-aware callbacks require an actual DOM event; directly executing an event-only C++ command without one fails.
 
-The engine supplies `keydown`, `keyup`, `pointerdown/up/move/cancel/enter/leave/over/out`, `mousedown/up/move/enter/leave/over/out`, `touchstart/end/move/cancel`, `wheel`, `scroll`, `click`, `dblclick`, `contextmenu`, `input`, `focus`, `blur`, `focusin`, `focusout` and `composition`. Prefix the complete name with `on:`, such as `on:pointermove`. `keypress` is recognized but not emitted by the current engine. Composition uses one engine event, not separate browser composition-start/update/end events. Programmatic focus and Domleaf controls emit `focus`/`blur`; native engine focus transitions also emit `focusin`/`focusout`. Programmatic scrolling does not promise a `scroll` notification.
+The engine supplies `keydown`, `keyup`, `pointerdown/up/move/cancel/enter/leave/over/out`, `mousedown/up/move/enter/leave/over/out`, `touchstart/end/move/cancel`, `wheel`, `scroll`, `click`, `dblclick`, `contextmenu`, `input`, `focus`, `blur`, `focusin`, `focusout` and `composition`. Prefix the complete name with `on:`, such as `on:pointermove`. `keypress` is recognized but not emitted by the current engine. Composition uses one engine event. Programmatic scrolling does not promise a `scroll` notification.
+
+Keyboard, pointer, control and programmatic focus changes deliver `blur`, `focusout` on the old node, then `focus`, `focusin` on the new one. Focus and blur go directly to their targets. Focusin and focusout use the nearest matching handler. If a handler redirects focus, the first transition finishes before delivery of the next begins. A node removed before its turn receives no event.
 
 `Target` is the original node and `CurrentTarget` owns the matching handler. A bubbling event uses the nearest matching handler, not every ancestor. Non-bubbling events and `input` stay on their target. Keyboard details include key, physical code, modifiers, repeat and composition state. Pointer details include type, buttons, coordinates and device pressure/tilt when supplied by the engine. Mouse and pen have no numeric device identifier; touch retains its identifier. `Value` contains native input text; for a selection object, pass the selected model property as the command argument. Fields unrelated to the event family are empty or zero.
 
@@ -165,18 +192,19 @@ In .NET, iteration requires the runtime collection to implement `System.Collecti
 ## Controls
 
 - `<list-box bind:value="Current">` shows the current selection and writes the user's choice back to `Current`.
-- `on:input="SelectionChanged"` on a list box, tree view or tab control runs after a user selection attempts to write the model, for both mouse and keyboard. It also works without a value binding. A failed write reports a problem and the action reads the unchanged model. Initial rendering and programmatic model changes do not emit this event. For a combo box, put the handler on its inner list box.
+- `on:input="SelectionChanged"` on a list box, combo box, tree view or tab control runs after a user selection has been reconciled, for both mouse and keyboard. It also works without a value binding. Initial rendering and programmatic model changes do not emit this event.
 - A `<list-item>` made by `each` writes the object from that row. Other list items use their `value` attribute or, if they have none, their text.
 - Up, Down, Home, and End move the selection when the list box has focus.
 - `<combo-box>` shows its own content. A click, Enter, Space, F4, or Alt+Down opens the `<list-box>` inside it. Up and Down change the selection while the list is closed.
+- Put `bind:value="Selected"` and `on:input="Changed(Selected)"` on the combo box. Existing declarations on the inner list also work. The handler's `Target` and `CurrentTarget` identify its owner. A binding on one level and a handler on the other can be used together. When both levels declare a value or both bind an input action, Domleaf reports the conflict and uses the inner declaration. This also applies to a list created by a conditional template while that list is present.
 - A `<menu-bar>` contains `<menu-item>` elements. Put a `<menu-list>` inside a menu item to add a submenu. Use `<hr>` to separate items.
 - Click an item with an `on:click` command or press Enter while it is highlighted to run the command and close the menu. Arrow keys move through the open menu. Escape closes one level.
 - `<context-menu id="rows">` opens at the pointer when the user right-clicks an element with `context-menu="rows"`. Inside that menu, `target` is the item from the clicked `each` row.
-- When a menu opens, Domleaf sets `aria-disabled="true"` on items whose commands cannot run. Clicking one of these items or an item with `disabled` does nothing.
+- Unavailable menu actions have `aria-disabled="true"` and cannot be activated by mouse or keyboard.
 - `<tree-view>` with `<template each="node in Roots" children="node.Children">` shows a tree. Bind `value` to the selected node as in a list box.
 - Each `<tree-item>` has `aria-level`. Rows with children also have `aria-expanded`. Click the `<tree-toggle>` or double-click the row to expand or collapse it. Right expands a branch and Left collapses it.
 - Put one `<tab-list>` followed by its `<tab-panel>` elements directly inside `<tab-control>`. Add one `<tab-item>` to the list for each panel. Give the item and panel the same nonempty `value` and use a different value for each pair.
-- `<tab-control bind:value="Section">` reads the selected tab's string value and writes changes back to `Section`. A literal `value` sets the initial tab. If the value does not match an enabled tab, Domleaf shows the first enabled tab and leaves the model value as it is.
+- `<tab-control bind:value="Section">` reads the selected tab's string value and writes changes back to `Section`. When a bound value has no enabled match, all panels stay hidden. Tab focuses the first enabled tab without selecting it. Enter or Space selects the focused tab. An unbound control still defaults to the first enabled tab.
 - Click a tab or use Left and Right while a tab has focus. Home and End select the first and last enabled tabs. Keyboard navigation skips tabs with `disabled`.
 - The selected panel has `active`. Domleaf hides the other panels and skips them when the user presses Tab. Their contents stay in the page when the user switches tabs.
 - Name the tab list with `aria-label` or `aria-labelledby`. Domleaf links the tabs to their panels. Use `tabindex="0"` on a panel that needs a tab stop of its own.
@@ -240,7 +268,7 @@ Inputs flow from parent to child. A child setter does not write the parent autom
 ## Errors
 
 - Invalid markup, a property or converter that fails, and a missing file are reported to the application.
-- The element keeps what it showed before the error.
+- A failed read or conversion reports a problem. The editing and selection fallback rules above determine what remains visible.
 
 In .NET, subscribe to `Application.ProblemReported` before `Show` for binding and resource diagnostics. A missing initial page throws `FileNotFoundException`; native call failures throw `DomleafException`. An exception escaping a command, posted action or event handler ends the loop and is rethrown by `Run`. Expected user errors belong in model state, as in the folder-browser template's status message.
 
@@ -248,13 +276,26 @@ In .NET, subscribe to `Application.ProblemReported` before `Show` for binding an
 
 - With Ctrl held, a letter in a non-Latin layout acts as the Latin letter on the same key, so Ctrl+C works in every layout.
 
+## Migrating existing views
+
+| Previous usage | Current behavior and migration |
+| --- | --- |
+| `onclick="{Sort('Name')}"` | `on:click="Sort('Name')"` passes the same literal key. Replace the attribute and remove the outer braces. Use `on:click="Ready ? Select(item) : Explain('busy')"` when the branches need different arguments. |
+| A call in displayed text or a nested call such as `Select(Find())` | Expose the computed result as a model property, for example `{Result}` or `on:click="Select(Result)"`. Unknown event names report a problem at binding time. |
+| A separate `disabled` property used only to mirror a button's predicate | Raise the command's availability notification. Keep a bound `disabled` for an additional restriction such as a page-wide lock. |
+| `bind:value` and `on:input` on the list inside a combo | Existing pages keep working. New views can put both declarations on the combo. A program that inspects the event target should use the element that owns its handler. |
+| An invalid bound tab value used to show a default panel | Initialize the model to the intended tab to show that panel at startup. |
+| A focus workaround that forwarded programmatic changes by hand | Subscribe to `on:focusin` or `on:focusout` on the container and remove the duplicate forwarding. |
+| Separate setters manually unchecking the other radios | Give the group a common name and form owner. Domleaf writes the changed peers before the selected radio. Use `on:click` to observe repeated activation. |
+| A C++ window relied on the old 800 × 600 default | The shared default is 960 × 640. Set `WindowOptions.width` and `height` explicitly to retain the previous size. |
+
 ## Limits
 
 - Events follow the current engine's delivery and default actions, not a complete browser event model. Only recognized engine event names can bind commands; custom event registration and full propagation control are not exposed.
 - Bindings do not execute scripts or arbitrary methods, perform arithmetic, index collections, accept multiple command arguments or chain converters. Put those operations in application code. An unmatched opening brace remains literal text.
 - Linked resources load through the application's provider. Cross-document navigation and HTML form submission are not connected to application routes or commands; same-document fragment links can scroll to their target.
 - Direct DOM access does not expose a complete browser CSSOM, HTML parsing through `innerHTML`, canvas or custom-widget handles.
-- Radio groups do not notify the host when selecting one radio unchecks another. Do not use independent two-way boolean properties as a complete radio-group model. File input and custom widgets are not enabled in this build; supported text inputs and Domleaf selection controls do not imply support for every browser form control.
+- File input and custom widgets are not enabled in this build.
 - Blitz is not a full browser. Some CSS, such as advanced filters and `position: sticky`, is missing or incomplete.
 - Images larger than 2048 device pixels on either side are not drawn.
 - The engine does not recover from a lost GPU device.

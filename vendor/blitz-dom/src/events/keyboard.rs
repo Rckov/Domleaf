@@ -20,6 +20,15 @@ pub(crate) fn handle_key_or_input_event<F: FnMut(DomEvent)>(
     mut dispatch_event: F,
 ) {
     if let KeyboardOrTextInputEvent::KeyPress(event) = &event {
+        if event.key == Key::Character(" ".into()) && event.state.is_pressed()
+            && !event.is_auto_repeating && doc.focus_node_id == Some(target)
+            && let Some(element) = doc.nodes[target].element_data()
+            && element.checkable_input_type() == Some("radio")
+            && element.attr(local_name!("disabled")).is_none()
+        {
+            dispatch_event(DomEvent::new(target, doc.nodes[target].synthetic_click_event(event.modifiers)));
+            return;
+        }
         if event.key == Key::Named(NamedKey::Tab) {
             let backwards = event.modifiers.contains(Modifiers::SHIFT);
             generate_focus_events(
@@ -133,14 +142,12 @@ impl BaseDocument {
 
 /// https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#field-that-blocks-implicit-submission
 fn implicit_form_submission(doc: &BaseDocument, text_target: NodeId) {
-    let Some(form_owner_id) = doc.controls_to_form.get(&text_target) else {
+    let Some(form_owner_id) = doc.form_owner(text_target) else {
         return;
     };
-    if doc
-        .controls_to_form
-        .iter()
-        .filter(|(_control_id, form_id)| *form_id == form_owner_id)
-        .filter_map(|(control_id, _)| doc.nodes[*control_id].element_data())
+    if crate::traversal::TreeTraverser::new(doc)
+        .filter(|&id| doc.form_owner(id) == Some(form_owner_id))
+        .filter_map(|id| doc.nodes[id].element_data())
         .filter(|element_data| {
             element_data.attr(local_name!("type")).is_some_and(|t| {
                 matches!(
@@ -166,5 +173,5 @@ fn implicit_form_submission(doc: &BaseDocument, text_target: NodeId) {
         return;
     }
 
-    doc.submit_form(*form_owner_id, *form_owner_id);
+    doc.submit_form(form_owner_id, form_owner_id);
 }

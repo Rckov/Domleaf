@@ -10,8 +10,10 @@ use crate::node::{CanvasData, NodeFlags, SpecialElementData};
 use crate::stylo_device::DeviceChanges;
 use crate::util::ImageType;
 use crate::{
-    Attribute, BaseDocument, Document, ElementData, Node, NodeData, QualName, local_name, qual_name,
+    Attribute, BaseDocument, Document, ElementData, Node, NodeData, QualName, local_name,
 };
+#[cfg(feature = "file-input")]
+use crate::qual_name;
 use blitz_traits::shell::Viewport;
 use selectors::matching::ElementSelectorFlags;
 use style::Atom;
@@ -56,7 +58,6 @@ pub struct DocumentMutator<'doc> {
     // Tracked nodes for deferred processing when mutations have completed
     title_node: Option<NodeId>,
     style_nodes: HashSet<NodeId>,
-    form_nodes: HashSet<NodeId>,
 
     /// Whether an element/attribute that affect animation status has been seen
     recompute_is_animating: bool,
@@ -85,7 +86,6 @@ impl DocumentMutator<'_> {
             eager_op_queue: Vec::new(),
             title_node: None,
             style_nodes: HashSet::new(),
-            form_nodes: HashSet::new(),
             recompute_is_animating: false,
             mutations_occurred: false,
             #[cfg(feature = "autofocus")]
@@ -273,6 +273,7 @@ impl DocumentMutator<'_> {
     }
 
     pub fn set_attribute(&mut self, node_id: NodeId, name: QualName, value: &str) {
+        self.doc.radio_groups_dirty |= matches!(&*name.local, "name" | "form" | "type" | "id" | "checked");
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         if node_is_in_document {
             self.doc.snapshot_node(node_id, &name.local);
@@ -309,6 +310,9 @@ impl DocumentMutator<'_> {
         }
 
         element.attrs.set(name.clone(), value);
+        if name.local == local_name!("type") {
+            element.update_checkable_type();
+        }
 
         // Focusability is cached on the element and comes from these
         // attributes, so it has to follow a change to one of them: a widget
@@ -370,7 +374,7 @@ impl DocumentMutator<'_> {
             if (tag, attr) == tag_and_attr!("input", "checked")
                 && element.checkbox_input_checked().is_some()
             {
-                set_input_checked_state(element, value.to_string());
+                element.set_checkbox_input_checked(value.parse().unwrap_or(true));
             }
             return;
         }
@@ -382,7 +386,7 @@ impl DocumentMutator<'_> {
         }
 
         if (tag, attr) == tag_and_attr!("input", "checked") {
-            set_input_checked_state(element, value.to_string());
+            element.set_checkbox_input_checked(value.parse().unwrap_or(true));
         } else if (tag, attr) == tag_and_attr!("img", "src") {
             self.load_image(node_id);
         } else if (tag, attr) == tag_and_attr!("canvas", "src") {
@@ -399,6 +403,7 @@ impl DocumentMutator<'_> {
     }
 
     pub fn clear_attribute(&mut self, node_id: NodeId, name: QualName) {
+        self.doc.radio_groups_dirty |= matches!(&*name.local, "name" | "form" | "type" | "id" | "checked");
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         if node_is_in_document {
             self.doc.snapshot_node(node_id, &name.local);
@@ -425,6 +430,9 @@ impl DocumentMutator<'_> {
         let had_attr = removed_attr.is_some();
         if !had_attr {
             return;
+        }
+        if name.local == local_name!("type") {
+            element.update_checkable_type();
         }
         self.mutations_occurred |= node_is_in_document;
 
@@ -536,6 +544,7 @@ impl DocumentMutator<'_> {
 
     /// Remove the node from it's parent but don't drop it
     pub fn remove_node(&mut self, node_id: NodeId) {
+        self.doc.radio_groups_dirty = true;
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         // Process the subtree *before* severing the parent link so that
         // interaction state referencing removed nodes can retarget to the
@@ -574,6 +583,7 @@ impl DocumentMutator<'_> {
 
         let node = self.doc.drop_node_ignoring_parent_with(node_id, on_drop);
         self.mutations_occurred |= node_is_in_document;
+        self.doc.radio_groups_dirty |= node_is_in_document;
 
         // Update child_idx values
         if let Some(parent_id) = node.as_ref().and_then(|node| node.parent) {
@@ -598,6 +608,7 @@ impl DocumentMutator<'_> {
         let parent_is_in_doc = parent.flags.is_in_document();
         let children = mem::take(&mut parent.children);
         self.mutations_occurred |= parent_is_in_doc && !children.is_empty();
+        self.doc.radio_groups_dirty |= parent_is_in_doc && !children.is_empty();
 
         if parent_is_in_doc {
             self.restyle_for_child_list_change(node_id, 0..0);
@@ -783,6 +794,7 @@ impl DocumentMutator<'_> {
     ) {
         let new_parent_is_in_document = self.doc.nodes[parent_id].flags.is_in_document();
         self.mutations_occurred |= new_parent_is_in_document && !child_ids.is_empty();
+        self.doc.radio_groups_dirty |= new_parent_is_in_document && !child_ids.is_empty();
 
         // If one of the moved subtrees contains the focused node, the ancestors it is
         // detached from stop matching :focus-within. Record them while the parent links
@@ -804,6 +816,7 @@ impl DocumentMutator<'_> {
             let child = &mut self.doc.nodes[child_id];
             let child_was_in_doc = child.flags.is_in_document();
             self.mutations_occurred |= child_was_in_doc;
+            self.doc.radio_groups_dirty |= child_was_in_doc;
             let Some(old_parent_id) = child.parent.take() else {
                 continue;
             };
@@ -1030,10 +1043,6 @@ impl<'doc> DocumentMutator<'doc> {
             self.doc.process_style_element(id);
         }
 
-        for id in self.form_nodes.drain() {
-            self.doc.reset_form_owner(id);
-        }
-
         #[cfg(feature = "autofocus")]
         if let Some(node_id) = self.node_to_autofocus.take() {
             if self.doc.get_node(node_id).is_some() {
@@ -1109,7 +1118,6 @@ impl<'doc> DocumentMutator<'doc> {
                 "button" | "fieldset" | "input" | "select" | "textarea" | "object" | "output" => {
                     self.eager_op_queue
                         .push(SpecialOp::ProcessButtonInput(node_id));
-                    self.form_nodes.insert(node_id);
                 }
                 _ => {}
             }
@@ -1404,7 +1412,7 @@ impl<'doc> DocumentMutator<'doc> {
 
         // Checkbox state must exist even if the input never gets a box (e.g. `display: none`
         // inside a `<label>`), so that it can be toggled and matched by `:checked`.
-        if let ("input", Some("checkbox" | "radio")) = (tagname, type_attr) {
+        if data.checkable_input_type().is_some() {
             let element = self.doc.nodes[target_id].element_data_mut().unwrap();
             if element.checkbox_input_checked().is_none() {
                 let checked = element.has_attr(local_name!("checked"));
@@ -1446,25 +1454,6 @@ impl<'doc> DocumentMutator<'doc> {
             self.append_children(label_id, &[text_id]);
             self.append_children(button_id, &[button_text_id]);
         }
-    }
-}
-
-/// Set 'checked' state on an input based on given attributevalue
-fn set_input_checked_state(element: &mut ElementData, value: String) {
-    let Ok(checked) = value.parse() else {
-        return;
-    };
-    match element.special_data {
-        SpecialElementData::CheckboxInput(_) => element.set_checkbox_input_checked(checked),
-        // If we have just constructed the element, set the node attribute,
-        // and NodeSpecificData will be created from that later
-        // this simulates the checked attribute being set in html,
-        // and the element's checked property being set from that
-        SpecialElementData::None => element.attrs.push(Attribute {
-            name: qual_name!("checked", html),
-            value: checked.to_string(),
-        }),
-        _ => {}
     }
 }
 

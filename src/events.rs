@@ -62,9 +62,7 @@ impl Event {
             name: match kind {
                 DomEventKind::Click => "click",
                 DomEventKind::Input => "input",
-                DomEventKind::Focus => "focus",
-                DomEventKind::Blur => "blur",
-                _ => unreachable!("only control click, input and focus events are synthesized"),
+                _ => unreachable!("only control click and input events are synthesized"),
             },
             target,
             cancelable: kind == DomEventKind::Click,

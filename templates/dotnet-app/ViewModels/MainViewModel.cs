@@ -37,8 +37,6 @@ internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChan
         }
     }
 
-    public bool IsLoading => _loading;
-
     public string? SelectedFile
     {
         get => _selectedFile;
@@ -58,7 +56,6 @@ internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChan
     void ICommand.Execute(object? parameter)
     {
         _loading = true;
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLoading)));
         CanExecuteChanged?.Invoke(this, EventArgs.Empty);
         Status = "Loading files...";
         string folder = Folder;
@@ -87,7 +84,6 @@ internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChan
 
                 Status = status;
                 _loading = false;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLoading)));
                 CanExecuteChanged?.Invoke(this, EventArgs.Empty);
             });
         });

@@ -1,4 +1,5 @@
 use blitz_traits::events::{BlitzFocusEvent, DomEvent, DomEventData};
+use blitz_traits::node_id::NodeId;
 
 use crate::BaseDocument;
 
@@ -10,8 +11,16 @@ pub(crate) fn generate_focus_events(
     // Update focus, tracking which node was focussed before and after
     let old_focus = doc.get_focussed_node_id();
     update_focus(doc);
-    let new_focus = doc.get_focussed_node_id();
+    if doc.deferred_focus_events.is_none() {
+        dispatch_focus_change(old_focus, doc.get_focussed_node_id(), dispatch_event);
+    }
+}
 
+pub(crate) fn dispatch_focus_change(
+    old_focus: Option<NodeId>,
+    new_focus: Option<NodeId>,
+    dispatch_event: &mut dyn FnMut(DomEvent),
+) {
     if old_focus == new_focus {
         return;
     }

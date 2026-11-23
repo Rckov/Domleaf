@@ -6,7 +6,7 @@ use blitz_html::HtmlDocument;
 use keyboard_types::{Key, Modifiers, NamedKey};
 
 use crate::binding::{BindingSet, EventKind, Problem, Value};
-use crate::dom;
+use crate::dom::{self, attribute, set_attribute as set};
 
 mod popup;
 mod tabs;
@@ -105,10 +105,16 @@ impl Command {
     }
 }
 
-/// Open popups and selection state for controls without a value binding.
+#[derive(Default)]
+struct SelectionState {
+    local: Option<Value>,
+    value_conflict: bool,
+    input_conflict: bool,
+}
+
 pub(crate) struct Controls {
     popups: Vec<Popup>,
-    selections: HashMap<NodeId, Value>,
+    selections: HashMap<NodeId, SelectionState>,
     dirty: bool,
 }
 
@@ -152,15 +158,6 @@ impl Controls {
         self.selections
             .retain(|node, _| document.get_node(*node).is_some());
         let mut updates = Vec::new();
-        if let Some(bindings) = bindings.as_deref_mut() {
-            for popup in self.popups.iter_mut().filter(|popup| popup.fresh) {
-                popup.fresh = false;
-                for item in items(document, popup.element, MENU_ITEM) {
-                    let enabled = bindings.can_click(item) != Some(false);
-                    updates.push((item, "aria-disabled", (!enabled).then_some("true")));
-                }
-            }
-        }
         let mut changed = false;
         let mut pending = vec![document.root_node().id];
         while let Some(node) = pending.pop() {
@@ -175,15 +172,8 @@ impl Controls {
                 TAB_CONTROL => {
                     if let Some(tabs) = Tabs::read(document, node) {
                         let selected = self.selection(bindings.as_deref(), node);
-                        let before = document.get_focussed_node_id();
-                        changed |= tabs.sync(document, node, selected.as_ref());
-                        if let Some(bindings) = bindings.as_deref_mut() {
-                            bindings.focus_changed(
-                                document,
-                                before,
-                                document.get_focussed_node_id(),
-                            );
-                        }
+                        let bound = authored_selection(document, bindings.as_deref(), node);
+                        changed |= tabs.sync(document, node, selected.as_ref(), bound);
                     }
                 }
                 LIST_BOX | TREE_VIEW => {
@@ -198,7 +188,9 @@ impl Controls {
                     {
                         updates.push((node, "tabindex", Some("0")));
                     }
-                    let selected = self.selection(bindings.as_deref(), node);
+                    let (owner, _) = selection_owners(document, bindings.as_deref(), node);
+                    let selected = self.selection(bindings.as_deref(), owner)
+                        .or_else(|| attribute(document, owner, "value").map(|v| Value::Text(v.to_owned())));
                     for item in items(document, node, item_kind) {
                         if item_kind == LIST_ITEM {
                             updates.push((item, "role", Some("option")));
@@ -223,6 +215,28 @@ impl Controls {
                     }
                 }
                 COMBO_BOX => {
+                    if let Some(bindings) = bindings.as_deref_mut() {
+                        let list = combo_list(document, node);
+                        let inner_value = list.is_some_and(|list| authored_selection(document, Some(bindings), list));
+                        let value_conflict = inner_value && authored_selection(document, Some(bindings), node);
+                        let input_conflict = bindings.has_input_handler(node)
+                            && list.is_some_and(|list| bindings.has_input_handler(list));
+                        let state = self.selections.entry(node).or_default();
+                        for (name, active, previous) in [
+                            ("value", value_conflict, &mut state.value_conflict),
+                            ("input", input_conflict, &mut state.input_conflict),
+                        ] {
+                            if active && !*previous {
+                                bindings.problems.push(Problem {
+                                    source: format!("combo-box {name}"),
+                                    markup: attribute(document, node, "id").unwrap_or("combo-box").to_owned(),
+                                    message: format!("the inner list-box also declares {name}; its declaration takes precedence"),
+                                });
+                            }
+                            *previous = active;
+                        }
+                        bindings.sync_combo_value(node, inner_value);
+                    }
                     updates.push((node, "role", Some("combobox")));
                     if attribute(document, node, "tabindex").is_none() {
                         updates.push((node, "tabindex", Some("0")));
@@ -388,10 +402,10 @@ impl Controls {
             match closest(document, selection, &[COMBO_BOX]) {
                 Some(combo) => {
                     self.close_from(document, 0);
-                    focus(document, bindings, combo);
+                    document.set_focus_to(combo);
                 }
                 None => {
-                    focus(document, bindings, selection);
+                    document.set_focus_to(selection);
                 }
             }
             return;
@@ -402,7 +416,7 @@ impl Controls {
             if !open {
                 self.open_combo(document, combo);
             }
-            focus(document, bindings, combo);
+            document.set_focus_to(combo);
             return;
         }
         let Some(item) = closest(document, target, &[MENU_ITEM]) else {
@@ -569,12 +583,12 @@ impl Controls {
                     self.select(document, bindings.as_deref_mut(), list, item);
                 }
                 self.close_from(document, 0);
-                focus(document, bindings, combo);
+                document.set_focus_to(combo);
                 true
             }
             Command::Escape | Command::Toggle => {
                 self.close_from(document, 0);
-                focus(document, bindings, combo);
+                document.set_focus_to(combo);
                 true
             }
             Command::Tab => {
@@ -738,19 +752,6 @@ impl Controls {
     ) {
         let value = item_value(document, bindings.as_deref(), item, selection);
         self.write_selection(document, bindings, selection, value);
-        let item_kind = if kind(document, selection) == Some(TREE_VIEW) {
-            TREE_ITEM
-        } else {
-            LIST_ITEM
-        };
-        for other in items(document, selection, item_kind) {
-            set(
-                document,
-                other,
-                "aria-selected",
-                (other == item).then_some("true"),
-            );
-        }
     }
 
     fn select_tab(
@@ -770,7 +771,7 @@ impl Controls {
             control,
             Value::Text(value.to_owned()),
         );
-        focus(document, bindings, item);
+        document.set_focus_to(item);
         true
     }
 
@@ -781,24 +782,27 @@ impl Controls {
         selection: NodeId,
         value: Value,
     ) {
+        let (owner, target) = selection_owners(document, bindings.as_deref(), selection);
         match bindings.as_deref_mut() {
-            Some(bindings) if bindings.selection(selection).is_some() => {
-                bindings.select(selection, value);
+            Some(bindings) if bindings.selection(owner).is_some() => {
+                bindings.select(owner, value);
             }
             _ => {
-                self.selections.insert(selection, value);
+                self.selections.entry(owner).or_default().local = Some(value);
             }
         }
-        if let Some(bindings) = bindings {
-            bindings.handle_event(document, selection, EventKind::Input, None);
-        }
         self.dirty = true;
+        self.sync(document, bindings.as_deref_mut());
+        if let Some(bindings) = bindings {
+            bindings.handle_event(document, target, EventKind::Input, None);
+        }
     }
 
     fn selection(&self, bindings: Option<&BindingSet>, node: NodeId) -> Option<Value> {
         bindings
             .and_then(|bindings| bindings.selection(node))
-            .or_else(|| self.selections.get(&node).cloned())
+            .cloned()
+            .or_else(|| self.selections.get(&node)?.local.clone())
     }
 
     fn open_combo(&mut self, document: &mut HtmlDocument, combo: NodeId) {
@@ -911,17 +915,6 @@ impl Controls {
     }
 }
 
-fn focus(document: &mut HtmlDocument, bindings: Option<&mut BindingSet>, node: NodeId) {
-    if document.get_node(node).is_none() {
-        return;
-    }
-    let before = document.get_focussed_node_id();
-    document.set_focus_to(node);
-    if let Some(bindings) = bindings {
-        bindings.focus_changed(document, before, document.get_focussed_node_id());
-    }
-}
-
 fn step(current: Option<usize>, count: usize, command: Command) -> Option<usize> {
     if count == 0 {
         return None;
@@ -958,25 +951,6 @@ fn item_value(
 fn kind(document: &HtmlDocument, node: NodeId) -> Option<&'static str> {
     let name = &document.get_node(node)?.element_data()?.name.local;
     KINDS.into_iter().find(|kind| **name == **kind)
-}
-
-fn attribute<'a>(document: &'a HtmlDocument, node: NodeId, name: &str) -> Option<&'a str> {
-    document
-        .get_node(node)?
-        .element_data()?
-        .attr(LocalName::from(name))
-}
-
-fn set(document: &mut HtmlDocument, node: NodeId, name: &str, value: Option<&str>) -> bool {
-    if document.get_node(node).is_none() || attribute(document, node, name) == value {
-        return false;
-    }
-    let mut mutator = document.mutate();
-    match value {
-        Some(value) => mutator.set_attribute(node, dom::attribute_name(name), value),
-        None => mutator.clear_attribute(node, dom::attribute_name(name)),
-    }
-    true
 }
 
 fn parent(document: &HtmlDocument, node: NodeId) -> Option<NodeId> {
@@ -1067,16 +1041,37 @@ fn submenu(document: &HtmlDocument, item: NodeId) -> Option<NodeId> {
         .find(|child| kind(document, *child) == Some(MENU_LIST))
 }
 
-fn combo_list(document: &HtmlDocument, combo: NodeId) -> Option<NodeId> {
+pub(crate) fn combo_list(document: &HtmlDocument, combo: NodeId) -> Option<NodeId> {
     let mut pending = vec![combo];
     while let Some(node) = pending.pop() {
         let entry = document.get_node(node)?;
         if node != combo && kind(document, node) == Some(LIST_BOX) {
             return Some(node);
         }
+        if node != combo && kind(document, node) == Some(COMBO_BOX) {
+            continue;
+        }
         pending.extend(entry.children.iter().rev().copied());
     }
     None
+}
+
+fn authored_selection(document: &HtmlDocument, bindings: Option<&BindingSet>, node: NodeId) -> bool {
+    attribute(document, node, "value").is_some() || bindings.and_then(|b| b.selection(node)).is_some()
+}
+
+fn selection_owners(document: &HtmlDocument, bindings: Option<&BindingSet>, list: NodeId) -> (NodeId, NodeId) {
+    let Some(combo) = closest(document, list, &[COMBO_BOX])
+        .filter(|combo| combo_list(document, *combo) == Some(list)) else {
+        return (list, list);
+    };
+    let value_owner = if !authored_selection(document, bindings, list) && authored_selection(document, bindings, combo) {
+        combo
+    } else { list };
+    let handler_owner = if bindings.is_some_and(|b| !b.has_input_handler(list) && b.has_input_handler(combo)) {
+        combo
+    } else { list };
+    (value_owner, handler_owner)
 }
 
 fn disabled(document: &HtmlDocument, node: NodeId) -> bool {

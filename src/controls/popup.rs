@@ -11,7 +11,6 @@ pub(super) enum Placement {
 pub(super) struct Popup {
     pub(super) owner: NodeId,
     pub(super) element: NodeId,
-    pub(super) fresh: bool,
     pub(super) measure_after: Option<u64>,
     placement: Placement,
 }
@@ -21,7 +20,6 @@ impl Popup {
         Self {
             owner,
             element,
-            fresh: true,
             measure_after: Some(generation),
             placement,
         }

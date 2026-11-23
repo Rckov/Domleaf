@@ -461,11 +461,7 @@ impl ElementData {
 
         // Mirror the `checked` attribute into the element state so that `:checked`
         // selectors can be matched (and invalidated) from `ElementState`.
-        if data.name.local == local_name!("input")
-            && matches!(
-                data.attr(local_name!("type")),
-                Some("checkbox") | Some("radio")
-            )
+        if data.checkable_input_type().is_some()
             && data.has_attr(local_name!("checked"))
         {
             data.element_state.insert(ElementState::CHECKED);
@@ -624,10 +620,35 @@ impl ElementData {
         }
     }
 
+    pub(crate) fn checkable_input_type(&self) -> Option<&'static str> {
+        if self.name.local != local_name!("input") {
+            return None;
+        }
+        let kind = self.attr(local_name!("type"))?;
+        ["checkbox", "radio"].into_iter().find(|name| kind.eq_ignore_ascii_case(name))
+    }
+
     pub fn checkbox_input_checked(&self) -> Option<bool> {
         match self.special_data {
             SpecialElementData::CheckboxInput(checked) => Some(checked),
             _ => None,
+        }
+    }
+
+    pub(crate) fn update_checkable_type(&mut self) {
+        if self.name.local != local_name!("input") {
+            return;
+        }
+        if self.checkable_input_type().is_some() {
+            let checked = self.checkbox_input_checked()
+                .unwrap_or_else(|| self.has_attr(local_name!("checked")));
+            self.special_data = SpecialElementData::CheckboxInput(checked);
+            self.element_state.set(ElementState::CHECKED, checked);
+        } else {
+            if matches!(self.special_data, SpecialElementData::CheckboxInput(_)) {
+                self.special_data = SpecialElementData::None;
+            }
+            self.element_state.remove(ElementState::CHECKED);
         }
     }
 
@@ -642,6 +663,7 @@ impl ElementData {
     /// `ElementState::CHECKED` bit (used for `:checked` selector matching and
     /// invalidation) in sync with the special data.
     pub fn set_checkbox_input_checked(&mut self, checked: bool) {
+        let checked = checked && self.checkable_input_type().is_some();
         if let Some(is_checked) = self.checkbox_input_checked_mut() {
             *is_checked = checked;
         }
@@ -665,7 +687,11 @@ impl ElementData {
     }
 
     pub fn flush_is_focussable(&mut self) {
-        let disabled: bool = self.attr_parsed(local_name!("disabled")).unwrap_or(false);
+        let disabled = if self.can_be_disabled() {
+            self.has_attr(local_name!("disabled"))
+        } else {
+            self.attr_parsed(local_name!("disabled")).unwrap_or(false)
+        };
         let tabindex: Option<i32> = self.attr_parsed(local_name!("tabindex"));
         let contains_sub_document: bool = self.sub_doc_data().is_some();
 

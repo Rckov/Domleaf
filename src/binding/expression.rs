@@ -29,6 +29,17 @@ pub(crate) enum Expr {
     },
 }
 
+impl Expr {
+    pub(crate) fn can_resolve_to_action(&self) -> bool {
+        match self {
+            Self::Path(_) | Self::Call { .. } | Self::Convert { .. } => true,
+            Self::Conditional(_, yes, no) => yes.can_resolve_to_action() || no.can_resolve_to_action(),
+            Self::Literal(_) | Self::Not(_) | Self::And(_, _) | Self::Or(_, _)
+            | Self::Equal(_, _) | Self::NotEqual(_, _) => false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Placeholder {
     pub(crate) expr: Expr,

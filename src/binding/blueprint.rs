@@ -31,7 +31,7 @@ pub(crate) enum SpecKind {
     },
     Event {
         kind: EventKind,
-        placeholder: Rc<Placeholder>,
+        placeholder: Option<Rc<Placeholder>>,
         markup: Rc<str>,
     },
     Property {
@@ -83,7 +83,7 @@ const BOOLEAN_ATTRIBUTES: [&str; 6] = [
     "hidden", "checked", "disabled", "selected", "readonly", "multiple",
 ];
 
-pub(crate) const SELECTIONS: [&str; 3] = ["list-box", "tree-view", "tab-control"];
+pub(crate) const SELECTIONS: [&str; 4] = ["list-box", "tree-view", "tab-control", "combo-box"];
 
 pub(crate) const MENU_TARGET: &str = "target";
 
@@ -364,9 +364,15 @@ impl Compiler<'_> {
         if event == "keypress" {
             report("keypress is recognized but is not emitted; use keydown or keyup");
         }
+        let placeholder = if handler.expr.can_resolve_to_action() {
+            Some(Rc::new(handler))
+        } else {
+            report("expected an action; the expression produces a scalar value");
+            None
+        };
         Ok(Some(SpecKind::Event {
             kind,
-            placeholder: Rc::new(handler),
+            placeholder,
             markup: Rc::from(value),
         }))
     }

@@ -643,7 +643,7 @@ pub(crate) fn handle_click(
             }
 
             match el.name.local {
-                local_name!("input") if el.attr(local_name!("type")) == Some("checkbox") => {
+                local_name!("input") if el.checkable_input_type() == Some("checkbox") => {
                     let mut is_checked = false;
                     doc.snapshot_node_and(node_id, ElementState::CHECKED, |node| {
                         if let Some(el) = node.element_data_mut() {
@@ -665,24 +665,12 @@ pub(crate) fn handle_click(
                     );
                     break 'matched true;
                 }
-                local_name!("input") if el.attr(local_name!("type")) == Some("radio") => {
-                    if let Some(radio_set) = el.attr(local_name!("name")).map(str::to_string) {
-                        BaseDocument::toggle_radio(doc, radio_set, node_id);
-                    } else if el.checkbox_input_checked().is_some() {
-                        doc.snapshot_node_and(node_id, ElementState::CHECKED, |node| {
-                            if let Some(el) = node.element_data_mut() {
-                                el.set_checkbox_input_checked(true);
-                            }
-                            node.mark_ancestors_dirty();
-                        });
+                local_name!("input") if el.checkable_input_type() == Some("radio") => {
+                    if doc.activate_radio(node_id) {
+                        dispatch_event(DomEvent::new(node_id, DomEventData::Input(
+                            BlitzInputEvent { value: String::from("true") },
+                        )));
                     }
-
-                    // TODO: make input event conditional on value actually changing
-                    let value = String::from("true");
-                    dispatch_event(DomEvent::new(
-                        node_id,
-                        DomEventData::Input(BlitzInputEvent { value }),
-                    ));
 
                     generate_focus_events(
                         doc,
@@ -762,8 +750,8 @@ pub(crate) fn handle_click(
                 local_name!("input") | local_name!("button")
                     if el.is_submit_button() || el.attr(local_name!("type")) == Some("submit") =>
                 {
-                    if let Some(form_owner) = doc.controls_to_form.get(&node_id) {
-                        doc.submit_form(*form_owner, node_id);
+                    if let Some(form_owner) = doc.form_owner(node_id) {
+                        doc.submit_form(form_owner, node_id);
                     }
                 }
                 #[cfg(feature = "file-input")]
