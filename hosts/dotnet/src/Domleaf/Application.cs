@@ -22,7 +22,7 @@ public sealed class Application : IDisposable
     private readonly NativeCore _core;
     private ExceptionDispatchInfo? _failure;
     private bool _running;
-    private int _openingWindows;
+    private readonly HashSet<Window> _openingWindows = [];
     private bool _disposing;
     private bool _ended;
     private bool _disposed;
@@ -111,29 +111,28 @@ public sealed class Application : IDisposable
     /// Opens a window; call it on the UI thread before the message loop ends.
     /// </summary>
     /// <exception cref="FileNotFoundException">The resource provider has no such page.</exception>
-    /// <exception cref="InvalidOperationException">The window is already open, the call is not on the UI thread or the message loop has ended.</exception>
+    /// <exception cref="InvalidOperationException">The window is open or opening, the call is not on the UI thread or the message loop has ended.</exception>
     public void Show(Window window)
     {
         ArgumentNullException.ThrowIfNull(window);
         VerifyActive();
-        _openingWindows++;
+        if (window.IsOpen || !_openingWindows.Add(window))
+        {
+            throw new InvalidOperationException("The window is already open or opening.");
+        }
+
         try
         {
             ShowWindow(window);
         }
         finally
         {
-            _openingWindows--;
+            _openingWindows.Remove(window);
         }
     }
 
     private void ShowWindow(Window window)
     {
-        if (window.IsOpen)
-        {
-            throw new InvalidOperationException("The window is already open.");
-        }
-
         string path = window.Page.Replace('\\', '/').TrimStart('/');
         if (!Resources.TryLoad(path, out ReadOnlyMemory<byte> content))
         {
@@ -326,7 +325,7 @@ public sealed class Application : IDisposable
 
     private void VerifyNotRunning()
     {
-        if (_running || _openingWindows != 0)
+        if (_running || _openingWindows.Count != 0)
         {
             throw new InvalidOperationException("Wait for Show and Run to return before running or disposing the application.");
         }
