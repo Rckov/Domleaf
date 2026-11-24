@@ -265,13 +265,11 @@ fn measure_window(
     }
     let spacers = virtualized.spacers.as_ref()?;
     let item_height = virtualized.item_height;
-    let list_top = match (
-        dom::vertical_extent(document, spacers.top_size),
-        dom::vertical_extent(document, spacers.bottom_size),
-    ) {
-        (Some((top, _)), _) => top,
-        (None, Some((bottom, height))) => bottom + height - count as f64 * item_height,
-        (None, None) => return None,
+    let list_top = if let Some((top, _)) = dom::vertical_extent(document, spacers.top_size) {
+        top
+    } else {
+        let (bottom, height) = dom::vertical_extent(document, spacers.bottom_size)?;
+        bottom + height - count as f64 * item_height
     };
     let parent = document.get_node(anchor)?.parent?;
     let (port_top, port_height) = dom::scrollport_extent(document, parent)?;
