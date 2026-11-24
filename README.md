@@ -146,23 +146,12 @@ From a Windows x64 checkout, run `cargo xtask build` to build the native engine 
 
 ## Documentation
 
-- [Interactive desktop handbook](docs/handbook)
 - [Markup, bindings and controls](docs/MARKUP.md)
 - [C++ starter setup](templates/cpp-app/README.md)
 - [SDK release workflow](.github/workflows/release.yml)
 - [C++ bindings](hosts/cpp)
 - [.NET applications](#net)
 - [C API](native/include/domleaf.h)
-
-To open the handbook from the repository root, build the engine with `cargo xtask build engine`, then run `dotnet run --project docs/handbook/Handbook.csproj -c Release`.
-
-To run a handbook example in C++, use these commands from the same directory:
-
-```powershell
-cmake -S docs/handbook/Native -B artifacts/handbook/native -A x64
-cmake --build artifacts/handbook/native --config Release
-.\artifacts\handbook\native\Release\HandbookExample.exe Moire
-```
 
 Report bugs and request features in [GitHub Issues](https://github.com/Rckov/Domleaf/issues).
 
