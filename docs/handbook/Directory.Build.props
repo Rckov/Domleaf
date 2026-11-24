@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <ArtifactsPath>$(MSBuildThisFileDirectory)../../artifacts/handbook</ArtifactsPath>
+    <IncludeProjectNameInArtifactsPaths>false</IncludeProjectNameInArtifactsPaths>
+  </PropertyGroup>
+</Project>
