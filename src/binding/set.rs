@@ -419,9 +419,8 @@ impl BindingSet {
         document: &mut HtmlDocument,
         target: NodeId,
         kind: EventKind,
-        text: Option<&str>,
     ) -> bool {
-        let mut event = Event::synthetic(kind, target.as_u64(), text);
+        let mut event = Event::synthetic(kind, target.as_u64());
         self.dispatch_event(document, kind, &mut event, kind == EventKind::Click);
         event.default_prevented
     }

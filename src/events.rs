@@ -57,7 +57,7 @@ impl Event {
         }
     }
 
-    pub(crate) fn synthetic(kind: DomEventKind, target: u64, text: Option<&str>) -> Self {
+    pub(crate) fn synthetic(kind: DomEventKind, target: u64) -> Self {
         Self {
             name: match kind {
                 DomEventKind::Click => "click",
@@ -66,7 +66,6 @@ impl Event {
             },
             target,
             cancelable: kind == DomEventKind::Click,
-            value: text.unwrap_or_default().to_owned(),
             ..Self::default()
         }
     }

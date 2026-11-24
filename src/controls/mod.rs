@@ -643,7 +643,7 @@ impl Controls {
                     }
                     None => {
                         let prevented = bindings.is_some_and(|bindings| {
-                            bindings.handle_event(document, item, EventKind::Click, None)
+                            bindings.handle_event(document, item, EventKind::Click)
                         });
                         if !prevented {
                             self.close_from(document, 0);
@@ -787,7 +787,7 @@ impl Controls {
         self.dirty = true;
         self.sync(document, bindings.as_deref_mut());
         if let Some(bindings) = bindings {
-            bindings.handle_event(document, target, EventKind::Input, None);
+            bindings.handle_event(document, target, EventKind::Input);
         }
     }
 
