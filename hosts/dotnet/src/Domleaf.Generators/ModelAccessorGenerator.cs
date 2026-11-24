@@ -199,25 +199,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
     {
         public ImmutableArray<T> Items => items.IsDefault ? ImmutableArray<T>.Empty : items;
 
-        public bool Equals(EquatableArray<T> other)
-        {
-            ImmutableArray<T> left = Items;
-            ImmutableArray<T> right = other.Items;
-            if (left.Length != right.Length)
-            {
-                return false;
-            }
-
-            for (int index = 0; index < left.Length; index++)
-            {
-                if (!left[index].Equals(right[index]))
-                {
-                    return false;
-                }
-            }
-
-            return true;
-        }
+        public bool Equals(EquatableArray<T> other) => Items.AsSpan().SequenceEqual(other.Items.AsSpan());
 
         public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
 
