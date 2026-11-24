@@ -1,0 +1,17 @@
+<component name="demo-condition">
+    <template>
+        <div class="demo-pair">
+            <label class="demo-field" for="show-details">
+                <input id="show-details" type="checkbox" bind:checked="Expanded">
+                Показать подробности
+            </label>
+            <div class="demo-readout">
+                <span class="property">Expanded</span>
+                <strong>{Expanded}</strong>
+                <template if="Expanded">
+                    <p>Эта строка появилась в документе.</p>
+                </template>
+            </div>
+        </div>
+    </template>
+</component>

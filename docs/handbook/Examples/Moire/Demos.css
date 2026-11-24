@@ -1,0 +1,73 @@
+.moire-plate {
+    background-image: repeating-linear-gradient(
+        105deg,
+        #382329 0px, #382329 2px,
+        transparent 2px, transparent 6px
+    );
+    display: block;
+    position: absolute;
+    width: 87%;
+    height: 150%;
+    border-radius: 50%;
+}
+
+.moire-base { left: -4%; top: -40%; }
+.moire-overlay {
+    left: 18%;
+    top: -8%;
+    transition: transform 240ms ease-out;
+}
+
+demo-moire { display: block; }
+.moire-press {
+    min-width: 0;
+    overflow: hidden;
+    border-radius: 6px;
+    background: #fae5d8;
+    color: #312325;
+}
+
+.moire-print {
+    position: relative;
+    margin: 0;
+    height: 144px;
+    overflow: hidden;
+    background: #fa976d;
+}
+
+.moire-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 12px;
+    padding: 6px 10px;
+    font: 14px "Segoe UI", sans-serif;
+}
+
+.moire-press .moire-angles {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    background: #f6d8c6;
+    border: 1px solid #c19d88;
+    border-radius: 5px;
+}
+
+.moire-angles list-item {
+    min-width: 36px;
+    padding: 4px 6px;
+    text-align: center;
+    color: #422a26;
+    border-radius: 3px;
+    cursor: pointer;
+    font: 13px Consolas, monospace;
+}
+
+.moire-press .moire-angles list-item:hover { background: #e9b99d; }
+.moire-press .moire-angles list-item[aria-selected=true] { color: #fff5e9; background: #3b262a; }
+.moire-press .moire-angles:focus { outline: 2px solid #703c34; outline-offset: 1px; }
+
+@media (prefers-reduced-motion: reduce) {
+    .moire-overlay { transition: none; }
+}

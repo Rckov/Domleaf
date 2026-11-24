@@ -1,0 +1,49 @@
+<component name="demo-palette">
+    <template>
+        <div class="palette-studio" data-mode="{Mode}" data-playing="{Playing}">
+            <div class="poster" style="background-color: {Selected.Paper}; color: {Selected.Ink}; --print-accent: {Selected.Accent}">
+                <div class="poster-heading">Атлас форм</div>
+                <div class="press-register" aria-hidden="true"></div>
+                <div class="print-field" aria-hidden="true">
+                    <div class="print-rotor">
+                        <template each="angle in Angles">
+                            <div class="print-layer" style="--turn: {angle}"><i class="print-line"></i></div>
+                        </template>
+                    </div>
+                </div>
+                <div class="poster-caption">
+                    <strong>{Mode == 'orbit' ? 'Орбиты' : Mode == 'wave' ? 'Волна' : 'Веер'}</strong>
+                    <div class="print-inks"><i style="background: {Selected.Ink}"></i><i style="background: {Selected.Accent}"></i><span>{Selected.Name}</span></div>
+                </div>
+                <div class="press-scale" aria-hidden="true"></div>
+            </div>
+            <div class="studio-console" role="group" aria-label="Кинетический плакат">
+                <div class="studio-setting palette-picker">
+                    <span class="setting-label">Палитра</span>
+                    <combo-box bind:value="Selected" aria-label="Палитра плаката">
+                        <span class="ink-sample" style="background-color: {Selected.Paper}"></span>
+                        <span>{Selected.Name}</span><span class="palette-value">{Selected.Paper}</span><span class="picker-caret" aria-hidden="true"></span>
+                        <list-box>
+                            <template each="color in Items">
+                                <list-item><span class="ink-sample" style="background-color: {color.Paper}"></span>{color.Name}</list-item>
+                            </template>
+                        </list-box>
+                    </combo-box>
+                </div>
+                <div class="studio-setting mode-picker">
+                    <span class="setting-label">Композиция</span>
+                    <list-box class="composition-picker" bind:value="Mode" aria-label="Композиция плаката">
+                        <list-item value="orbit">Орбиты</list-item>
+                        <list-item value="wave">Волна</list-item>
+                        <list-item value="fan">Веер</list-item>
+                    </list-box>
+                </div>
+                <label class="transport" style="background-color: {Selected.Paper}; color: {Selected.Ink}">
+                    <input type="checkbox" bind:checked="Playing" on:keydown="HandlePlaybackKey" aria-label="Воспроизведение анимации">
+                    <span class="transport-glyph" aria-hidden="true"></span>
+                    <span>{Playing ? 'Пауза' : 'Воспроизвести'}</span>
+                </label>
+            </div>
+        </div>
+    </template>
+</component>

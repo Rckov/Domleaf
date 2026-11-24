@@ -1,0 +1,19 @@
+demo-input, demo-command, demo-condition, demo-selection, demo-tabs, demo-focus, demo-dispatch, demo-tree, [data-demo] { display: block; }
+.demo-pair { display: flex; gap: 16px; align-items: stretch; }
+.demo-field, .demo-readout { flex: 1; min-width: 0; }
+.demo-field { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.demo-field label, .property { font-size: 14px; color: #554d5b; }
+.demo-readout { border-left: 1px solid #cbc3d2; padding-left: 16px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.property { font-family: Consolas, monospace; }
+.demo-readout strong { color: #483750; font: 500 20px "Segoe UI", sans-serif; overflow-wrap: anywhere; }
+.demo input[type=text] { width: 100%; min-width: 0; padding: 8px 12px; font: 15px "Segoe UI", sans-serif; background: #fff; border: 1px solid #968d9e; border-radius: 4px; }
+.demo input:focus, .demo button:focus, .demo list-box:focus, .demo tree-view:focus { outline: 2px solid #7650aa; outline-offset: -2px; }
+.demo button { padding: 8px 12px; border: 0; border-radius: 4px; background: #514366; color: #fff; }
+.demo list-box, .demo tree-view { border: 1px solid #d6d1da; border-radius: 4px; background: #fff; }
+.demo tree-view { max-height: 210px; overflow: auto; }
+.demo tree-item, .demo list-item { font-size: 14px; }
+.demo tree-item[aria-expanded] { font-weight: 600; }
+.demo tab-panel { padding: 12px 8px; }
+.demo tab-item { font-size: 14px; cursor: pointer; }
+.demo tab-item[aria-selected=true] { border-bottom-color: #6b4b96; background: #eae2f3; }
+.demo tab-item:focus { outline: 2px solid #7650aa; }

@@ -1,0 +1,13 @@
+<component name="code-pane" parameters="File Ui">
+    <template>
+        <div class="file-bar">
+            <span class="file-name">{File.Name}</span>
+            <button class="copy-code" on:click="Copy" on:keydown="CopyOnKey">{Status == 'copied' ? Ui.Copied : Status == 'empty' ? Ui.EmptyFile : Status == 'busy' ? Ui.ClipboardBusy : Ui.Copy}</button>
+        </div>
+        <div class="code-scroll" role="region" aria-label="{File.Name}" tabindex="0" on:keydown="ScrollCode">
+            <template each="line in File.Lines">
+                <div class="code-line"><span class="line-number" aria-hidden="true">{line.Number}</span><code><template each="token in line.Tokens"><span class="tok-{token.Kind}">{token.Text}</span></template></code></div>
+            </template>
+        </div>
+    </template>
+</component>

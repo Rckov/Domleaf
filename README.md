@@ -146,6 +146,7 @@ From a Windows x64 checkout, run `cargo xtask build` to build the native engine 
 
 ## Documentation
 
+- [Interactive desktop handbook](docs/handbook/README.md)
 - [Markup, bindings and controls](docs/MARKUP.md)
 - [C++ starter setup](templates/cpp-app/README.md)
 - [SDK release workflow](.github/workflows/release.yml)

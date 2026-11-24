@@ -1,0 +1,18 @@
+<component name="demo-moire">
+    <template>
+        <section class="moire-press">
+            <figure class="moire-print" role="img" aria-label="Наложение двух штриховок">
+                <i class="moire-plate moire-base"></i>
+                <i class="moire-plate moire-overlay" style="transform: rotate({Angle})"></i>
+            </figure>
+            <div class="moire-controls">
+                <span>Угол поворота</span>
+                <list-box class="moire-angles" aria-label="Угол поворота" bind:value="Angle">
+                    <list-item value="6deg">6°</list-item>
+                    <list-item value="14deg">14°</list-item>
+                    <list-item value="28deg">28°</list-item>
+                </list-box>
+            </div>
+        </section>
+    </template>
+</component>

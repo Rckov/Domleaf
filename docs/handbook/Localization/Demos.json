@@ -1,0 +1,57 @@
+{
+ "captions": {
+  "Угол поворота": { "en": "Rotation angle", "zh-Hans": "旋转角度" },
+  "Наложение двух штриховок": { "en": "Two overlapping line screens", "zh-Hans": "两层叠印的线纹" },
+  "Атлас форм": { "en": "Atlas of forms", "zh-Hans": "形态图谱" },
+  "Орбиты": { "en": "Orbits", "zh-Hans": "轨道" },
+  "Волна": { "en": "Wave", "zh-Hans": "波浪" },
+  "Веер": { "en": "Fan", "zh-Hans": "扇形" },
+  "Кинетический плакат": { "en": "Kinetic poster", "zh-Hans": "动态海报" },
+  "Палитра": { "en": "Palette", "zh-Hans": "配色" },
+  "Палитра плаката": { "en": "Poster palette", "zh-Hans": "海报配色" },
+  "Композиция": { "en": "Composition", "zh-Hans": "构图" },
+  "Композиция плаката": { "en": "Poster composition", "zh-Hans": "海报构图" },
+  "Воспроизведение анимации": { "en": "Play animation", "zh-Hans": "播放动画" },
+  "Пауза": { "en": "Pause", "zh-Hans": "暂停" },
+  "Воспроизвести": { "en": "Play", "zh-Hans": "播放" },
+  "Увеличить на 1": { "en": "Add 1", "zh-Hans": "加 1" },
+  "Показать подробности": { "en": "Show details", "zh-Hans": "显示详情" },
+  "Эта строка появилась в документе.": { "en": "This line was added to the document.", "zh-Hans": "这行文字已添加到文档中。" },
+  "Сообщение": { "en": "Message", "zh-Hans": "消息" },
+  "Отправить в очередь": { "en": "Queue message", "zh-Hans": "将消息加入队列" },
+  "Фильтр": { "en": "Filter", "zh-Hans": "筛选" },
+  "Заметка": { "en": "Note", "zh-Hans": "备注" },
+  "Название проекта": { "en": "Project name", "zh-Hans": "项目名称" },
+  "Раздел": { "en": "Section", "zh-Hans": "分区" },
+  "Часть приложения": { "en": "Application layers", "zh-Hans": "应用分层" },
+  "Представление": { "en": "View", "zh-Hans": "视图" },
+  "Модель": { "en": "Model", "zh-Hans": "模型" },
+  "HTML описывает структуру окна.": { "en": "HTML defines the window structure.", "zh-Hans": "HTML 定义窗口的结构。" },
+  "Модель хранит данные окна.": { "en": "The model holds the window data.", "zh-Hans": "模型保存窗口的数据。" },
+  "Файлы проекта": { "en": "Project files", "zh-Hans": "项目文件" },
+  "Путь в проекте": { "en": "Project path", "zh-Hans": "项目内路径" },
+  "Тип": { "en": "Type", "zh-Hans": "类型" }
+ },
+ "displayValues": {
+   "demo-palette": {
+     "paths": ["color.Name", "Selected.Name"],
+     "values": {
+       "Ирис": { "en": "Iris", "zh-Hans": "鸢尾紫" },
+       "Киноварь": { "en": "Vermilion", "zh-Hans": "朱砂红" },
+       "Шалфей": { "en": "Sage", "zh-Hans": "鼠尾草绿" }
+     }
+   },
+   "demo-selection": {
+     "paths": ["item", "Choice"],
+     "values": {
+       "Разметка": { "en": "Markup", "zh-Hans": "标记" },
+       "Модель": { "en": "Model", "zh-Hans": "模型" },
+       "Окно": { "en": "Window", "zh-Hans": "窗口" }
+     }
+   },
+   "demo-tree": {
+     "paths": ["Selected.Kind"],
+     "values": { "Каталог": { "en": "Folder", "zh-Hans": "文件夹" } }
+   }
+ }
+}

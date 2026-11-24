@@ -1,0 +1,15 @@
+<component name="demo-dispatch">
+    <template>
+        <div class="demo-pair">
+            <div class="demo-field">
+                <label for="dispatch-draft">Сообщение</label>
+                <input id="dispatch-draft" type="text" bind:value="Draft">
+                <button on:click="Enqueue">Отправить в очередь</button>
+            </div>
+            <div class="demo-readout">
+                <span class="property">Delivered</span>
+                <strong>{Delivered}</strong>
+            </div>
+        </div>
+    </template>
+</component>

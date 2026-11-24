@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="{Language}">
+<head>
+    <meta charset="utf-8">
+    <title>Domleaf</title>
+    <link rel="stylesheet" href="Handbook.css">
+    <link rel="stylesheet" href="Demos.css">
+    <link rel="stylesheet" href="../Examples/Palette/Demos.css">
+    <link rel="stylesheet" href="../Examples/Moire/Demos.css">
+    <link rel="stylesheet" href="Code.css">
+    <link rel="stylesheet" href="Gallery.css">
+    <link rel="stylesheet" href="Appearance.css">
+    <link rel="component" href="SourceWorkspace.html">
+    <link rel="component" href="CodePane.html">
+    <link rel="component" href="../Examples/Palette/Demo.html">
+    <link rel="component" href="../Examples/Moire/Demo.html">
+    <link rel="component" href="../Examples/Tree/Demo.html">
+    <link rel="component" href="../Examples/Tabs/Demo.html">
+    <link rel="component" href="../Examples/Input/Demo.html">
+    <link rel="component" href="../Examples/Condition/Demo.html">
+    <link rel="component" href="../Examples/Command/Demo.html">
+    <link rel="component" href="../Examples/Selection/Demo.html">
+    <link rel="component" href="../Examples/Focus/Demo.html">
+    <link rel="component" href="../Examples/Dispatch/Demo.html">
+</head>
+<body data-theme="{Theme}">
+    <header class="mast">
+        <button class="brand" aria-label="{Preferences.Ui.GalleryHome}" on:click="Overview" on:keydown="ActivateButton(Overview)"><span class="mark" aria-hidden="true"></span>Domleaf</button>
+        <nav aria-label="{Preferences.Ui.Sections}"><button data-current="{Home}" on:click="Overview" on:keydown="ActivateButton(Overview)">{Preferences.Ui.Gallery}</button><button data-current="{Index}" on:click="ShowIndex" on:keydown="ActivateButton(ShowIndex)">{Preferences.Ui.ApiIndex}</button><button data-current="{Settings}" on:click="ShowSettings" on:keydown="ActivateButton(ShowSettings)">{Preferences.Ui.Settings}</button></nav>
+        <div class="window-grip" data-window-drag title="{Preferences.Ui.DragWindow}"></div>
+        <div class="lookup"><span class="lens" aria-hidden="true"></span><label for="lookup">{Preferences.Ui.Search}</label><input id="lookup" aria-label="{Preferences.Ui.Lookup}" type="text" bind:value="Query" placeholder="{Preferences.Ui.Lookup}"></div>
+        <div class="window-buttons" role="group" aria-label="{Preferences.Ui.WindowControls}">
+            <button data-window-action="minimize" on:keydown="ActivateWindowButton" aria-label="{Preferences.Ui.Minimize}" title="{Preferences.Ui.Minimize}"><i class="window-minus" aria-hidden="true"></i></button>
+            <button data-window-action="maximize" on:keydown="ActivateWindowButton" aria-label="{Preferences.Ui.Maximize}" title="{Preferences.Ui.Maximize}"><i class="window-size" aria-hidden="true"></i></button>
+            <button data-window-action="close" on:keydown="ActivateWindowButton" aria-label="{Preferences.Ui.Close}" title="{Preferences.Ui.Close}"><i class="window-cross" aria-hidden="true"></i></button>
+        </div>
+    </header>
+    <main id="reading">
+        <div class="page">
+            <template if="Problem != ''"><p class="problem" role="alert">{Problem}</p></template>
+            <template if="Settings">
+                <section class="preferences">
+                    <button class="prefs-back" on:click="Back" on:keydown="ActivateButton(Back)">← &nbsp; {Preferences.Ui.Back}</button>
+                    <h1>{Preferences.Ui.Settings}</h1><p class="lead">{Preferences.Ui.PreferencesHint}</p>
+                    <div class="pref-section">
+                        <div class="pref-description"><h2>{Preferences.Ui.Language}</h2><p>{Preferences.Ui.LanguageHint}</p></div>
+                        <list-box id="setting-language" class="language-picker" bind:value="Preferences.Language" aria-label="{Preferences.Ui.Language}">
+                            <list-item value="ru" lang="ru">Русский</list-item><list-item value="en" lang="en">English</list-item><list-item value="zh-Hans" lang="zh-Hans">简体中文</list-item>
+                        </list-box>
+                    </div>
+                    <div class="pref-section">
+                        <div class="pref-description"><h2>{Preferences.Ui.Appearance}</h2><p>{Preferences.Ui.ThemeHint}</p></div>
+                        <list-box id="setting-theme" class="theme-picker" bind:value="Preferences.Theme" aria-label="{Preferences.Ui.Appearance}">
+                            <list-item value="light"><div class="scheme-sample day-sample" aria-hidden="true"><i></i><b></b><span></span></div><span class="theme-name">{Preferences.Ui.Light}</span></list-item>
+                            <list-item value="dark"><div class="scheme-sample night-sample" aria-hidden="true"><i></i><b></b><span></span></div><span class="theme-name">{Preferences.Ui.Dark}</span></list-item>
+                        </list-box>
+                    </div>
+                    <template if="Preferences.SaveProblem != ''"><p class="problem" role="alert">{Preferences.SaveProblem}</p></template>
+                </section>
+            </template>
+            <template if="Home">
+                <div class="cover-spread">
+                    <div class="gallery-intro">
+                        <h1>{Preferences.Ui.GalleryTitle}</h1>
+                        <p class="lead">{Preferences.Ui.GalleryIntro}</p>
+                        <button class="primary" on:click="OpenPalette" on:keydown="ActivateButton(OpenPalette)">{Preferences.Ui.PosterArticle} <span aria-hidden="true">↗</span></button>
+                    </div>
+                    <demo-palette class="cover"></demo-palette>
+                </div>
+                <div class="gallery-desk">
+                    <section class="optic-column">
+                        <h2>{Moire.Title}</h2>
+                        <demo-moire></demo-moire>
+                        <p>{Moire.Instruction}</p>
+                        <button class="print-link" on:click="Open(Moire)" on:keydown="ActivateButton(Moire)">{Preferences.Ui.MoireSource} <span aria-hidden="true">↗</span></button>
+                    </section>
+                    <section class="control-catalog">
+                        <div class="section-head"><h2>{Preferences.Ui.Controls}</h2><button class="text-button" on:click="ShowIndex" on:keydown="ActivateButton(ShowIndex)">{Preferences.Ui.FullIndex} &nbsp; →</button></div>
+                        <tab-control bind:value="GallerySection">
+                            <tab-list class="catalog-filters" aria-label="{Preferences.Ui.ExampleGroups}">
+                                <template each="group in GalleryGroups"><tab-item value="{group.Key}">{group.Title}</tab-item></template>
+                            </tab-list>
+                            <template each="group in GalleryGroups">
+                                <tab-panel value="{group.Key}">
+                                    <div class="catalog-cards">
+                                        <template each="entry in group.Entries">
+                                            <article class="catalog-card">
+                                                <header><h3>{entry.Title}</h3><code>{entry.Api}</code></header>
+                                                <div class="catalog-stage demo">
+                                                    <template if="entry.Key == 'Tree'"><demo-tree></demo-tree></template>
+                                                    <template if="entry.Key == 'Tabs'"><demo-tabs></demo-tabs></template>
+                                                    <template if="entry.Key == 'Selection'"><demo-selection></demo-selection></template>
+                                                    <template if="entry.Key == 'Input'"><demo-input></demo-input></template>
+                                                    <template if="entry.Key == 'Condition'"><demo-condition></demo-condition></template>
+                                                    <template if="entry.Key == 'Command'"><demo-command></demo-command></template>
+                                                    <template if="entry.Key == 'Focus'"><demo-focus></demo-focus><p class="catalog-hint">{Preferences.Ui.FocusHint}</p></template>
+                                                    <template if="entry.Key == 'Dispatch'"><demo-dispatch></demo-dispatch></template>
+                                                </div>
+                                                <button class="catalog-open" aria-label="{Preferences.Ui.ReadExample}: {entry.Title}" on:click="Open(entry)" on:keydown="ActivateButton(entry)">HTML <span aria-hidden="true">↗</span></button>
+                                            </article>
+                                        </template>
+                                    </div>
+                                </tab-panel>
+                            </template>
+                        </tab-control>
+                    </section>
+                </div>
+            </template>
+            <template if="Index || Searching">
+                <div class="headline"><h1>{Searching ? Preferences.Ui.Results : Preferences.Ui.ApiIndex}</h1><span class="langs">C# &nbsp;/&nbsp; C++</span></div>
+                <p class="lead">{Searching ? Query : Preferences.Ui.IndexIntro}</p>
+                <template if="Searching">
+                    <template if="NoResults"><p>{Preferences.Ui.NoResults}</p><button class="secondary" on:click="ShowIndex" on:keydown="ActivateButton(ShowIndex)">{Preferences.Ui.OpenIndex}</button></template>
+                    <template each="entry in Results">
+                        <button class="entry" on:click="Open(entry)" on:keydown="ActivateButton(entry)"><strong>{entry.Api}</strong><span>{entry.Title}</span><span class="arrow">↗</span></button>
+                    </template>
+                </template>
+                <template if="Index">
+                    <template each="group in Groups">
+                        <section class="index-group"><h2>{group.Title}</h2><div class="index-list">
+                            <template each="entry in group.Entries"><button class="entry" on:click="Open(entry)" on:keydown="ActivateButton(entry)"><strong>{entry.Api}</strong><span>{entry.Title}</span><span class="arrow">↗</span></button></template>
+                        </div></section>
+                    </template>
+                </template>
+            </template>
+            <template if="Current != null">
+                <div class="trail"><button on:click="Back" on:keydown="ActivateButton(Back)">← &nbsp; {BackLabel}</button><span>/</span>{Current.Group}</div>
+                <div class="headline article-title"><h1>{Current.Title}</h1><span class="api-tag">{Current.Api}</span></div>
+                <p class="lead">{Current.Instruction}</p>
+                <template if="IsDemo">
+                    <section class="workbench" data-studio="{Key == 'Palette'}">
+                        <div class="live demo">
+                            <template if="Key == 'Palette'"><demo-palette></demo-palette></template>
+                            <template if="Key == 'Moire'"><demo-moire></demo-moire></template>
+                            <template if="Key == 'Tree'"><demo-tree></demo-tree></template>
+                            <template if="Key == 'Tabs'"><demo-tabs></demo-tabs></template>
+                            <template if="Key == 'Input'"><demo-input></demo-input></template>
+                            <template if="Key == 'Condition'"><demo-condition></demo-condition></template>
+                            <template if="Key == 'Command'"><demo-command></demo-command></template>
+                            <template if="Key == 'Selection'"><demo-selection></demo-selection></template>
+                            <template if="Key == 'Focus'"><demo-focus></demo-focus></template>
+                            <template if="Key == 'Dispatch'"><demo-dispatch></demo-dispatch></template>
+                        </div>
+                        <div class="binding-notes"><h2>{Preferences.Ui.HowItWorks}</h2><p>{Current.Contract}</p></div>
+                    </section>
+                </template>
+                <template if="!IsDemo"><p class="prose">{Current.Contract}</p></template>
+                <h2 class="subhead">{Preferences.Ui.SourceCode}</h2>
+                <source-workspace></source-workspace>
+                <h2 class="subhead">{Preferences.Ui.HostNotes}</h2><p class="prose">{Current.Difference}</p>
+                <template if="IsDemo">
+                    <h2 class="subhead">{Preferences.Ui.Integration}</h2>
+                    <p class="prose">{SetupHint}</p>
+                    <pre class="wiring">{IncludeInPage}</pre>
+                    <pre class="wiring">{UseInApp}</pre>
+                </template>
+                <template if="Key == 'Window'">
+                    <h2 class="subhead">{FrameTitle}</h2>
+                    <p class="prose">{FrameGuide}</p>
+                    <section class="file-group">
+                        <tab-control>
+                            <tab-list aria-label="{FrameTitle}">
+                                <tab-item value="html">HTML</tab-item>
+                                <tab-item value="host">{FrameHost.Language == 'cs' ? 'C#' : 'C++'}</tab-item>
+                            </tab-list>
+                            <tab-panel value="html"><code-pane ui="{Preferences.Ui}" file="{FrameHtml}"></code-pane></tab-panel>
+                            <tab-panel value="host"><code-pane ui="{Preferences.Ui}" file="{FrameHost}"></code-pane></tab-panel>
+                        </tab-control>
+                    </section>
+                </template>
+            </template>
+        </div>
+    </main>
+</body>
+</html>
