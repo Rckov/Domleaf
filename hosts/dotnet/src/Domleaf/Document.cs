@@ -61,17 +61,16 @@ public sealed unsafe class Document
 
     public void ClearFocus() => NativeCore.Check(NativeMethods.DomFocus(Handle, 0));
 
-    public Point ScrollPosition
-    {
-        get
-        {
-            NativePoint point = default;
-            NativeCore.Check(NativeMethods.DomScrollPosition(Handle, 0, &point));
-            return new Point(point.X, point.Y);
-        }
-    }
+    public Point ScrollPosition => GetScrollPosition(0);
 
     public void ScrollTo(double x, double y) => NativeCore.Check(NativeMethods.DomScrollTo(Handle, 0, x, y));
+
+    internal Point GetScrollPosition(ulong node)
+    {
+        NativePoint point = default;
+        NativeCore.Check(NativeMethods.DomScrollPosition(Handle, node, &point));
+        return new Point(point.X, point.Y);
+    }
 
     internal Node[] Query(ulong root, string selector, bool firstOnly)
     {

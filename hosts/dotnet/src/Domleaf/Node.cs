@@ -136,15 +136,7 @@ public sealed unsafe class Node : IEquatable<Node>
         }
     }
 
-    public Point ScrollPosition
-    {
-        get
-        {
-            NativePoint point = default;
-            NativeCore.Check(NativeMethods.DomScrollPosition(_document.Handle, _id, &point));
-            return new Point(point.X, point.Y);
-        }
-    }
+    public Point ScrollPosition => _document.GetScrollPosition(_id);
 
     public void ScrollTo(double x, double y) => NativeCore.Check(NativeMethods.DomScrollTo(_document.Handle, _id, x, y));
 
