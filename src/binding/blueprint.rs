@@ -229,6 +229,8 @@ impl Compiler<'_> {
         let component_link = tag == "link" && attributes.iter().any(|(name, value)| {
             name == "rel" && value.eq_ignore_ascii_case("component")
         });
+        let first_spec = specs.len();
+        let mut invalid_click = None;
         for (name, value) in &attributes {
             if component_link && name == "href" {
                 continue;
@@ -240,11 +242,16 @@ impl Compiler<'_> {
                     Ok(None) if !suffix.starts_with(':') => continue,
                     Ok(None) => {}
                     Ok(Some(kind)) => specs.push(Spec { root, path: path.clone(), kind }),
-                    Err(message) => self.problems.push(Problem {
-                        source: format!("{tag} attribute {name}"),
-                        markup: value.clone(),
-                        message,
-                    }),
+                    Err(message) => {
+                        self.problems.push(Problem {
+                            source: format!("{tag} attribute {name}"),
+                            markup: value.clone(),
+                            message,
+                        });
+                        if matches!(suffix, ":click" | "click") {
+                            invalid_click = Some(value.as_str());
+                        }
+                    }
                 }
                 strips.push(Strip::Attribute(node, Rc::from(name.as_str())));
                 continue;
@@ -276,6 +283,16 @@ impl Compiler<'_> {
                 continue;
             }
             self.attribute(node, &tag, name, value, root, path, specs, strips);
+        }
+
+        if let Some(markup) = invalid_click
+            && !specs[first_spec..].iter().any(|spec| matches!(spec.kind, SpecKind::Event { kind: EventKind::Click, .. }))
+        {
+            specs.push(Spec {
+                root,
+                path: path.clone(),
+                kind: SpecKind::Event { kind: EventKind::Click, placeholder: None, markup: Rc::from(markup) },
+            });
         }
 
         if tag == "context-menu" {
