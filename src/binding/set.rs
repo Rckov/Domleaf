@@ -146,6 +146,16 @@ enum Content {
     Shown(bool),
 }
 
+fn insert_slot<T>(slots: &mut Vec<Option<T>>, free: &mut Vec<usize>, entry: T) -> usize {
+    if let Some(id) = free.pop() {
+        slots[id] = Some(entry);
+        id
+    } else {
+        slots.push(Some(entry));
+        slots.len() - 1
+    }
+}
+
 pub(crate) struct BindingSet {
     host: Rc<dyn ModelHost>,
     values: Vec<Option<ValueBinding>>,
@@ -923,16 +933,7 @@ impl BindingSet {
             dependencies: Vec::new(),
             applied: None,
         };
-        let id = match self.free_inputs.pop() {
-            Some(id) => {
-                self.inputs[id] = Some(binding);
-                id
-            }
-            None => {
-                self.inputs.push(Some(binding));
-                self.inputs.len() - 1
-            }
-        };
+        let id = insert_slot(&mut self.inputs, &mut self.free_inputs, binding);
         self.refresh_input(id);
         Target::ComponentInput(id)
     }
@@ -991,16 +992,7 @@ impl BindingSet {
             applied: None,
             row_changed: false,
         };
-        let id = match self.free_values.pop() {
-            Some(id) => {
-                self.values[id] = Some(binding);
-                id
-            }
-            None => {
-                self.values.push(Some(binding));
-                self.values.len() - 1
-            }
-        };
+        let id = insert_slot(&mut self.values, &mut self.free_values, binding);
         self.refresh_value(document, id);
         Target::Value(id)
     }
@@ -1028,16 +1020,7 @@ impl BindingSet {
                 SelectionRefresh::Immediate
             },
         };
-        let id = match self.free_properties.pop() {
-            Some(id) => {
-                self.properties[id] = Some(binding);
-                id
-            }
-            None => {
-                self.properties.push(Some(binding));
-                self.properties.len() - 1
-            }
-        };
+        let id = insert_slot(&mut self.properties, &mut self.free_properties, binding);
         self.selections.insert(node, id);
         self.invalidate_selection(id);
         Target::Property(id)
@@ -1066,16 +1049,7 @@ impl BindingSet {
             virtualized,
             tree,
         };
-        let id = match self.free_blocks.pop() {
-            Some(id) => {
-                self.blocks[id] = Some(block);
-                id
-            }
-            None => {
-                self.blocks.push(Some(block));
-                self.blocks.len() - 1
-            }
-        };
+        let id = insert_slot(&mut self.blocks, &mut self.free_blocks, block);
         self.refresh_block(document, id);
         Target::Block(id)
     }
