@@ -53,9 +53,7 @@ internal sealed class ObjectRegistry
             }
             catch
             {
-                _entries.Remove(id);
-                _ids.Remove(target);
-                Unsubscribe(entry);
+                RemoveEntry(id, entry);
                 throw;
             }
 
@@ -91,9 +89,7 @@ internal sealed class ObjectRegistry
                 return;
             }
 
-            _entries.Remove(id);
-            _ids.Remove(entry.Target);
-            Unsubscribe(entry);
+            RemoveEntry(id, entry);
         }
     }
 
@@ -121,8 +117,10 @@ internal sealed class ObjectRegistry
         }
     }
 
-    private void Unsubscribe(Entry entry)
+    private void RemoveEntry(ulong id, Entry entry)
     {
+        _entries.Remove(id);
+        _ids.Remove(entry.Target);
         try
         {
             if (entry.Target is INotifyPropertyChanged properties)
