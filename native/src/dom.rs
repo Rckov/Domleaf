@@ -5,6 +5,7 @@ use domleaf_core::{DomAccess, Event};
 
 use crate::{
     CallError, EngineBytes, EngineStringView, DOMLEAF_STATUS_WRONG_THREAD, call, owned_bytes, read_text,
+    string_view,
 };
 
 pub struct EngineDocument {
@@ -74,13 +75,9 @@ pub struct EngineEvent {
 
 impl EngineEvent {
     pub(crate) fn new(event: &Event) -> Self {
-        let view = |value: &str| EngineStringView {
-            data: value.as_ptr(),
-            length: value.len(),
-        };
         Self {
-            event_type: view(event.name), key: view(&event.key), code: view(&event.code),
-            text: view(&event.text), value: view(&event.value),
+            event_type: string_view(event.name), key: string_view(&event.key), code: string_view(&event.code),
+            text: string_view(&event.text), value: string_view(&event.value),
             target: event.target, current_target: event.current_target, pointer_id: event.pointer_id,
             modifiers: event.modifiers, location: event.location, pointer_type: event.pointer_type,
             buttons: event.buttons, delta_mode: event.delta_mode, button: event.button,

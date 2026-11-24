@@ -58,6 +58,10 @@ pub struct EngineStringView {
     pub length: usize,
 }
 
+fn string_view(text: &str) -> EngineStringView {
+    EngineStringView { data: text.as_ptr(), length: text.len() }
+}
+
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct EngineWindowOptions {

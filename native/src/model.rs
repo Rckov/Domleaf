@@ -4,7 +4,7 @@ use std::rc::{Rc, Weak};
 
 use domleaf_core::{DomAccess, Event, ModelHost, ObjectRef, ResourceLoader, Value};
 
-use crate::{EngineDocument, EngineEvent, EngineStringView, read_slice, read_text};
+use crate::{EngineDocument, EngineEvent, EngineStringView, read_slice, read_text, string_view};
 
 pub const DOMLEAF_VALUE_NULL: u32 = 0;
 pub const DOMLEAF_VALUE_BOOL: u32 = 1;
@@ -84,13 +84,6 @@ const NULL: EngineValue = EngineValue {
     object: 0,
 };
 
-fn view(text: &str) -> EngineStringView {
-    EngineStringView {
-        data: text.as_ptr(),
-        length: text.len(),
-    }
-}
-
 fn copy(view: EngineStringView) -> Result<String, String> {
     unsafe { read_text(view) }.map_err(|error| error.message)
 }
@@ -145,7 +138,7 @@ impl NativeModelHost {
             },
             Value::Text(text) => EngineValue {
                 kind: DOMLEAF_VALUE_TEXT,
-                text: view(text),
+                text: string_view(text),
                 ..NULL
             },
             Value::Object(object) => EngineValue {
@@ -174,7 +167,7 @@ impl ModelHost for NativeModelHost {
         let callbacks = &self.callbacks;
         let mut result = NULL;
         let status = unsafe {
-            (callbacks.get_property)(callbacks.user_data, object, view(name), &mut result)
+            (callbacks.get_property)(callbacks.user_data, object, string_view(name), &mut result)
         };
         check(callbacks, status)?;
         self.output(result)
@@ -184,7 +177,7 @@ impl ModelHost for NativeModelHost {
         let callbacks = &self.callbacks;
         let value = Self::input(value);
         let status =
-            unsafe { (callbacks.set_property)(callbacks.user_data, object, view(name), &value) };
+            unsafe { (callbacks.set_property)(callbacks.user_data, object, string_view(name), &value) };
         check(callbacks, status)
     }
 
@@ -226,7 +219,7 @@ impl ModelHost for NativeModelHost {
         let value = Self::input(value);
         let mut result = NULL;
         let status = unsafe {
-            (callbacks.convert)(callbacks.user_data, view(converter), &value, &mut result)
+            (callbacks.convert)(callbacks.user_data, string_view(converter), &value, &mut result)
         };
         check(callbacks, status)?;
         self.output(result)
@@ -275,15 +268,15 @@ impl ModelHost for NativeModelHost {
         let attributes: Vec<EngineAttribute> = attributes
             .iter()
             .map(|(name, value)| EngineAttribute {
-                name: view(name),
-                value: view(value),
+                name: string_view(name),
+                value: string_view(value),
             })
             .collect();
         let mut result = NULL;
         let status = unsafe {
             (callbacks.create_component)(
                 callbacks.user_data,
-                view(tag),
+                string_view(tag),
                 attributes.as_ptr(),
                 attributes.len(),
                 &mut result,
@@ -305,7 +298,7 @@ impl ModelHost for NativeModelHost {
     }
 
     fn report(&self, problem: &str) {
-        unsafe { (self.callbacks.report)(self.callbacks.user_data, view(problem)) };
+        unsafe { (self.callbacks.report)(self.callbacks.user_data, string_view(problem)) };
     }
 }
 
@@ -320,7 +313,7 @@ impl ResourceLoader for NativeLoader {
         let mut bytes = EMPTY;
         let mut found = 0;
         let status = unsafe {
-            (callbacks.load_resource)(callbacks.user_data, view(uri), &mut bytes, &mut found)
+            (callbacks.load_resource)(callbacks.user_data, string_view(uri), &mut bytes, &mut found)
         };
         check(callbacks, status)?;
         if found == 0 {
