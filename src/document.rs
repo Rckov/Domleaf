@@ -1,5 +1,5 @@
 use blitz_dom::{
-    BaseDocument, DocumentMutator, LocalName, NodeData, NodeId, ScrollBehavior,
+    BaseDocument, DocumentMutator, LocalName, Node, NodeData, NodeId, ScrollBehavior,
     ScrollLogicalPosition,
 };
 
@@ -40,7 +40,7 @@ impl<'a> DomAccess<'a> {
         let root = if root == 0 {
             self.mutator.doc.root_node().id
         } else {
-            self.node(root)?
+            self.node(root)?.0
         };
         if first_only {
             self.mutator.doc.query_selector_in(root, selector)
@@ -54,31 +54,29 @@ impl<'a> DomAccess<'a> {
     }
 
     pub fn parent(&self, node: u64) -> Result<u64, String> {
-        let node = self.node(node)?;
-        Ok(self.mutator.doc.get_node(node).unwrap().parent.map_or(0, NodeId::as_u64))
+        let (_, node) = self.node(node)?;
+        Ok(node.parent.map_or(0, NodeId::as_u64))
     }
 
     pub fn children(&self, node: u64) -> Result<Vec<u64>, String> {
-        let node = self.node(node)?;
-        Ok(self.mutator.doc.get_node(node).unwrap().children.iter()
-            .map(|id| id.as_u64()).collect())
+        let (_, node) = self.node(node)?;
+        Ok(node.children.iter().map(|id| id.as_u64()).collect())
     }
 
     pub fn tag(&self, node: u64) -> Result<String, String> {
-        let node = self.node(node)?;
-        Ok(self.mutator.doc.get_node(node).unwrap().element_data()
-            .map(|element| element.name.local.to_string()).unwrap_or_default())
+        let (_, node) = self.node(node)?;
+        Ok(node.element_data().map(|element| element.name.local.to_string()).unwrap_or_default())
     }
 
     pub fn text(&self, node: u64) -> Result<String, String> {
-        let node = self.node(node)?;
-        if let NodeData::Comment { contents } = &self.mutator.doc.get_node(node).unwrap().data {
+        let (id, node) = self.node(node)?;
+        if let NodeData::Comment { contents } = &node.data {
             return Ok(contents.clone());
         }
         let mut text = String::new();
-        let mut pending = vec![node];
-        while let Some(node) = pending.pop() {
-            let entry = self.mutator.doc.get_node(node).unwrap();
+        let mut pending = vec![id];
+        while let Some(id) = pending.pop() {
+            let entry = self.mutator.doc.get_node(id).unwrap();
             if let NodeData::Text(value) = &entry.data {
                 text.push_str(&value.content);
             }
@@ -88,8 +86,8 @@ impl<'a> DomAccess<'a> {
     }
 
     pub fn set_text(&mut self, node: u64, text: &str) -> Result<(), String> {
-        let node = self.node(node)?;
-        match &self.mutator.doc.get_node(node).unwrap().data {
+        let (node, entry) = self.node(node)?;
+        match &entry.data {
             NodeData::Text(_) => self.mutator.set_node_text(node, text),
             NodeData::Comment { .. } => {
                 if let NodeData::Comment { contents } =
@@ -113,14 +111,14 @@ impl<'a> DomAccess<'a> {
     }
 
     pub fn attribute(&self, node: u64, name: &str) -> Result<Option<String>, String> {
-        let node = self.element(node)?;
+        let (_, node) = self.element(node)?;
         let name = name.to_ascii_lowercase();
-        Ok(self.mutator.doc.get_node(node).unwrap().element_data().unwrap()
+        Ok(node.element_data().unwrap()
             .attr(LocalName::from(name)).map(str::to_owned))
     }
 
     pub fn set_attribute(&mut self, node: u64, name: &str, value: Option<&str>) -> Result<(), String> {
-        let node = self.element(node)?;
+        let (node, _) = self.element(node)?;
         valid_name(name)?;
         let name = attribute_name(&name.to_ascii_lowercase());
         let mutator = &mut self.mutator;
@@ -149,21 +147,20 @@ impl<'a> DomAccess<'a> {
     }
 
     pub fn insert(&mut self, parent: u64, child: u64, before: u64) -> Result<(), String> {
-        let parent = self.element(parent)?;
+        let (parent, _) = self.element(parent)?;
         let child = self.removable(child)?;
         let before = if before == 0 {
             None
         } else {
-            Some(self.node(before)?)
-        };
-        if let Some(before) = before {
-            if self.mutator.doc.get_node(before).unwrap().parent != Some(parent) {
+            let (before, anchor) = self.node(before)?;
+            if anchor.parent != Some(parent) {
                 return Err("the insertion anchor is not a child of the parent".to_owned());
             }
             if before == child {
                 return Ok(());
             }
-        }
+            Some(before)
+        };
         let mut ancestor = Some(parent);
         while let Some(node) = ancestor {
             if node == child {
@@ -190,14 +187,14 @@ impl<'a> DomAccess<'a> {
         if node == 0 {
             self.mutator.doc.clear_focus();
         } else {
-            let node = self.element(node)?;
+            let (node, _) = self.element(node)?;
             self.mutator.doc.set_focus_to(node);
         }
         Ok(())
     }
 
     pub fn rect(&self, node: u64) -> Result<DomRect, String> {
-        let node = self.node(node)?;
+        let (node, _) = self.node(node)?;
         Ok(self.mutator.doc.get_client_bounding_rect(node)
             .map(|rect| DomRect { x: rect.x, y: rect.y, width: rect.width, height: rect.height })
             .unwrap_or_default())
@@ -207,8 +204,8 @@ impl<'a> DomAccess<'a> {
         let point = if node == 0 {
             self.mutator.doc.viewport_scroll()
         } else {
-            let node = self.element(node)?;
-            *self.mutator.doc.get_node(node).unwrap().scroll_offset()
+            let (_, node) = self.element(node)?;
+            *node.scroll_offset()
         };
         Ok(DomPoint { x: point.x, y: point.y })
     }
@@ -220,14 +217,14 @@ impl<'a> DomAccess<'a> {
         let node = if node == 0 {
             self.mutator.doc.try_root_element().ok_or("the document has no root element")?.id
         } else {
-            self.element(node)?
+            self.element(node)?.0
         };
         self.mutator.doc.scroll_to(node, x, y, ScrollBehavior::Instant);
         Ok(())
     }
 
     pub fn scroll_into_view(&mut self, node: u64) -> Result<(), String> {
-        let node = self.element(node)?;
+        let (node, _) = self.element(node)?;
         self.mutator.doc.scroll_into_view(
             node,
             ScrollBehavior::Instant,
@@ -243,20 +240,20 @@ impl<'a> DomAccess<'a> {
         })
     }
 
-    fn node(&self, node: u64) -> Result<NodeId, String> {
+    fn node(&self, node: u64) -> Result<(NodeId, &Node), String> {
         let id = NodeId::from_u64(node);
-        self.mutator.doc.get_node(id).map(|_| id)
+        self.mutator.doc.get_node(id).map(|node| (id, node))
             .ok_or_else(|| "the DOM node no longer exists".to_owned())
     }
 
-    fn element(&self, node: u64) -> Result<NodeId, String> {
-        let node = self.node(node)?;
-        self.mutator.doc.get_node(node).unwrap().element_data()
-            .map(|_| node).ok_or_else(|| "this operation requires an element".to_owned())
+    fn element(&self, node: u64) -> Result<(NodeId, &Node), String> {
+        let (id, node) = self.node(node)?;
+        node.element_data().map(|_| (id, node))
+            .ok_or_else(|| "this operation requires an element".to_owned())
     }
 
     fn removable(&self, node: u64) -> Result<NodeId, String> {
-        let node = self.node(node)?;
+        let (node, _) = self.node(node)?;
         if node == self.mutator.doc.root_node().id
             || self.mutator.doc.try_root_element().is_some_and(|root| root.id == node)
         {
