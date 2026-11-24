@@ -28,6 +28,10 @@ macro_rules! tag_and_attr {
     };
 }
 
+fn attribute_affects_radio_groups(name: &LocalName) -> bool {
+    matches!(name.as_ref(), "name" | "form" | "type" | "id" | "checked")
+}
+
 #[derive(Debug, Clone)]
 pub enum AppendTextErr {
     /// The node is not a text node
@@ -273,7 +277,7 @@ impl DocumentMutator<'_> {
     }
 
     pub fn set_attribute(&mut self, node_id: NodeId, name: QualName, value: &str) {
-        self.doc.radio_groups_dirty |= matches!(&*name.local, "name" | "form" | "type" | "id" | "checked");
+        self.doc.radio_groups_dirty |= attribute_affects_radio_groups(&name.local);
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         if node_is_in_document {
             self.doc.snapshot_node(node_id, &name.local);
@@ -405,7 +409,7 @@ impl DocumentMutator<'_> {
     }
 
     pub fn clear_attribute(&mut self, node_id: NodeId, name: QualName) {
-        self.doc.radio_groups_dirty |= matches!(&*name.local, "name" | "form" | "type" | "id" | "checked");
+        self.doc.radio_groups_dirty |= attribute_affects_radio_groups(&name.local);
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         if node_is_in_document {
             self.doc.snapshot_node(node_id, &name.local);
