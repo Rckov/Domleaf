@@ -1,19 +1,10 @@
-using System.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class ConditionModel : INotifyPropertyChanged
+internal sealed partial class ConditionModel : ObservableObject
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public bool Expanded
-    {
-        get;
-        set
-        {
-            field = value;
-            PropertyChanged?.Invoke(this, new(nameof(Expanded)));
-        }
-    }
+    [ObservableProperty]
+    public partial bool Expanded { get; set; }
 }

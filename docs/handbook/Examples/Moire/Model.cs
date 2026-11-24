@@ -1,19 +1,10 @@
-using System.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class MoireModel : INotifyPropertyChanged
+internal sealed partial class MoireModel : ObservableObject
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public string Angle
-    {
-        get;
-        set
-        {
-            field = value;
-            PropertyChanged?.Invoke(this, new(nameof(Angle)));
-        }
-    } = "6deg";
+    [ObservableProperty]
+    public partial string Angle { get; set; } = "6deg";
 }

@@ -1,16 +1,20 @@
-using System;
+﻿using System;
 
 namespace Domleaf.Handbook;
 
 [BindableModel]
 internal sealed class FocusModel
 {
-    public Action<DomEvent> HandleKey => e =>
+    public Action<DomEvent> HandleKey { get; } = FocusFilterOnEscape;
+
+    private static void FocusFilterOnEscape(DomEvent e)
     {
-        if (e.Key == "Escape")
+        if (e.Key != "Escape")
         {
-            e.PreventDefault();
-            e.Document.QuerySelector("#filter")?.Focus();
+            return;
         }
-    };
+
+        e.PreventDefault();
+        e.Document.QuerySelector("#filter")?.Focus();
+    }
 }

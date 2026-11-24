@@ -1,4 +1,4 @@
-namespace Domleaf.Handbook;
+﻿namespace Domleaf.Handbook;
 
 internal static class HandbookResources
 {

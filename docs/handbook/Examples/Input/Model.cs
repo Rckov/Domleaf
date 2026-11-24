@@ -1,19 +1,10 @@
-using System.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class InputModel : INotifyPropertyChanged
+internal sealed partial class InputModel : ObservableObject
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public string Title
-    {
-        get;
-        set
-        {
-            field = value;
-            PropertyChanged?.Invoke(this, new(nameof(Title)));
-        }
-    } = "Domleaf.Studio";
+    [ObservableProperty]
+    public partial string Title { get; set; } = "Domleaf.Studio";
 }

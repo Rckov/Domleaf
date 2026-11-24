@@ -1,21 +1,12 @@
-using System.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class SelectionModel : INotifyPropertyChanged
+internal sealed partial class SelectionModel : ObservableObject
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     public string[] Items { get; } = ["Разметка", "Модель", "Окно"];
 
-    public string Choice
-    {
-        get;
-        set
-        {
-            field = value;
-            PropertyChanged?.Invoke(this, new(nameof(Choice)));
-        }
-    } = "Разметка";
+    [ObservableProperty]
+    public partial string Choice { get; set; } = "Разметка";
 }

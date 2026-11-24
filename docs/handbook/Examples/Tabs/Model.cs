@@ -1,19 +1,10 @@
-using System.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class TabsModel : INotifyPropertyChanged
+internal sealed partial class TabsModel : ObservableObject
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public string Section
-    {
-        get;
-        set
-        {
-            field = value;
-            PropertyChanged?.Invoke(this, new(nameof(Section)));
-        }
-    } = "view";
+    [ObservableProperty]
+    public partial string Section { get; set; } = "view";
 }

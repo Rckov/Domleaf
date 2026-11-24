@@ -1,18 +1,18 @@
-using System;
-using System.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class CommandModel : INotifyPropertyChanged
+internal sealed partial class CommandModel : ObservableObject
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public int Count { get; private set; }
-
-    public Action Increment => () =>
+    public CommandModel()
     {
-        Count++;
-        PropertyChanged?.Invoke(this, new(nameof(Count)));
-    };
+        Increment = new RelayCommand(() => Count++);
+    }
+
+    public IRelayCommand Increment { get; }
+
+    [ObservableProperty]
+    public partial int Count { get; private set; }
 }

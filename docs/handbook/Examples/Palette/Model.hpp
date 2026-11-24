@@ -32,7 +32,9 @@ public:
     std::optional<std::size_t> size() const override { return count; }
 
     domleaf::Value at(std::size_t index) const override {
-        if (index >= count) throw std::out_of_range("Poster angle index");
+        if (index >= count) {
+            throw std::out_of_range("Poster angle index");
+        }
         return std::to_string(index * 10) + "deg";
     }
 
@@ -51,9 +53,14 @@ public:
         bind("Mode", mode_);
         bind("Playing", playing_);
         bind_command("HandlePlaybackKey", [this](const domleaf::Value&, domleaf::DomEvent& event) {
-            if (event.code != "Space" && event.key != "Enter") return;
+            if (event.code != "Space" && event.key != "Enter") {
+                return;
+            }
+
             event.prevent_default();
-            if (!event.repeat) set("Playing", !playing_);
+            if (!event.repeat) {
+                set("Playing", !playing_);
+            }
         });
     }
 

@@ -1,23 +1,25 @@
-using System;
-using System.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class DispatchModel(Application app) : INotifyPropertyChanged
+internal sealed partial class DispatchModel : ObservableObject
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    public string Draft { get; set; } = "build-042";
-    public string Delivered { get; private set; } = "—";
-
-    public Action Enqueue => () =>
+    public DispatchModel(Application app)
     {
-        string message = Draft;
-        app.Dispatcher.Post(() =>
+        Enqueue = new RelayCommand(() =>
         {
-            Delivered = message;
-            PropertyChanged?.Invoke(this, new(nameof(Delivered)));
+            string message = Draft;
+            app.Dispatcher.Post(() => Delivered = message);
         });
-    };
+    }
+
+    public IRelayCommand Enqueue { get; }
+
+    [ObservableProperty]
+    public partial string Draft { get; set; } = "build-042";
+
+    [ObservableProperty]
+    public partial string Delivered { get; private set; } = "—";
 }

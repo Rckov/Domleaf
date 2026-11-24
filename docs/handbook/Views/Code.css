@@ -1,28 +1,164 @@
-source-workspace, code-pane { display: block; min-width: 0; }
-.code-workspace { display: flex; align-items: flex-start; gap: 12px; }
-.file-group { flex: 1; min-width: 0; position: relative; background: #242128; color: #eeeaf5; border: 1px solid #3d3743; border-radius: 4px; overflow: hidden; }
-.file-group tab-list { min-height: 30px; align-items: stretch; background: #302b34; border-bottom: 1px solid #49414f; padding: 0 8px; gap: 2px; }
-.file-group tab-item { padding: 5px 10px; font: 14px "Segoe UI", sans-serif; color: #c9c0d1; cursor: pointer; }
-.file-group tab-item:hover { background: #423b4a; }
-.file-group tab-item[aria-selected="true"] { color: #f1e4ff; border-bottom: 2px solid #bb9ce5; }
-.file-group tab-item:focus, .copy-code:focus, .code-scroll:focus { outline: 2px solid #c0a4e4; outline-offset: -2px; }
-.file-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; padding: 2px 8px 2px 12px; background: #29252d; border-bottom: 1px solid #423b47; }
-.file-name { color: #e7deee; font: 13px Consolas, monospace; }
-.copy-code { background: #38313e; border: 1px solid #675b71; color: #eee8f4; border-radius: 4px; padding: 3px 8px; font-size: 13px; }
-.copy-code:hover { background: #4e4357; }
-.code-scroll { height: 320px; overflow: auto; padding: 10px 0; }
-.code-line { display: flex; align-items: baseline; min-width: 100%; width: max-content; min-height: 21px; }
-.code-line code, .line-number { font: 14px/21px Consolas, "Courier New", monospace; white-space: pre; }
-.code-line code { display: block; padding: 0 14px 0 10px; color: #e5dfeb; }
-.line-number { text-align: right; flex: 0 0 42px; padding-right: 10px; color: #aba2b4; border-right: 1px solid #423b47; user-select: none; }
-.tok-tag, .tok-keyword { color: #d6adff; }
-.tok-string { color: #a2dcbb; }
-.tok-type, .tok-attribute, .tok-property { color: #f4cc94; }
-.tok-number { color: #f3ada3; }
-.tok-comment { color: #a9a0b3; }
-.tok-punctuation { color: #c4b9d1; }
+source-workspace,
+code-pane {
+    display: block;
+    min-width: 0;
+}
+
+.code-workspace {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.file-group {
+    flex: 1;
+    min-width: 0;
+    position: relative;
+    background: #242128;
+    color: #eeeaf5;
+    border: 1px solid #3d3743;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+[data-theme="dark"] .file-group {
+    background: #17151b;
+    border-color: #524959;
+}
+
+.file-group tab-list {
+    min-height: 30px;
+    align-items: stretch;
+    background: #302b34;
+    border-bottom: 1px solid #49414f;
+    padding: 0 8px;
+    gap: 2px;
+}
+
+.file-group tab-item {
+    padding: 5px 10px;
+    font: 14px "Segoe UI", sans-serif;
+    color: #c9c0d1;
+    cursor: pointer;
+}
+
+.file-group tab-item:hover {
+    background: #423b4a;
+}
+
+.file-group tab-item[aria-selected="true"] {
+    color: #f1e4ff;
+    border-bottom: 2px solid #bb9ce5;
+}
+
+.file-group tab-item:focus,
+.copy-code:focus,
+.code-scroll:focus {
+    outline: 2px solid #c0a4e4;
+    outline-offset: -2px;
+}
+
+.file-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 28px;
+    padding: 2px 8px 2px 12px;
+    background: #29252d;
+    border-bottom: 1px solid #423b47;
+}
+
+.file-name {
+    color: #e7deee;
+    font: 13px Consolas, monospace;
+}
+
+.copy-code {
+    background: #38313e;
+    border: 1px solid #675b71;
+    color: #eee8f4;
+    border-radius: 4px;
+    padding: 3px 8px;
+    font-size: 13px;
+}
+
+.copy-code:hover {
+    background: #4e4357;
+}
+
+.code-scroll {
+    height: 320px;
+    overflow: auto;
+    padding: 10px 0;
+}
+
+.code-line {
+    display: flex;
+    align-items: baseline;
+    min-width: 100%;
+    width: max-content;
+    min-height: 21px;
+}
+
+.code-line code,
+.line-number {
+    font: 14px/21px Consolas, "Courier New", monospace;
+    white-space: pre;
+}
+
+.code-line code {
+    display: block;
+    padding: 0 14px 0 10px;
+    color: #e5dfeb;
+}
+
+.line-number {
+    text-align: right;
+    flex: 0 0 42px;
+    padding-right: 10px;
+    color: #aba2b4;
+    border-right: 1px solid #423b47;
+    user-select: none;
+}
+
+.tok-tag,
+.tok-keyword {
+    color: #d6adff;
+}
+
+.tok-string {
+    color: #a2dcbb;
+}
+
+.tok-type,
+.tok-attribute,
+.tok-property {
+    color: #f4cc94;
+}
+
+.tok-number {
+    color: #f3ada3;
+}
+
+.tok-comment {
+    color: #a9a0b3;
+}
+
+.tok-punctuation {
+    color: #c4b9d1;
+}
+
 @media (max-width: 900px) {
-    .code-workspace { flex-direction: column; }
-    .file-group { width: 100%; }
-    .code-scroll { height: 260px; }
+    .code-workspace {
+        flex-direction: column;
+    }
+
+    .file-group {
+        width: 100%;
+    }
+
+    .code-scroll {
+        height: 260px;
+    }
 }

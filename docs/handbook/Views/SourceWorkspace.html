@@ -5,19 +5,34 @@
                 <section class="file-group">
                     <tab-control bind:value="MarkupTab">
                         <tab-list aria-label="{Preferences.Ui.ViewSource}">
-                            <tab-item value="fragment">{Preferences.Ui.Fragment}</tab-item><tab-item value="html">HTML</tab-item><tab-item value="css">CSS</tab-item>
+                            <template each="tab in MarkupTabs">
+                                <tab-item value="{tab.Value}">{tab.Label}</tab-item>
+                            </template>
                         </tab-list>
-                        <tab-panel value="fragment"><template if="MarkupTab == 'fragment'"><code-pane ui="{Preferences.Ui}" file="{MarkupFile}"></code-pane></template></tab-panel>
-                        <tab-panel value="html"><template if="MarkupTab == 'html'"><code-pane ui="{Preferences.Ui}" file="{MarkupFile}"></code-pane></template></tab-panel>
-                        <tab-panel value="css"><template if="MarkupTab == 'css'"><code-pane ui="{Preferences.Ui}" file="{MarkupFile}"></code-pane></template></tab-panel>
+                        <template each="tab in MarkupTabs">
+                            <tab-panel value="{tab.Value}">
+                                <template if="MarkupTab == tab.Value">
+                                    <code-pane ui="{Preferences.Ui}" file="{MarkupFile}"></code-pane>
+                                </template>
+                            </tab-panel>
+                        </template>
                     </tab-control>
                 </section>
             </template>
             <section class="file-group">
                 <tab-control bind:value="Language">
-                    <tab-list aria-label="{Preferences.Ui.ModelLanguage}"><tab-item value="cs">C#</tab-item><tab-item value="cpp">C++</tab-item></tab-list>
-                    <tab-panel value="cs"><template if="Language == 'cs'"><code-pane ui="{Preferences.Ui}" file="{HostFile}"></code-pane></template></tab-panel>
-                    <tab-panel value="cpp"><template if="Language == 'cpp'"><code-pane ui="{Preferences.Ui}" file="{HostFile}"></code-pane></template></tab-panel>
+                    <tab-list aria-label="{Preferences.Ui.ModelLanguage}">
+                        <template each="tab in HostTabs">
+                            <tab-item value="{tab.Value}">{tab.Label}</tab-item>
+                        </template>
+                    </tab-list>
+                    <template each="tab in HostTabs">
+                        <tab-panel value="{tab.Value}">
+                            <template if="Language == tab.Value">
+                                <code-pane ui="{Preferences.Ui}" file="{HostFile}"></code-pane>
+                            </template>
+                        </tab-panel>
+                    </template>
                 </tab-control>
             </section>
         </div>

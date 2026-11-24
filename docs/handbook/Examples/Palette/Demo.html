@@ -7,13 +7,19 @@
                 <div class="print-field" aria-hidden="true">
                     <div class="print-rotor">
                         <template each="angle in Angles">
-                            <div class="print-layer" style="--turn: {angle}"><i class="print-line"></i></div>
+                            <div class="print-layer" style="--turn: {angle}">
+                                <i class="print-line"></i>
+                            </div>
                         </template>
                     </div>
                 </div>
                 <div class="poster-caption">
                     <strong>{Mode == 'orbit' ? 'Орбиты' : Mode == 'wave' ? 'Волна' : 'Веер'}</strong>
-                    <div class="print-inks"><i style="background: {Selected.Ink}"></i><i style="background: {Selected.Accent}"></i><span>{Selected.Name}</span></div>
+                    <div class="print-inks">
+                        <i style="background: {Selected.Ink}"></i>
+                        <i style="background: {Selected.Accent}"></i>
+                        <span>{Selected.Name}</span>
+                    </div>
                 </div>
                 <div class="press-scale" aria-hidden="true"></div>
             </div>
@@ -22,7 +28,9 @@
                     <span class="setting-label">Палитра</span>
                     <combo-box bind:value="Selected" aria-label="Палитра плаката">
                         <span class="ink-sample" style="background-color: {Selected.Paper}"></span>
-                        <span>{Selected.Name}</span><span class="palette-value">{Selected.Paper}</span><span class="picker-caret" aria-hidden="true"></span>
+                        <span>{Selected.Name}</span>
+                        <span class="palette-value">{Selected.Paper}</span>
+                        <span class="picker-caret" aria-hidden="true"></span>
                         <list-box>
                             <template each="color in Items">
                                 <list-item><span class="ink-sample" style="background-color: {color.Paper}"></span>{color.Name}</list-item>

@@ -1,4 +1,4 @@
-using System.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Domleaf.Handbook;
 
@@ -12,10 +12,8 @@ internal sealed class ProjectEntry(string path, string kind, params ProjectEntry
 }
 
 [BindableModel]
-internal sealed class TreeModel : INotifyPropertyChanged
+internal sealed partial class TreeModel : ObservableObject
 {
-    public event PropertyChangedEventHandler? PropertyChanged;
-
     public ProjectEntry[] Roots { get; } =
     [
         new("Views", "Каталог",
@@ -27,13 +25,6 @@ internal sealed class TreeModel : INotifyPropertyChanged
 
     public TreeModel() => Selected = Roots[0];
 
-    public ProjectEntry Selected
-    {
-        get;
-        set
-        {
-            field = value;
-            PropertyChanged?.Invoke(this, new(nameof(Selected)));
-        }
-    }
+    [ObservableProperty]
+    public partial ProjectEntry Selected { get; set; }
 }
