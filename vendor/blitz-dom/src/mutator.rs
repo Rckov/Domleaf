@@ -1121,7 +1121,7 @@ impl<'doc> DocumentMutator<'doc> {
                 "canvas" => self
                     .eager_op_queue
                     .push(SpecialOp::LoadCustomPaintSource(node_id)),
-                "button" | "fieldset" | "input" | "select" | "textarea" | "object" | "output" => {
+                "input" => {
                     self.eager_op_queue
                         .push(SpecialOp::ProcessButtonInput(node_id));
                 }
