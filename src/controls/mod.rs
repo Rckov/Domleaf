@@ -470,16 +470,9 @@ impl Controls {
         x: f32,
         y: f32,
     ) {
-        let mut node = Some(target);
-        let mut id = None;
-        while let Some(current) = node {
-            if let Some(value) = attribute(document, current, "context-menu") {
-                id = Some(value.to_owned());
-                break;
-            }
-            node = parent(document, current);
-        }
-        let Some(menu) = id.and_then(|id| document.get_element_by_id(&id)) else {
+        let Some(menu) = dom::closest_attribute(document, target, "context-menu")
+            .and_then(|id| document.get_element_by_id(id)) else
+        {
             return;
         };
         if kind(document, menu) != Some(CONTEXT_MENU) {
