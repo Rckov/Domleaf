@@ -15,6 +15,7 @@ pub(crate) struct ScopeNode {
 
 #[derive(Clone)]
 pub(crate) struct Context {
+    pub(crate) component_uri: Option<Rc<str>>,
     pub(crate) root: Value,
     pub(crate) scope: Option<Rc<ScopeNode>>,
 }

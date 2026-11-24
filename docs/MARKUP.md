@@ -214,7 +214,7 @@ In .NET, iteration requires the runtime collection to implement `System.Collecti
 
 ## Components
 
-- `<link rel="component" href="Card.html">` loads component definitions from a file.
+- `<link rel="component" href="Card.html">` loads component definitions from a file. Binding errors in a linked template include the URI of the file that defines it.
 - `<component name="app-card"><template>...</template></component>` defines a component.
 - Every `<app-card>` element gets its own copy of the template. The application component factory supplies its data context; it may create a new model or return a shared one. The parent element's data context is not inherited automatically.
 - In .NET, register `application.AddComponent("app-card", context => new CardModel(context.GetAttribute("title")))` before opening the page. The context contains the component element's attributes; it is not the parent model. Mark the returned model with `[BindableModel]`.

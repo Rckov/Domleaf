@@ -79,6 +79,7 @@ impl Tree {
         rows: &mut Vec<TreeRow>,
     ) -> Result<(), String> {
         let scope = Context {
+            component_uri: context.component_uri.clone(),
             root: context.root.clone(),
             scope: Some(Rc::new(ScopeNode {
                 id: 0,

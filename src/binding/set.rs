@@ -136,7 +136,7 @@ impl Block {
             source: source.to_owned(),
             markup: markup.to_string(),
             message,
-        }
+        }.in_component(self.context.component_uri.as_deref())
     }
 }
 
@@ -162,7 +162,7 @@ pub(crate) struct BindingSet {
     dirty: Vec<Target>,
     events: HashMap<NodeId, Vec<EventBinding>>,
     availability: HashMap<NodeId, Availability>,
-    components: HashMap<String, Rc<Blueprint>>,
+    components: HashMap<String, (Rc<str>, Rc<Blueprint>)>,
     selections: HashMap<NodeId, usize>,
     items: HashMap<NodeId, Rc<ScopeNode>>,
     menus: HashMap<NodeId, Rc<ScopeNode>>,
@@ -213,7 +213,7 @@ impl BindingSet {
         }
         .compile(document, vec![root_node]);
         set.problems.append(&mut problems);
-        let context = Context { root, scope: None };
+        let context = Context { root, scope: None, component_uri: None };
         set.instantiate(document, &blueprint, &[root_node], &context);
         set
     }
@@ -252,7 +252,9 @@ impl BindingSet {
             let container = mutator.create_element(dom::html_name("div"), Vec::new());
             mutator.set_inner_html(container, html);
             drop(mutator);
-            let found = component_definitions(document, container, &mut self.problems);
+            let mut problems = Vec::new();
+            let found = component_definitions(document, container, &mut problems);
+            self.problems.extend(problems.into_iter().map(|p| p.in_component(Some(uri))));
             if found.is_empty() {
                 self.problems.push(Problem {
                     source: "component file".to_owned(),
@@ -260,19 +262,20 @@ impl BindingSet {
                     message: "the file defines no <component name> with a <template>".to_owned(),
                 });
             }
-            definitions.extend(found);
+            let uri: Rc<str> = Rc::from(uri.as_str());
+            definitions.extend(found.into_iter().map(|(name, params, roots)| (name, params, roots, uri.clone())));
         }
         let parameters: HashMap<String, Vec<Rc<str>>> = definitions.iter()
-            .map(|(name, parameters, _)| (name.clone(), parameters.clone())).collect();
-        for (name, _, roots) in definitions {
+            .map(|(name, parameters, _, _)| (name.clone(), parameters.clone())).collect();
+        for (name, _, roots, uri) in definitions {
             let mut problems = Vec::new();
             let blueprint = Compiler {
                 components: &parameters,
                 problems: &mut problems,
             }
             .compile(document, roots);
-            self.problems.append(&mut problems);
-            self.components.insert(name, Rc::new(blueprint));
+            self.problems.extend(problems.into_iter().map(|p| p.in_component(Some(&uri))));
+            self.components.insert(name, (uri, Rc::new(blueprint)));
         }
         parameters
     }
@@ -466,12 +469,12 @@ impl BindingSet {
                         break;
                     }
                     if let Err(message) = self.run_event(document, id, index, event) {
-                        let markup = self.events[&id][index].markup.to_string();
+                        let binding = &self.events[&id][index];
                         self.problems.push(Problem {
                             source: format!("event {kind:?}"),
-                            markup,
+                            markup: binding.markup.to_string(),
                             message,
-                        });
+                        }.in_component(binding.context.component_uri.as_deref()));
                     }
                 }
                 return;
@@ -509,7 +512,11 @@ impl BindingSet {
             let mut deps = Vec::new();
             let mut evaluator = Evaluator { host: &*self.host, dependencies: &mut deps };
             if let Err(message) = write_path(&mut evaluator, path, &binding.context, &Value::Text((node == target).to_string())) {
-                self.problems.push(Problem { source: "attribute checked".into(), markup: binding.markup.to_string(), message });
+                self.problems.push(Problem {
+                    source: "attribute checked".into(),
+                    markup: binding.markup.to_string(),
+                    message,
+                }.in_component(binding.context.component_uri.as_deref()));
                 break;
             }
         }
@@ -539,8 +546,13 @@ impl BindingSet {
             self.values[id].as_ref()?.applied.as_ref().map(Option::is_some)
         });
         for node in conflicts {
-            self.problems.push(Problem { source: "radio group".to_owned(), markup: node.as_u64().to_string(),
-                message: "multiple checked values; the first radio in document order wins".to_owned() });
+            let uri = checked.get(&node).and_then(|&id| self.values[id].as_ref())
+                .and_then(|binding| binding.context.component_uri.as_deref());
+            self.problems.push(Problem {
+                source: "radio group".to_owned(),
+                markup: node.as_u64().to_string(),
+                message: "multiple checked values; the first radio in document order wins".to_owned(),
+            }.in_component(uri));
         }
     }
 
@@ -609,7 +621,7 @@ impl BindingSet {
                         source: "event Click".to_owned(),
                         markup: event.markup.to_string(),
                         message,
-                    });
+                    }.in_component(event.context.component_uri.as_deref()));
                     true
                 }
             }
@@ -655,7 +667,7 @@ impl BindingSet {
                 source: "attribute value".to_owned(),
                 markup: binding.markup.to_string(),
                 message,
-            });
+            }.in_component(binding.context.component_uri.as_deref()));
         }
         self.refresh_property(id);
     }
@@ -813,7 +825,7 @@ impl BindingSet {
         inputs: &[ComponentInputSpec],
         parent: &Context,
     ) -> Vec<Target> {
-        let Some(blueprint) = self.components.get(tag).cloned() else {
+        let Some((uri, blueprint)) = self.components.get(tag).cloned() else {
             return Vec::new();
         };
         let attributes: Vec<(String, String)> = document
@@ -834,7 +846,7 @@ impl BindingSet {
                     source: "component".to_owned(),
                     markup: tag.to_owned(),
                     message: "no component model is registered for this element".to_owned(),
-                });
+                }.in_component(parent.component_uri.as_deref()));
                 return Vec::new();
             }
             Err(message) => {
@@ -842,7 +854,7 @@ impl BindingSet {
                     source: "component".to_owned(),
                     markup: tag.to_owned(),
                     message,
-                });
+                }.in_component(parent.component_uri.as_deref()));
                 return Vec::new();
             }
         };
@@ -856,7 +868,7 @@ impl BindingSet {
                 source: "component".to_owned(),
                 markup: tag.to_owned(),
                 message: "component parameters require an object model".to_owned(),
-            });
+            }.in_component(parent.component_uri.as_deref()));
         }
         let mut mutator = document.mutate();
         let clones: Vec<NodeId> = blueprint
@@ -867,6 +879,7 @@ impl BindingSet {
         mutator.append_children(node, &clones);
         drop(mutator);
         let context = Context {
+            component_uri: Some(uri),
             root: model,
             scope: None,
         };
@@ -894,6 +907,7 @@ impl BindingSet {
         });
         self.menus.insert(node, Rc::clone(&scope));
         let context = Context {
+            component_uri: context.component_uri.clone(),
             root: context.root.clone(),
             scope: Some(scope),
         };
@@ -955,7 +969,7 @@ impl BindingSet {
                 source: format!("component parameter {}", binding.name),
                 markup: binding.markup.to_string(),
                 message,
-            });
+            }.in_component(binding.context.component_uri.as_deref()));
         }
         self.inputs[id] = Some(binding);
     }
@@ -1138,7 +1152,7 @@ impl BindingSet {
                     },
                     markup: binding.markup.to_string(),
                     message,
-                });
+                }.in_component(binding.context.component_uri.as_deref()));
             }
         }
         binding.row_changed = false;
@@ -1193,7 +1207,7 @@ impl BindingSet {
                 source: "attribute value".to_owned(),
                 markup: binding.markup.to_string(),
                 message,
-            }),
+            }.in_component(binding.context.component_uri.as_deref())),
         }
         self.properties[id] = Some(binding);
     }
@@ -1314,6 +1328,7 @@ impl BindingSet {
     fn item_scope(&mut self, spec: &EachSpec, parent: &Context, item: Value) -> Context {
         self.next_scope += 1;
         Context {
+            component_uri: parent.component_uri.clone(),
             root: parent.root.clone(),
             scope: Some(Rc::new(ScopeNode {
                 id: self.next_scope,

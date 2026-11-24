@@ -16,6 +16,15 @@ pub(crate) struct Problem {
     pub(crate) message: String,
 }
 
+impl Problem {
+    pub(crate) fn in_component(mut self, uri: Option<&str>) -> Self {
+        if let Some(uri) = uri {
+            self.source = format!("{uri}: {}", self.source);
+        }
+        self
+    }
+}
+
 pub(crate) use blitz_traits::events::DomEventKind as EventKind;
 
 pub(crate) enum SpecKind {
