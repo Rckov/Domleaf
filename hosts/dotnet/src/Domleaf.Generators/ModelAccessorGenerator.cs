@@ -58,6 +58,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             return new ModelInfo(string.Empty, string.Empty, displayName, default, LocationInfo.From(location));
         }
 
+        INamedTypeSymbol? obsoleteAttribute = syntax.SemanticModel.Compilation.GetTypeByMetadataName("System.ObsoleteAttribute");
         HashSet<string> names = new(StringComparer.Ordinal);
         List<PropertyInfo> properties = [];
         for (INamedTypeSymbol? current = type;
@@ -66,9 +67,11 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         {
             foreach (ISymbol member in current.GetMembers())
             {
-                if (member is IPropertySymbol property && IsBindable(property) && names.Add(property.Name))
+                if (member is IPropertySymbol property && IsBindable(property) && names.Add(property.Name)
+                    && !IsObsoleteError(property, obsoleteAttribute) && !IsObsoleteError(property.GetMethod!, obsoleteAttribute))
                 {
-                    bool canWrite = property.SetMethod is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false };
+                    bool canWrite = property.SetMethod is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false } setter
+                        && !IsObsoleteError(setter, obsoleteAttribute);
                     properties.Add(new PropertyInfo(
                         property.Name,
                         property.Type.ToDisplayString(s_propertyTypeFormat),
@@ -83,6 +86,20 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             ? string.Empty
             : type.ContainingNamespace.ToDisplayString();
         return new ModelInfo(namespaceName, type.Name, displayName, new EquatableArray<PropertyInfo>(properties.ToImmutableArray()), null);
+    }
+
+    private static bool IsObsoleteError(ISymbol symbol, INamedTypeSymbol? obsoleteAttribute)
+    {
+        foreach (AttributeData attribute in symbol.GetAttributes())
+        {
+            if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, obsoleteAttribute)
+                && attribute.ConstructorArguments.Length == 2 && attribute.ConstructorArguments[1].Value is true)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool IsBindable(IPropertySymbol property) =>
