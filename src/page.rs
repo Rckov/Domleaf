@@ -274,8 +274,8 @@ impl Page {
                     }),
                 }
             }
-            let mut bindings = BindingSet::bind(&mut document, Rc::clone(&host), root, &components);
-            bindings.problems.splice(0..0, problems);
+            let mut bindings =
+                BindingSet::bind(&mut document, Rc::clone(&host), root, &components, problems);
             bindings.refresh(&mut document);
             bindings
         });

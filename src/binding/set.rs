@@ -178,6 +178,7 @@ impl BindingSet {
         host: Rc<dyn ModelHost>,
         root: Value,
         components: &[(String, String)],
+        problems: Vec<Problem>,
     ) -> Self {
         let mut set = Self {
             host,
@@ -202,17 +203,15 @@ impl BindingSet {
             rows: HashMap::new(),
             changed: true,
             removed_nodes: false,
-            problems: Vec::new(),
+            problems,
         };
         let parameters = set.load_components(document, components);
         let root_node = document.root_node().id;
-        let mut problems = Vec::new();
         let blueprint = Compiler {
             components: &parameters,
-            problems: &mut problems,
+            problems: &mut set.problems,
         }
         .compile(document, vec![root_node]);
-        set.problems.append(&mut problems);
         let context = Context { root, scope: None, component_uri: None };
         set.instantiate(document, &blueprint, &[root_node], &context);
         set
