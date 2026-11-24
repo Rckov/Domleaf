@@ -6,9 +6,7 @@
 namespace domleaf {
 namespace {
 
-DomleafStringView bytes(std::string_view value) {
-    return {reinterpret_cast<const std::uint8_t*>(value.data()), value.size()};
-}
+using detail::bytes;
 
 std::string copy(DomleafStringView value) {
     return value.length ? std::string(reinterpret_cast<const char*>(value.data), value.length) : std::string{};

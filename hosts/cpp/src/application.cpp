@@ -17,11 +17,8 @@
 namespace domleaf {
 namespace {
 
+using detail::bytes;
 using detail::check;
-
-DomleafStringView bytes(std::string_view text) {
-    return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
-}
 
 std::string_view text(DomleafStringView view) {
     if (view.length == 0) {

@@ -7,6 +7,10 @@
 
 namespace domleaf::detail {
 
+inline DomleafStringView bytes(std::string_view text) {
+    return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
+}
+
 void check(DomleafStatus status);
 
 struct DomScope {
