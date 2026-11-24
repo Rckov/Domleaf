@@ -265,33 +265,31 @@ impl Compiler<'_> {
                 strips.push(Strip::Attribute(node, Rc::from(name.as_str())));
                 continue;
             }
-            if let Some(target) = name.strip_prefix("bind:") {
+            let (target, result) = if let Some(target) = name.strip_prefix("bind:") {
                 strips.push(Strip::Attribute(node, Rc::from(name.as_str())));
-                let result = if attributes.iter().any(|(name, _)| name == target) {
-                    Err(format!("'{name}' conflicts with '{target}'; use only one"))
-                } else if !supports_two_way(&tag, target) {
-                    Err("bind:value requires an input, textarea or selection; bind:checked requires an input".to_owned())
-                } else {
-                    parse_placeholder(value).and_then(|placeholder| {
-                        if !placeholder.two_way && matches!(placeholder.expr, Expr::Path(path)
-                            if path.iter().map(AsRef::as_ref).eq(value.trim().split('.'))) {
-                            Ok(format!("{{{}, mode=twoway}}", value.trim()))
-                        } else {
-                            Err("a bind attribute requires a property path without braces or options".to_owned())
-                        }
-                    })
-                };
-                match result {
-                    Ok(value) => self.attribute(node, &tag, target, &value, root, path, specs, strips),
-                    Err(message) => self.problems.push(Problem {
-                        source: format!("attribute {name}"),
-                        markup: value.clone(),
-                        message,
-                    }),
+                let result = bind_template(&tag, target, value, &attributes).map(|template| {
+                    let markup = format!("{{{}, mode=twoway}}", value.trim());
+                    self.attribute(&tag, target, &markup, template)
+                });
+                (target, result)
+            } else {
+                let result = parse_template(value).map(|template| {
+                    template.and_then(|template| self.attribute(&tag, name, value, template))
+                });
+                (name.as_str(), result)
+            };
+            match result {
+                Ok(Some(kind)) => {
+                    specs.push(Spec { root, path: path.clone(), kind });
+                    strips.push(Strip::Attribute(node, Rc::from(target)));
                 }
-                continue;
+                Ok(None) => {}
+                Err(message) => self.problems.push(Problem {
+                    source: format!("attribute {name}"),
+                    markup: value.clone(),
+                    message,
+                }),
             }
-            self.attribute(node, &tag, name, value, root, path, specs, strips);
         }
 
         if let Some(markup) = invalid_click
@@ -419,30 +417,13 @@ impl Compiler<'_> {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn attribute(
         &mut self,
-        node: NodeId,
         tag: &str,
         name: &str,
         value: &str,
-        root: usize,
-        path: &[usize],
-        specs: &mut Vec<Spec>,
-        strips: &mut Vec<Strip>,
-    ) {
-        let mut template = match parse_template(value) {
-            Ok(Some(template)) => template,
-            Ok(None) => return,
-            Err(message) => {
-                self.problems.push(Problem {
-                    source: format!("attribute {name}"),
-                    markup: value.to_owned(),
-                    message,
-                });
-                return;
-            }
-        };
+        mut template: Template,
+    ) -> Option<SpecKind> {
         let supports_two_way = template.single().is_some() && supports_two_way(tag, name);
         self.validate_two_way(
             &mut template,
@@ -458,7 +439,7 @@ impl Compiler<'_> {
                     markup: value.to_owned(),
                     message: "a selection value must contain exactly one placeholder".to_owned(),
                 });
-                return;
+                return None;
             };
             SpecKind::Property {
                 placeholder: Rc::new(placeholder.clone()),
@@ -472,12 +453,7 @@ impl Compiler<'_> {
                 markup,
             }
         };
-        specs.push(Spec {
-            root,
-            path: path.to_vec(),
-            kind,
-        });
-        strips.push(Strip::Attribute(node, Rc::from(name)));
+        Some(kind)
     }
 
     fn condition(
@@ -673,6 +649,27 @@ impl Compiler<'_> {
             });
         }
     }
+}
+
+fn bind_template(
+    tag: &str,
+    target: &str,
+    value: &str,
+    attributes: &[(String, String)],
+) -> Result<Template, String> {
+    if attributes.iter().any(|(name, _)| name == target) {
+        return Err(format!("'bind:{target}' conflicts with '{target}'; use only one"));
+    }
+    if !supports_two_way(tag, target) {
+        return Err("bind:value requires an input, textarea or selection; bind:checked requires an input".to_owned());
+    }
+    let mut placeholder = parse_placeholder(value)?;
+    if placeholder.two_way || !matches!(&placeholder.expr, Expr::Path(path)
+        if path.iter().map(AsRef::as_ref).eq(value.trim().split('.'))) {
+        return Err("a bind attribute requires a property path without braces or options".to_owned());
+    }
+    placeholder.two_way = true;
+    Ok(Template { parts: vec![Part::Placeholder(placeholder)] })
 }
 
 fn supports_two_way(tag: &str, name: &str) -> bool {
