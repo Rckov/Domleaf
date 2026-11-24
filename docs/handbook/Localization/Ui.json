@@ -42,7 +42,7 @@
   "ThemeHint": ["Выберите фон для галереи, статей и панелей.","Choose the background for the gallery, articles and panels.","选择展厅、文章和面板的配色。"],
   "Light": ["Светлая","Light","浅色"],
   "Dark": ["Тёмная","Dark","深色"],
-  "PreferencesHint": ["Изменения применяются сразу и сохраняются на этом компьютере.","Changes take effect immediately and are saved on this computer.","更改会立即生效，并保存在此计算机上。"],
+  "PreferencesHint": ["Язык и тема сохраняются в settings.json рядом с приложением.","Language and theme are saved in settings.json next to the executable.","语言和主题保存在可执行文件旁的 settings.json 中。"],
   "SaveFailed": ["Не удалось сохранить настройки. Изменения действуют до закрытия приложения.","Couldn’t save settings. These changes apply until you close the app.","无法保存设置。本次更改在关闭应用前仍然有效。"],
   "ReadFailed": ["Не удалось прочитать настройки. Используются начальные значения.","Couldn’t read settings. The defaults are in use.","无法读取设置，已恢复为默认值。"]
 }

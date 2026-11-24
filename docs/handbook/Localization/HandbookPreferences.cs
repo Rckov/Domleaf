@@ -8,13 +8,11 @@ namespace Domleaf.Handbook;
 internal sealed class HandbookPreferences : INotifyPropertyChanged
 {
     private readonly string _settingsPath;
-    private string _language = "ru";
+    private string _language = "en";
     private string _theme = "light";
     private string _problem = "";
 
-    public HandbookPreferences() : this(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Domleaf", "Handbook", "settings.json")) { }
+    public HandbookPreferences() : this(Path.Combine(AppContext.BaseDirectory, "settings.json")) { }
 
     internal HandbookPreferences(string settingsPath)
     {
