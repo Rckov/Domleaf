@@ -483,6 +483,7 @@ WindowId Application::show(std::string_view uri, ModelPtr root, const WindowOpti
     if (!html) {
         throw std::runtime_error("Page not found: " + std::string(uri));
     }
+    host.verify_active();
     std::string_view markup = *html;
     if (markup.starts_with("\xef\xbb\xbf")) {
         markup.remove_prefix(3);
