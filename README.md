@@ -98,7 +98,7 @@ cmake --build --preset release
 .\out\build\release\DomleafApp.exe
 ```
 
-CMake FetchContent downloads the versioned SDK with a pinned SHA-256 and compiles the C++ wrapper. The native DLL is ready-built; Rust and a Domleaf checkout are not required. The application links `Domleaf::Cpp`. See [SDK distribution](docs/DISTRIBUTION.md) for prerequisites, Debug builds and release preparation.
+CMake FetchContent downloads the versioned SDK with a pinned SHA-256 and compiles the C++ wrapper. The native DLL is ready-built; Rust and a Domleaf checkout are not required. The application links `Domleaf::Cpp`. See the [C++ starter instructions](templates/cpp-app/README.md) for prerequisites and Debug builds.
 
 The default application loads `RCDATA` resources from the executable. Add a page and its stylesheet to the application's `.rc` file using their paths as resource identifiers:
 
@@ -147,7 +147,8 @@ From a Windows x64 checkout, run `cargo xtask build` to build the native engine 
 ## Documentation
 
 - [Markup, bindings and controls](docs/MARKUP.md)
-- [SDK distribution and releases](docs/DISTRIBUTION.md)
+- [C++ starter setup](templates/cpp-app/README.md)
+- [SDK release workflow](.github/workflows/release.yml)
 - [C++ bindings](hosts/cpp)
 - [.NET applications](#net)
 - [C API](native/include/domleaf.h)
