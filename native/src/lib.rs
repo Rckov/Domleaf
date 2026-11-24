@@ -1,3 +1,5 @@
+#![allow(non_snake_case, reason = "The cdylib target name sets the public Windows filename Domleaf.dll.")]
+
 use std::cell::RefCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::ptr;

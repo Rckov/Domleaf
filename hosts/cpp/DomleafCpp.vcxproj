@@ -17,7 +17,7 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Label="Configuration">
-    <ConfigurationType>StaticLibrary</ConfigurationType>
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
     <PlatformToolset>v145</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
     <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
@@ -27,6 +27,8 @@
   <PropertyGroup>
     <OutDir>$(MSBuildThisFileDirectory)bin\$(Configuration)\$(Platform)\</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)obj\$(Configuration)\$(Platform)\</IntDir>
+    <TargetName>Domleaf.Host</TargetName>
+    <DomleafNativeDir Condition="'$(DomleafNativeDir)' == ''">$(MSBuildThisFileDirectory)..\..\target\release</DomleafNativeDir>
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
@@ -34,15 +36,19 @@
       <WarningLevel>Level4</WarningLevel>
       <ConformanceMode>true</ConformanceMode>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
-      <PreprocessorDefinitions>NOMINMAX;WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>DOMLEAF_HOST_EXPORTS;NOMINMAX;WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>include;..\..\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
+    <Link>
+      <AdditionalDependencies>$(DomleafNativeDir)\Domleaf.dll.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\application.cpp" />
     <ClCompile Include="src\dom.cpp" />
     <ClInclude Include="src\dom_internal.hpp" />
     <ClInclude Include="include\domleaf\dom.hpp" />
+    <ClInclude Include="include\domleaf\export.hpp" />
     <ClCompile Include="src\model.cpp" />
     <ClCompile Include="src\property_model.cpp" />
     <ClInclude Include="include\domleaf\application.hpp" />
@@ -50,4 +56,7 @@
     <ClInclude Include="include\domleaf\detail\property_value.hpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="CopyDomleafEngine" AfterTargets="Build">
+    <Copy SourceFiles="$(DomleafNativeDir)\Domleaf.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

@@ -28,13 +28,13 @@ using Value = std::variant<std::monostate, bool, std::int64_t, double, std::stri
 class Model {
 public:
     virtual ~Model() = default;
-    virtual Value get(std::string_view name) const;
-    virtual void set(std::string_view name, const Value& value);
+    virtual DOMLEAF_HOST_API Value get(std::string_view name) const;
+    virtual DOMLEAF_HOST_API void set(std::string_view name, const Value& value);
     // A model is iterable when size() returns its item count and at() supplies those items.
-    virtual std::optional<std::size_t> size() const;
-    virtual Value at(std::size_t index) const;
-    virtual std::string display() const;
-    virtual bool equals(const Model& other) const;
+    virtual DOMLEAF_HOST_API std::optional<std::size_t> size() const;
+    virtual DOMLEAF_HOST_API Value at(std::size_t index) const;
+    virtual DOMLEAF_HOST_API std::string display() const;
+    virtual DOMLEAF_HOST_API bool equals(const Model& other) const;
 };
 
 class Command final : public Model {
@@ -43,7 +43,7 @@ public:
     using EventAction = std::function<void(const Value&, DomEvent&)>;
     using Predicate = std::function<bool(const Value&)>;
 
-    explicit Command(Action action, Predicate enabled = {});
+    explicit DOMLEAF_HOST_API Command(Action action, Predicate enabled = {});
     template<class Callback>
     requires std::invocable<Callback&, const Value&, DomEvent&> && (!std::invocable<Callback&, const Value&>)
     explicit Command(Callback action, Predicate enabled = {})
@@ -52,10 +52,10 @@ public:
             throw std::invalid_argument("A command requires an action.");
         }
     }
-    bool can_execute(const Value& parameter) const;
+    DOMLEAF_HOST_API bool can_execute(const Value& parameter) const;
     // Event-aware commands require the overload supplying a live DOM event.
-    void execute(const Value& parameter) const;
-    void execute(const Value& parameter, DomEvent& event) const;
+    DOMLEAF_HOST_API void execute(const Value& parameter) const;
+    DOMLEAF_HOST_API void execute(const Value& parameter, DomEvent& event) const;
 
 private:
     Action action_;
@@ -65,8 +65,8 @@ private:
 
 class Error : public std::runtime_error {
 public:
-    Error(std::uint32_t status, const std::string& message);
-    std::uint32_t status() const noexcept;
+    DOMLEAF_HOST_API Error(std::uint32_t status, const std::string& message);
+    DOMLEAF_HOST_API std::uint32_t status() const noexcept;
 
 private:
     std::uint32_t status_;
@@ -92,7 +92,7 @@ struct WindowOptions {
 // letters in the RC identifier. Percent-encoded UTF-8 paths are decoded; queries and
 // fragments are ignored. Invalid URIs and missing resources return nullopt; other loading
 // failures throw std::system_error. A custom loader can supply DLL or other resources.
-std::optional<std::string> load_embedded_resource(std::string_view uri);
+DOMLEAF_HOST_API std::optional<std::string> load_embedded_resource(std::string_view uri);
 
 // Create one application per process. Call its methods and destroy it on the creating thread
 // except where noted. Join threads calling post() before destruction.
@@ -108,39 +108,39 @@ public:
     using ProblemHandler = std::function<void(std::string_view)>;
     using ClosedHandler = std::function<void(WindowId)>;
 
-    explicit Application(ResourceLoader resources = load_embedded_resource);
-    ~Application();
+    explicit DOMLEAF_HOST_API Application(ResourceLoader resources = load_embedded_resource);
+    DOMLEAF_HOST_API ~Application();
     Application(const Application&) = delete;
     Application& operator=(const Application&) = delete;
 
     // Register each name once on the UI thread before the loop ends, including while it runs.
-    void add_component(std::string tag, Component factory);
-    void add_converter(std::string name, Converter converter);
+    DOMLEAF_HOST_API void add_component(std::string tag, Component factory);
+    DOMLEAF_HOST_API void add_converter(std::string name, Converter converter);
     // Replace or clear the handler for binding and resource errors.
-    void on_problem(ProblemHandler handler);
+    DOMLEAF_HOST_API void on_problem(ProblemHandler handler);
     // Receives windows that close individually or could not open. quit() skips this notification.
-    void on_window_closed(ClosedHandler handler);
+    DOMLEAF_HOST_API void on_window_closed(ClosedHandler handler);
 
     // The URI is both the resource to open and the base URI for relative references.
     // The engine retains the root until it closes the page or discards the pending open.
-    WindowId show(std::string_view uri, ModelPtr root = {}, const WindowOptions& options = {});
-    void close(WindowId window);
+    DOMLEAF_HOST_API WindowId show(std::string_view uri, ModelPtr root = {}, const WindowOptions& options = {});
+    DOMLEAF_HOST_API void close(WindowId window);
     // Always queued on the UI thread. Closed windows discard the callback. Document and
     // node access expire when it returns; exceptions end run() like other posted actions.
-    void update_dom(WindowId window, std::function<void(Document&)> action);
+    DOMLEAF_HOST_API void update_dom(WindowId window, std::function<void(Document&)> action);
     // Run once, returning when no windows or queued requests remain, or quit() is called.
     // Exceptions from commands, posted actions and event handlers end the loop
     // and are rethrown by run().
-    void run();
-    void quit();
+    DOMLEAF_HOST_API void run();
+    DOMLEAF_HOST_API void quit();
 
     // Notify on the UI thread. An empty property invalidates the whole object or collection.
     // A model with no references from the engine needs no notification.
-    void changed(const Model& model, std::string_view property = {});
+    DOMLEAF_HOST_API void changed(const Model& model, std::string_view property = {});
     // Queue work from any thread. An empty action throws std::invalid_argument.
     // Returns false for valid work once the UI loop has ended.
     // Accepted work still pending when the loop ends is discarded.
-    bool post(std::function<void()> action);
+    DOMLEAF_HOST_API bool post(std::function<void()> action);
 
 private:
     struct State;

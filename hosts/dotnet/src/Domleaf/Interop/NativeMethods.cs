@@ -7,7 +7,7 @@ namespace Domleaf.Interop;
 
 internal static unsafe partial class NativeMethods
 {
-    internal const string Library = "domleafnative";
+    internal const string Library = "Domleaf.dll";
 
     [LibraryImport(Library, EntryPoint = "domleaf_abi_version")]
     internal static partial uint AbiVersion();

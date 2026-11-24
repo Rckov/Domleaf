@@ -12,7 +12,7 @@ internal sealed class ObjectRegistry
     private readonly Dispatcher _dispatcher;
     private readonly Lock _gate = new();
     private readonly Dictionary<ulong, Entry> _entries = [];
-    private readonly Dictionary<object, ulong> _ids = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<object, ulong> _ids = [with(ReferenceEqualityComparer.Instance)];
     private readonly PropertyChangedEventHandler _propertyChanged;
     private readonly NotifyCollectionChangedEventHandler _collectionChanged;
     private ulong _lastId;

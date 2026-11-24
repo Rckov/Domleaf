@@ -9,17 +9,17 @@ namespace domleaf {
 // otherwise stay alive as long as the binding.
 class PropertyModel : public Model {
 public:
-    explicit PropertyModel(Application& application);
+    explicit DOMLEAF_HOST_API PropertyModel(Application& application);
     PropertyModel(const PropertyModel&) = delete;
     PropertyModel& operator=(const PropertyModel&) = delete;
 
-    Value get(std::string_view name) const override;
-    void set(std::string_view name, const Value& value) override;
+    DOMLEAF_HOST_API Value get(std::string_view name) const override;
+    DOMLEAF_HOST_API void set(std::string_view name, const Value& value) override;
 
 protected:
     // Registers a read-only command property. Notify changes to its predicate with
     // Application::changed on the returned command.
-    std::shared_ptr<Command> bind_command(std::string name, Command::Action action, Command::Predicate enabled = {});
+    DOMLEAF_HOST_API std::shared_ptr<Command> bind_command(std::string name, Command::Action action, Command::Predicate enabled = {});
     template<class Callback>
     requires std::invocable<Callback&, const Value&, DomEvent&> && (!std::invocable<Callback&, const Value&>)
     std::shared_ptr<Command> bind_command(std::string name, Callback action, Command::Predicate enabled = {}) {
@@ -74,7 +74,7 @@ private:
         Setter set;
     };
 
-    void add_property(std::string name, Getter getter, Setter setter);
+    DOMLEAF_HOST_API void add_property(std::string name, Getter getter, Setter setter);
 
     Application& application_;
     std::map<std::string, Property, std::less<>> properties_;

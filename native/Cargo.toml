@@ -7,7 +7,7 @@ rust-version = "1.91"
 publish = false
 
 [lib]
-name = "domleafnative"
+name = "Domleaf"
 crate-type = ["cdylib"]
 
 [dependencies]

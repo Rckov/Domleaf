@@ -17,8 +17,8 @@
     <ProjectReference Include="$(DomleafRoot)/hosts/dotnet/src/Domleaf/Domleaf.csproj" />
     <ProjectReference Include="$(DomleafRoot)/hosts/dotnet/src/Domleaf.Generators/Domleaf.Generators.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <None Include="$(DomleafRoot)/target/release/domleafnative.dll" Link="domleafnative.dll"
-          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="$(DomleafRoot)/target/release/Domleaf.dll" Link="Domleaf.dll"
+          CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
     <EmbeddedResource Include="Views/*.html;Views/*.css;Localization/*.json;Examples/*/Demo.html;Examples/*/Demos.css;Examples/*/Model.cs;Examples/*/Model.hpp"
                       LogicalName="$([System.String]::Copy('%(Identity)').Replace('\', '/'))" WithCulture="false" />
     <EmbeddedResource Include="$(DomleafRoot)/templates/dotnet-app/Program.cs" LogicalName="Startup.cs.txt" WithCulture="false" />

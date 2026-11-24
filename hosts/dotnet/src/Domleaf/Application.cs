@@ -12,8 +12,8 @@ namespace Domleaf;
 /// </summary>
 public sealed class Application : IDisposable
 {
-    private readonly Dictionary<string, Func<object?, object?>> _converters = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Func<ComponentContext, object>> _components = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Func<object?, object?>> _converters = [with(StringComparer.Ordinal)];
+    private readonly Dictionary<string, Func<ComponentContext, object>> _components = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Dictionary<ulong, Window> _windows = [];
     private readonly Dictionary<ulong, Action<Document>> _domUpdates = [];
     private ulong _lastDomRequest;

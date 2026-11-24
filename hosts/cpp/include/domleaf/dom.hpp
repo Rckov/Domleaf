@@ -1,5 +1,7 @@
 #pragma once
 
+#include <domleaf/export.hpp>
+
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -21,24 +23,24 @@ class DomEvent;
 class Node {
 public:
     bool operator==(const Node& other) const = default;
-    std::optional<Node> query_selector(std::string_view selector) const;
-    std::vector<Node> query_selector_all(std::string_view selector) const;
-    std::optional<Node> parent() const;
-    std::vector<Node> children() const;
-    std::string tag() const;
-    std::string text() const;
-    void set_text(std::string_view text) const;
-    std::optional<std::string> attribute(std::string_view name) const;
-    void set_attribute(std::string_view name, std::string_view value) const;
-    void remove_attribute(std::string_view name) const;
-    void append(const Node& child) const;
-    void insert_before(const Node& child, const Node& before) const;
-    void remove() const;
-    void focus() const;
-    Rect rect() const;
-    Point scroll_position() const;
-    void scroll_to(double x, double y) const;
-    void scroll_into_view() const;
+    DOMLEAF_HOST_API std::optional<Node> query_selector(std::string_view selector) const;
+    DOMLEAF_HOST_API std::vector<Node> query_selector_all(std::string_view selector) const;
+    DOMLEAF_HOST_API std::optional<Node> parent() const;
+    DOMLEAF_HOST_API std::vector<Node> children() const;
+    DOMLEAF_HOST_API std::string tag() const;
+    DOMLEAF_HOST_API std::string text() const;
+    DOMLEAF_HOST_API void set_text(std::string_view text) const;
+    DOMLEAF_HOST_API std::optional<std::string> attribute(std::string_view name) const;
+    DOMLEAF_HOST_API void set_attribute(std::string_view name, std::string_view value) const;
+    DOMLEAF_HOST_API void remove_attribute(std::string_view name) const;
+    DOMLEAF_HOST_API void append(const Node& child) const;
+    DOMLEAF_HOST_API void insert_before(const Node& child, const Node& before) const;
+    DOMLEAF_HOST_API void remove() const;
+    DOMLEAF_HOST_API void focus() const;
+    DOMLEAF_HOST_API Rect rect() const;
+    DOMLEAF_HOST_API Point scroll_position() const;
+    DOMLEAF_HOST_API void scroll_to(double x, double y) const;
+    DOMLEAF_HOST_API void scroll_into_view() const;
 
 private:
     friend class Document;
@@ -56,13 +58,13 @@ private:
 // use CSS pixels; geometry describes the latest layout, not unlaid-out mutations.
 class Document {
 public:
-    std::optional<Node> query_selector(std::string_view selector) const;
-    std::vector<Node> query_selector_all(std::string_view selector) const;
-    Node create_element(std::string_view tag) const;
-    Node create_text(std::string_view text) const;
-    void clear_focus() const;
-    Point scroll_position() const;
-    void scroll_to(double x, double y) const;
+    DOMLEAF_HOST_API std::optional<Node> query_selector(std::string_view selector) const;
+    DOMLEAF_HOST_API std::vector<Node> query_selector_all(std::string_view selector) const;
+    DOMLEAF_HOST_API Node create_element(std::string_view tag) const;
+    DOMLEAF_HOST_API Node create_text(std::string_view text) const;
+    DOMLEAF_HOST_API void clear_focus() const;
+    DOMLEAF_HOST_API Point scroll_position() const;
+    DOMLEAF_HOST_API void scroll_to(double x, double y) const;
 
 private:
     friend class DomEvent;
@@ -85,12 +87,12 @@ public:
     double pressure = 0, tangential_pressure = 0, tilt_x = 0, tilt_y = 0, twist = 0, altitude = 0, azimuth = 0;
     bool cancelable = false, repeat = false, is_composing = false, is_primary = false;
 
-    Document document() const;
-    Node target() const;
-    Node current_target() const;
-    bool default_prevented() const;
+    DOMLEAF_HOST_API Document document() const;
+    DOMLEAF_HOST_API Node target() const;
+    DOMLEAF_HOST_API Node current_target() const;
+    DOMLEAF_HOST_API bool default_prevented() const;
     // Has no effect for a noncancelable event. Throws if used after the callback.
-    void prevent_default() const;
+    DOMLEAF_HOST_API void prevent_default() const;
 
 private:
     friend class detail::DomAccess;

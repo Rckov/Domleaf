@@ -1,0 +1,12 @@
+<Project>
+  <!-- Older SDK packages published the managed host at the native DLL's path. -->
+  <Target Name="DomleafCopyNativeRuntime" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Condition="'%(ResolvedFileToPublish.NuGetPackageId)' == 'Domleaf'
+                                    and '%(ResolvedFileToPublish.AssetType)' == 'native'
+                                    and '%(ResolvedFileToPublish.RelativePath)' == 'Domleaf.dll'">
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>

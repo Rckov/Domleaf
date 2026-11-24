@@ -258,7 +258,8 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         HostCallbacks host = From(userData);
         try
         {
-            Dictionary<string, string> values = new((int)attributesLength, StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, string> values =
+                [with(capacity: (int)attributesLength, comparer: StringComparer.OrdinalIgnoreCase)];
             for (nuint index = 0; index < attributesLength; index++)
             {
                 values[ValueMarshaller.Decode(attributes[index].Name)] = ValueMarshaller.Decode(attributes[index].Value);
