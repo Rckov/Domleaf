@@ -42,15 +42,26 @@ internal static class SourceHighlighter
         """,
         RegexOptions.IgnorePatternWhitespace);
 
-    private static readonly HashSet<string> Keywords = new(
-        ("abstract as auto break case catch class const constexpr continue default delegate do else " +
-         "enum event explicit extern false field final for foreach get if include init inline interface " +
-         "internal is namespace new noexcept null nullptr operator out override params partial pragma " +
-         "private protected public readonly record ref required return sealed set sizeof static struct " +
-         "switch template this throw true try typedef typename using var virtual void while").Split(' '));
-    private static readonly HashSet<string> Types = new(
-        ("bool byte char decimal double float int long object short string uint ulong unsigned ushort " +
-         "int64_t size_t shared_ptr optional vector string_view").Split(' '));
+    private static readonly HashSet<string> Keywords =
+    [
+        with(comparer: StringComparer.Ordinal),
+        "abstract", "as", "auto", "break", "case", "catch", "class", "closed", "const", "constexpr",
+        "continue", "default", "delegate", "do", "else", "enum", "event", "explicit", "extern", "false",
+        "field", "final", "for", "foreach", "get", "if", "include", "init", "inline", "interface",
+        "internal", "is", "namespace", "new", "noexcept", "null", "nullptr", "operator", "out", "override",
+        "params", "partial", "pragma", "private", "protected", "public", "readonly", "record", "ref",
+        "required", "return", "sealed", "set", "sizeof", "static", "struct", "switch", "template",
+        "this", "throw", "true", "try", "typedef", "typename", "union", "using", "var", "virtual",
+        "void", "while", "with"
+    ];
+
+    private static readonly HashSet<string> Types =
+    [
+        with(comparer: StringComparer.Ordinal),
+        "bool", "byte", "char", "decimal", "double", "float", "int", "long", "object", "short", "string",
+        "uint", "ulong", "unsigned", "ushort", "int64_t", "size_t", "shared_ptr", "optional", "vector",
+        "string_view"
+    ];
 
     internal static SourceLine[] Highlight(string text, string language)
     {

@@ -5,14 +5,14 @@ namespace Domleaf.Handbook;
 
 internal static class HandbookLocalization
 {
-    private sealed record DemoCatalog(
+    internal sealed record DemoCatalog(
         Dictionary<string, Dictionary<string, string>> Captions,
         Dictionary<string, DisplayValues> DisplayValues);
 
-    private sealed record DisplayValues(string[] Paths, Dictionary<string, Dictionary<string, string>> Values);
+    internal sealed record DisplayValues(string[] Paths, Dictionary<string, Dictionary<string, string>> Values);
 
-    private static readonly DemoCatalog Catalog = JsonSerializer.Deserialize<DemoCatalog>(
-        HandbookResources.Source("Localization/Demos.json"), JsonSerializerOptions.Web)
+    private static readonly DemoCatalog Catalog = JsonSerializer.Deserialize(
+        HandbookResources.Source("Localization/Demos.json"), HandbookJsonContext.Default.DemoCatalog)
         ?? throw new InvalidDataException("The demo translation catalog is empty.");
 
     private static readonly Regex ComponentTag = new("""(?<=<component name=")demo-[a-z]+(?=")""");

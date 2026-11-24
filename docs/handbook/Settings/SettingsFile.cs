@@ -10,8 +10,6 @@ internal sealed record HandbookSettings(string Language = "en", string Theme = "
 
 internal sealed class SettingsFile(string path)
 {
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-
     internal HandbookSettings Load()
     {
         try
@@ -44,7 +42,7 @@ internal sealed class SettingsFile(string path)
         try
         {
             using (stream)
-                JsonSerializer.Serialize(stream, settings, JsonOptions);
+                JsonSerializer.Serialize(stream, settings, HandbookJsonContext.Default.HandbookSettings);
 
             File.Move(temporary, path, overwrite: true);
         }

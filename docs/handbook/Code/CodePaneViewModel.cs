@@ -1,6 +1,4 @@
-﻿using System.Runtime.InteropServices;
-using System.Windows.Forms;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Domleaf.Handbook;
@@ -58,15 +56,7 @@ internal sealed class CodePaneViewModel : ObservableObject
             return;
         }
 
-        try
-        {
-            Clipboard.SetText(file.Text);
-            SetCopyLabel("Copied");
-        }
-        catch (ExternalException)
-        {
-            SetCopyLabel("ClipboardBusy");
-        }
+        SetCopyLabel(ClipboardText.TryCopy(file.Text) ? "Copied" : "ClipboardBusy");
     }
 
     private void SetCopyLabel(string key) => SetProperty(ref _copyLabelKey, key, nameof(CopyLabel));
