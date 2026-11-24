@@ -179,7 +179,7 @@ DOM writes do not write model properties, emit input events or compile new bindi
 
 - `<template each="item in Items">` repeats its content for every item.
 - Whitespace, including line breaks and tabs, may separate the variable, `in` and the collection expression. The variable cannot be `true`, `false` or `null`.
-- Rows are reused by position. A row that gets a different item updates in place. If reading the new item's bound text field fails, the editor is cleared and the application receives a binding problem. A later successful read fills the field again.
+- Rows are reused by position. A row that gets a different item updates in place. If evaluating bound text or a text field for the new item fails, the affected text or field is cleared and the application receives a binding problem. A later successful read restores its value.
 - `virtualize item-height="40"` on an `each` template creates only the rows near the visible area. The template must hold one element, and every row must be `item-height` CSS pixels tall.
 - Whitespace and comments around that element do not count as extra rows.
 - `<template if="Condition">` shows its content only while the condition is true. Existing templates with `if="{Condition}"` also work.

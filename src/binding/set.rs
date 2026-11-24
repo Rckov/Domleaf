@@ -1122,9 +1122,9 @@ impl BindingSet {
                         apply(document, &binding, checked.then_some(""));
                     }
                     Readback::EditedText { .. } => binding.applied = None,
-                    Readback::Model if binding.row_changed && name == Some("value")
+                    Readback::Model if binding.row_changed && (name.is_none() || name == Some("value")
                         && document.get_node(binding.node).and_then(|node| node.element_data())
-                            .is_some_and(|element| element.is_text_input()) =>
+                            .is_some_and(|element| element.is_text_input())) =>
                     {
                         apply(document, &binding, Some(""));
                         binding.applied = None;
