@@ -4,7 +4,7 @@ use std::thread::{self, ThreadId};
 use domleaf_core::{DomAccess, Event};
 
 use crate::{
-    CallError, EngineBytes, EngineStringView, DOMLEAF_STATUS_WRONG_THREAD, call, read_text,
+    CallError, EngineBytes, EngineStringView, DOMLEAF_STATUS_WRONG_THREAD, call, owned_bytes, read_text,
 };
 
 pub struct EngineDocument {
@@ -120,11 +120,6 @@ unsafe fn access<'a>(document: *mut EngineDocument) -> Result<&'a mut DomAccess<
     Ok(unsafe { &mut *document.access.cast::<DomAccess<'a>>() })
 }
 
-fn bytes(value: String) -> EngineBytes {
-    let value = value.into_bytes().into_boxed_slice();
-    EngineBytes { length: value.len(), data: Box::into_raw(value).cast() }
-}
-
 fn nodes(value: Vec<u64>) -> EngineNodes {
     let value = value.into_boxed_slice();
     EngineNodes { length: value.len(), data: Box::into_raw(value).cast() }
@@ -199,7 +194,7 @@ pub unsafe extern "C" fn domleaf_dom_tag(
 ) -> u32 {
     call(|| {
         let document = unsafe { access(document) }?;
-        unsafe { output(result, || document.tag(node).map(bytes)) }
+        unsafe { output(result, || document.tag(node).map(owned_bytes)) }
     })
 }
 
@@ -211,7 +206,7 @@ pub unsafe extern "C" fn domleaf_dom_get_text(
 ) -> u32 {
     call(|| {
         let document = unsafe { access(document) }?;
-        unsafe { output(result, || document.text(node).map(bytes)) }
+        unsafe { output(result, || document.text(node).map(owned_bytes)) }
     })
 }
 
@@ -241,7 +236,7 @@ pub unsafe extern "C" fn domleaf_dom_get_attribute(
         let value = unsafe { access(document)?.attribute(node, &read_text(name)?) }.map_err(CallError::failure)?;
         unsafe {
             found.write(u8::from(value.is_some()));
-            result.write(bytes(value.unwrap_or_default()));
+            result.write(owned_bytes(value.unwrap_or_default()));
         }
         Ok(())
     })

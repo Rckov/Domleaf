@@ -46,6 +46,11 @@ pub struct EngineBytes {
     pub length: usize,
 }
 
+fn owned_bytes(value: String) -> EngineBytes {
+    let bytes = value.into_bytes().into_boxed_slice();
+    EngineBytes { length: bytes.len(), data: Box::into_raw(bytes).cast() }
+}
+
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct EngineStringView {
@@ -248,17 +253,12 @@ pub extern "C" fn domleaf_last_error_message() -> EngineBytes {
     let message = LAST_ERROR
         .with(|slot| slot.borrow().clone())
         .unwrap_or_default();
-    let bytes = message.into_bytes().into_boxed_slice();
-    let length = bytes.len();
-    EngineBytes {
-        data: Box::into_raw(bytes).cast::<u8>(),
-        length,
-    }
+    owned_bytes(message)
 }
 
 /// # Safety
 ///
-/// `bytes` must come from `domleaf_last_error_message` and be freed once.
+/// `bytes` must be an owned byte buffer returned by this library and be freed once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_bytes_free(bytes: EngineBytes) {
     if !bytes.data.is_null() {
