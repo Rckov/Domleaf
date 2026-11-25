@@ -8,8 +8,8 @@ internal sealed record SourceTab(string Value, string Label);
 [BindableModel]
 internal sealed class SourceWorkspaceViewModel : ObservableObject
 {
-    private readonly Dictionary<Topic, TopicSources> _sources = [];
     private TopicSources? _current;
+    private SourceFile? _fragment;
     private string _markupTab = "fragment";
 
     internal SourceWorkspaceViewModel(SettingsViewModel preferences)
@@ -19,6 +19,7 @@ internal sealed class SourceWorkspaceViewModel : ObservableObject
     }
 
     public SettingsViewModel Preferences { get; }
+    public ArticleGuide? Guide { get; private set; }
     public SourceTab[] MarkupTabs { get; private set; }
     public SourceTab[] HostTabs { get; } = [new("cs", "C#"), new("cpp", "C++")];
     public bool IsDemo => _current?.Html is not null;
@@ -28,7 +29,7 @@ internal sealed class SourceWorkspaceViewModel : ObservableObject
     {
         "css" => _current?.Stylesheet,
         "html" => _current?.Html,
-        _ => _current?.Fragment
+        _ => _fragment
     };
 
     public string MarkupTab
@@ -61,32 +62,38 @@ internal sealed class SourceWorkspaceViewModel : ObservableObject
             if (SetProperty(ref field, value))
             {
                 OnPropertyChanged(nameof(HostFile));
+                RefreshGuide();
             }
         }
     } = "cs";
 
     internal void Open(Topic topic)
     {
-        if (!_sources.TryGetValue(topic, out TopicSources? sources))
-        {
-            sources = TopicSources.Load(topic);
-            _sources.Add(topic, sources);
-        }
-
-        sources.Localize(Preferences);
-        _current = sources;
+        _current = TopicSources.Load(topic);
         SetProperty(ref _markupTab, topic.Key == "Moire" ? "css" : "fragment", nameof(MarkupTab));
+        RefreshArticle();
         OnPropertyChanged(nameof(IsDemo));
-        OnPropertyChanged(nameof(MarkupFile));
         OnPropertyChanged(nameof(HostFile));
     }
 
     internal void RefreshLanguage()
     {
-        _current?.Localize(Preferences);
         MarkupTabs = CreateMarkupTabs();
         OnPropertyChanged(nameof(MarkupTabs));
+        RefreshArticle();
+    }
+
+    private void RefreshArticle()
+    {
+        _fragment = _current?.CreateFragment(Preferences.Ui);
         OnPropertyChanged(nameof(MarkupFile));
+        RefreshGuide();
+    }
+
+    private void RefreshGuide()
+    {
+        Guide = _current is null ? null : new ArticleGuide(_current.Topic, Preferences.Ui, Preferences.Language, Language == "cs");
+        OnPropertyChanged(nameof(Guide));
     }
 
     private SourceTab[] CreateMarkupTabs() =>

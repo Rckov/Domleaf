@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{Language}">
+<html lang="{Preferences.Language}">
 <head>
     <meta charset="utf-8">
     <title>Domleaf</title>
@@ -134,7 +134,7 @@
                     <div class="gallery-intro">
                         <h1>{Preferences.Ui.GalleryTitle}</h1>
                         <p class="lead">{Preferences.Ui.GalleryIntro}</p>
-                        <button class="primary" on:click="OpenPaletteCommand" on:keydown="ActivateButton(OpenPaletteCommand)">{Preferences.Ui.PosterArticle} <span aria-hidden="true">↗</span></button>
+                        <button class="primary" on:click="OpenTopicCommand(Palette)" on:keydown="ActivateButton(Palette)">{Preferences.Ui.PosterArticle} <span aria-hidden="true">↗</span></button>
                     </div>
                     <demo-palette class="cover"></demo-palette>
                 </div>
@@ -169,7 +169,7 @@
                                                     <code>{entry.Api}</code>
                                                 </header>
                                                 <div class="catalog-stage demo">
-                                                    <example-preview key="{entry.Key}" language="{Language}"></example-preview>
+                                                    <example-preview key="{entry.Key}"></example-preview>
                                                     <template if="entry.Key == 'Focus'">
                                                         <p class="catalog-hint">{Preferences.Ui.FocusHint}</p>
                                                     </template>
@@ -237,7 +237,7 @@
                 <template if="CurrentTopic.HasDemo">
                     <section class="workbench" data-studio="{CurrentTopic.Key == 'Palette'}">
                         <div class="live demo">
-                            <example-preview key="{CurrentTopic.Key}" language="{Language}"></example-preview>
+                            <example-preview key="{CurrentTopic.Key}"></example-preview>
                         </div>
                         <div class="binding-notes">
                             <h2>{Preferences.Ui.HowItWorks}</h2>
@@ -254,9 +254,9 @@
                 <p class="prose">{CurrentTopic.Difference}</p>
                 <template if="CurrentTopic.HasDemo">
                     <h2 class="subhead">{Preferences.Ui.Integration}</h2>
-                    <p class="prose">{Guide.Setup}</p>
-                    <pre class="wiring">{Guide.Markup}</pre>
-                    <pre class="wiring">{Guide.Registration}</pre>
+                    <p class="prose">{Sources.Guide.Setup}</p>
+                    <pre class="wiring">{Sources.Guide.Markup}</pre>
+                    <pre class="wiring">{Sources.Guide.Registration}</pre>
                 </template>
                 <template if="CurrentTopic.Key == 'Window'">
                     <h2 class="subhead">{Preferences.Ui.FrameTitle}</h2>
@@ -265,13 +265,13 @@
                         <tab-control>
                             <tab-list aria-label="{Preferences.Ui.FrameTitle}">
                                 <tab-item value="html">HTML</tab-item>
-                                <tab-item value="host">{Guide.FrameHost.Language == 'cs' ? 'C#' : 'C++'}</tab-item>
+                                <tab-item value="host">{Sources.Guide.FrameHost.Language == 'cs' ? 'C#' : 'C++'}</tab-item>
                             </tab-list>
                             <tab-panel value="html">
-                                <code-pane ui="{Preferences.Ui}" file="{Guide.FrameHtml}"></code-pane>
+                                <code-pane ui="{Preferences.Ui}" file="{Sources.Guide.FrameHtml}"></code-pane>
                             </tab-panel>
                             <tab-panel value="host">
-                                <code-pane ui="{Preferences.Ui}" file="{Guide.FrameHost}"></code-pane>
+                                <code-pane ui="{Preferences.Ui}" file="{Sources.Guide.FrameHost}"></code-pane>
                             </tab-panel>
                         </tab-control>
                     </section>

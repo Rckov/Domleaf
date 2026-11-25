@@ -50,9 +50,10 @@ internal sealed class SettingsFile(string path)
 
             File.Move(temporary, path, overwrite: true);
         }
-        finally
+        catch
         {
             File.Delete(temporary);
+            throw;
         }
     }
 

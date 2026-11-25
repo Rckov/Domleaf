@@ -2,12 +2,12 @@
     <template>
         <div class="demo-pair">
             <tab-control class="demo-field" bind:value="Section">
-                <tab-list aria-label="Часть приложения">
-                    <tab-item value="view">Представление</tab-item>
-                    <tab-item value="model">Модель</tab-item>
+                <tab-list aria-label="{'Часть приложения' | tabsText}">
+                    <tab-item value="view">{'Представление' | tabsText}</tab-item>
+                    <tab-item value="model">{'Модель' | tabsText}</tab-item>
                 </tab-list>
-                <tab-panel value="view">HTML описывает структуру окна.</tab-panel>
-                <tab-panel value="model">Модель хранит данные окна.</tab-panel>
+                <tab-panel value="view">{'HTML описывает структуру окна.' | tabsText}</tab-panel>
+                <tab-panel value="model">{'Модель хранит данные окна.' | tabsText}</tab-panel>
             </tab-control>
             <div class="demo-readout">
                 <span class="property">Section</span>

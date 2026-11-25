@@ -1,14 +1,14 @@
 <component name="demo-selection">
     <template>
         <div class="demo-pair">
-            <list-box class="demo-field" aria-label="Раздел" bind:value="Choice">
+            <list-box class="demo-field" aria-label="{'Раздел' | selectionText}" bind:value="Choice">
                 <template each="item in Items">
-                    <list-item>{item}</list-item>
+                    <list-item>{item | selectionText}</list-item>
                 </template>
             </list-box>
             <div class="demo-readout">
                 <span class="property">Choice</span>
-                <strong>{Choice}</strong>
+                <strong>{Choice | selectionText}</strong>
             </div>
         </div>
     </template>

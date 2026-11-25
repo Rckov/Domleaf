@@ -1,71 +1,51 @@
-﻿using System.ComponentModel;
-using CommunityToolkit.Mvvm.ComponentModel;
-
-namespace Domleaf.Handbook;
+﻿namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class ArticleGuide : ObservableObject
+internal sealed class ArticleGuide(Topic topic, UiText ui, string language, bool csharp)
 {
     private static readonly SourceFile s_cSharpFrame = new("Program.cs", "Chrome = WindowChrome.Custom,", "cs");
-    private static readonly SourceFile s_cppFrame = new("main.cpp", """
-        domleaf::WindowOptions options;
-        options.title = "Domleaf App";
-        options.width = 720;
-        options.height = 480;
-        options.chrome = domleaf::WindowChrome::custom;
-        app.show("memory:/Views/MainView.html", std::make_shared<Greeting>(app), options);
-        """, "cpp");
+    private static readonly SourceFile s_cppFrame = new("main.cpp", ".chrome = domleaf::WindowChrome::custom,", "cpp");
 
-    private readonly SettingsViewModel _preferences;
-    private readonly SourceWorkspaceViewModel _sources;
-    private Topic? _topic;
-
-    internal ArticleGuide(SettingsViewModel preferences, SourceWorkspaceViewModel sources)
-    {
-        _preferences = preferences;
-        _sources = sources;
-        FrameHtml = BuildFrameHtml();
-        preferences.PropertyChanged += OnPreferencesChanged;
-        sources.PropertyChanged += OnSourceChanged;
-    }
-
-    private UiText Ui => _preferences.Ui;
-    private bool ShowCSharp => _sources.Language == "cs";
-
-    public SourceFile FrameHtml { get; private set; }
-    public SourceFile FrameHost => ShowCSharp ? s_cSharpFrame : s_cppFrame;
+    public SourceFile FrameHost => csharp ? s_cSharpFrame : s_cppFrame;
+    public SourceFile FrameHtml => field ??= new("MainView.html", $"""
+        <header style="display: flex; align-items: center">
+            <span data-window-drag style="flex: 1; padding: 8px">Domleaf</span>
+            <button data-window-action="minimize" aria-label="{ui["Minimize"]}">−</button>
+            <button data-window-action="maximize" aria-label="{ui["Maximize"]}">□</button>
+            <button data-window-action="close" aria-label="{ui["Close"]}">×</button>
+        </header>
+        """, "html");
 
     public string Registration
     {
         get
         {
-            if (_topic is not { HasDemo: true } topic)
+            if (!topic.HasDemo)
             {
                 return "";
             }
 
-            if (ShowCSharp)
-            {
-                string arguments = topic.Key == "Dispatch" ? "application" : "";
-                return $"application.AddComponent(\"{topic.Tag}\", _ => new Domleaf.Handbook.{topic.Key}Model({arguments}));";
-            }
-
-            return $$"""
-                app.add_component("{{topic.Tag}}", [&app](const domleaf::Application::Attributes&) {
-                    return std::make_shared<{{topic.Key}}Model>(app);
-                });
-                """;
+            string constructorArgument = topic.Key == "Dispatch" ? "application" : "";
+            string component = csharp
+                ? $"application.AddComponent(\"{topic.Tag}\", _ => new Domleaf.Handbook.{topic.Key}Model({constructorArgument}));"
+                : $$"""
+                    app.add_component("{{topic.Tag}}", [&app](const domleaf::Application::Attributes&) {
+                        return std::make_shared<{{topic.Key}}Model>(app);
+                    });
+                    """;
+            string converter = DemoCaptions.Registration(topic.Key, language, csharp);
+            return $"{component}\n\n{converter}";
         }
     }
 
-    public string Markup => _topic is null ? "" : $"""
-        <!-- {Ui["InsideHead"]} -->
+    public string Markup => $"""
+        <!-- {ui["InsideHead"]} -->
         <link rel="stylesheet" href="Demos.css">
         <link rel="component" href="Demo.html">
 
-        <!-- {Ui["InsideBody"]} -->
+        <!-- {ui["InsideBody"]} -->
         <div class="demo">
-            <{_topic.Tag}></{_topic.Tag}>
+            <{topic.Tag}></{topic.Tag}>
         </div>
         """;
 
@@ -73,50 +53,8 @@ internal sealed class ArticleGuide : ObservableObject
     {
         get
         {
-            string hint = Ui["MarkupSetup"] + " " + Ui[ShowCSharp ? "CSharpSetup" : "CppSetup"];
-            return ShowCSharp && _topic?.Key != "Focus" ? hint + " " + Ui["ToolkitSetup"] : hint;
+            string hint = $"{ui["MarkupSetup"]} {ui[csharp ? "CSharpSetup" : "CppSetup"]}";
+            return csharp && topic.Key != "Focus" ? $"{hint} {ui["ToolkitSetup"]}" : hint;
         }
-    }
-
-    internal void Open(Topic topic)
-    {
-        _topic = topic;
-        OnPropertyChanged(nameof(Registration));
-        OnPropertyChanged(nameof(Markup));
-        OnPropertyChanged(nameof(Setup));
-    }
-
-    private SourceFile BuildFrameHtml() => new("MainView.html", $"""
-        <header style="display: flex; align-items: center">
-            <span data-window-drag style="flex: 1; padding: 8px">Domleaf</span>
-            <button data-window-action="minimize" aria-label="{Ui["Minimize"]}">−</button>
-            <button data-window-action="maximize" aria-label="{Ui["Maximize"]}">□</button>
-            <button data-window-action="close" aria-label="{Ui["Close"]}">×</button>
-        </header>
-        """, "html");
-
-    private void OnPreferencesChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName != nameof(SettingsViewModel.Language))
-        {
-            return;
-        }
-
-        FrameHtml = BuildFrameHtml();
-        OnPropertyChanged(nameof(FrameHtml));
-        OnPropertyChanged(nameof(Markup));
-        OnPropertyChanged(nameof(Setup));
-    }
-
-    private void OnSourceChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName != nameof(SourceWorkspaceViewModel.Language))
-        {
-            return;
-        }
-
-        OnPropertyChanged(nameof(Registration));
-        OnPropertyChanged(nameof(Setup));
-        OnPropertyChanged(nameof(FrameHost));
     }
 }

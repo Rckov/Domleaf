@@ -1,42 +1,15 @@
 ﻿namespace Domleaf.Handbook;
 
-internal sealed class TopicSources
+internal sealed record TopicSources(
+    Topic Topic,
+    SourceFile CSharp,
+    SourceFile Cpp,
+    SourceFile? Html = null,
+    SourceFile? Stylesheet = null)
 {
-    private static readonly Lazy<SourceFile> s_sharedStylesheet = new(() =>
-        Read("Demos.css", "Views/Demos.css", "css"));
-
-    private readonly Topic _topic;
-    private readonly string? _originalHtml;
-    private string? _language;
-
-    private TopicSources(Topic topic, SourceFile csharp, SourceFile cpp,
-                         string? originalHtml = null, SourceFile? stylesheet = null)
-    {
-        _topic = topic;
-        _originalHtml = originalHtml;
-        CSharp = csharp;
-        Cpp = cpp;
-        Stylesheet = stylesheet;
-    }
-
-    internal SourceFile CSharp { get; }
-    internal SourceFile Cpp { get; }
-    internal SourceFile? Stylesheet { get; }
-    internal SourceFile? Fragment { get; private set; }
-    internal SourceFile? Html { get; private set; }
-
-    internal void Localize(SettingsViewModel preferences)
-    {
-        if (_originalHtml is null || _language == preferences.Language)
-        {
-            return;
-        }
-
-        string html = HandbookLocalization.DemoHtml(_originalHtml, preferences.Language);
-        Html = new SourceFile("Demo.html", html, "html");
-        Fragment = new SourceFile($"Demo.html · {preferences.Ui["ExcerptSuffix"]}", _topic.Excerpt(html), "html");
-        _language = preferences.Language;
-    }
+    internal SourceFile? CreateFragment(UiText ui) => Html is null
+        ? null
+        : new SourceFile($"Demo.html · {ui["ExcerptSuffix"]}", Topic.Excerpt(Html.Text), "html");
 
     internal static TopicSources Load(Topic topic)
     {
@@ -44,26 +17,23 @@ internal sealed class TopicSources
         {
             return topic.Key switch
             {
-                "Window" => new TopicSources(topic,
+                "Window" => new(topic,
                     Read("Program.cs", "Startup.cs.txt", "cs"),
                     Read("main.cpp", "Startup.cpp.txt", "cpp")),
-                "Resources" => new TopicSources(topic,
+                "Resources" => new(topic,
                     Read("StarterApp.1.csproj", "Resources.csproj.txt", "html"),
                     Read("views.rc", "Resources.rc.txt", "cpp")),
                 _ => throw new InvalidDataException($"Unknown reference topic '{topic.Key}'.")
             };
         }
 
-        string path = $"Examples/{topic.Key}/";
-        SourceFile stylesheet = topic.Key is "Palette" or "Moire"
-            ? Read("Demos.css", path + "Demos.css", "css")
-            : s_sharedStylesheet.Value;
-
+        string directory = $"Examples/{topic.Key}/";
+        string stylesheet = topic.Key is "Palette" or "Moire" ? directory + "Demos.css" : "Views/Demos.css";
         return new TopicSources(topic,
-            Read("Model.cs", path + "Model.cs", "cs"),
-            Read("Model.hpp", path + "Model.hpp", "cpp"),
-            HandbookResources.Source(path + "Demo.html"),
-            stylesheet);
+            Read("Model.cs", directory + "Model.cs", "cs"),
+            Read("Model.hpp", directory + "Model.hpp", "cpp"),
+            Read("Demo.html", directory + "Demo.html", "html"),
+            Read("Demos.css", stylesheet, "css"));
     }
 
     private static SourceFile Read(string name, string path, string language) =>

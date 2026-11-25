@@ -18,12 +18,10 @@ internal sealed partial class HandbookViewModel : ObservableObject
         _catalog = catalog;
         Preferences = preferences;
         Sources = new SourceWorkspaceViewModel(preferences);
-        Guide = new ArticleGuide(preferences, Sources);
         Results = catalog.Topics;
         GallerySection = catalog.GalleryGroups[0].Key;
 
         OpenTopicCommand = new RelayCommand<Topic>(OpenTopic);
-        OpenPaletteCommand = new RelayCommand(() => OpenTopic(catalog["Palette"]));
         ShowGalleryCommand = new RelayCommand(() => ShowCatalog(index: false));
         ShowIndexCommand = new RelayCommand(() => ShowCatalog(index: true));
         ShowSettingsCommand = new RelayCommand(ShowSettings);
@@ -32,15 +30,14 @@ internal sealed partial class HandbookViewModel : ObservableObject
     }
 
     internal event Action? PageChanged;
-    internal SourceWorkspaceViewModel Sources { get; }
 
+    public SourceWorkspaceViewModel Sources { get; }
     public SettingsViewModel Preferences { get; }
-    public ArticleGuide Guide { get; }
+    public Topic Palette => _catalog["Palette"];
     public Topic Moire => _catalog["Moire"];
     public TopicGroup[] Groups => _catalog.Groups;
     public TopicGroup[] GalleryGroups => _catalog.GalleryGroups;
     public Topic[] Results { get; private set; }
-    public string Language => Preferences.Language;
 
     [ObservableProperty]
     public partial string GallerySection { get; set; }
@@ -54,31 +51,23 @@ internal sealed partial class HandbookViewModel : ObservableObject
     private bool AtCatalog => !IsSettingsOpen && _article is null && !HasQuery;
     private bool HasQuery => !string.IsNullOrWhiteSpace(Query);
 
-    public string BackLabel => Preferences.Ui[IsSettingsOpen && _article is not null ? "BackToArticle" :
-        HasQuery ? "BackToResults" : _returnToIndex ? "BackToIndex" : "BackToGallery"];
+    public string BackLabel => Preferences.Ui[HasQuery ? "BackToResults" : _returnToIndex ? "BackToIndex" : "BackToGallery"];
 
     public string Query
     {
         get => _query;
         set
         {
-            if (_query == value)
+            if (_query != value)
             {
-                return;
+                ShowCatalog(_returnToIndex, value);
             }
-
-            _query = value;
-            Results = _catalog.Search(value);
-            _article = null;
-            IsSettingsOpen = false;
-            NotifyPageChanged();
         }
     }
 
     public string Problem { get; private set => SetProperty(ref field, value); } = "";
 
     public IRelayCommand<Topic> OpenTopicCommand { get; }
-    public IRelayCommand OpenPaletteCommand { get; }
     public IRelayCommand ShowGalleryCommand { get; }
     public IRelayCommand ShowIndexCommand { get; }
     public IRelayCommand ShowSettingsCommand { get; }
@@ -114,17 +103,16 @@ internal sealed partial class HandbookViewModel : ObservableObject
         }
 
         Sources.Open(topic);
-        Guide.Open(topic);
         _article = topic;
         IsSettingsOpen = false;
         NotifyPageChanged();
     }
 
-    private void ShowCatalog(bool index)
+    private void ShowCatalog(bool index, string query = "")
     {
         _returnToIndex = index;
-        _query = "";
-        Results = _catalog.Topics;
+        _query = query;
+        Results = _catalog.Search(query);
         _article = null;
         IsSettingsOpen = false;
         NotifyPageChanged();
@@ -164,7 +152,6 @@ internal sealed partial class HandbookViewModel : ObservableObject
 
         _catalog.RefreshLanguage();
         Sources.RefreshLanguage();
-        OnPropertyChanged(nameof(Language));
         OnPropertyChanged(nameof(BackLabel));
     }
 

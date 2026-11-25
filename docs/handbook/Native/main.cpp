@@ -23,25 +23,26 @@ domleaf::ModelPtr create_model(domleaf::Application& app) {
 
 struct Example {
     std::string name;
-    std::string tag;
+    std::string id;
     domleaf::ModelPtr (*create)(domleaf::Application&);
     std::string stylesheet = "Views/Demos.css";
 };
 
 const Example examples[] = {
-    {"Palette", "demo-palette", create_model<PaletteModel>, "Examples/Palette/Demos.css"},
-    {"Moire", "demo-moire", create_model<MoireModel>, "Examples/Moire/Demos.css"},
-    {"Input", "demo-input", create_model<InputModel>},
-    {"Condition", "demo-condition", create_model<ConditionModel>},
-    {"Command", "demo-command", create_model<CommandModel>},
-    {"Selection", "demo-selection", create_model<SelectionModel>},
-    {"Tabs", "demo-tabs", create_model<TabsModel>},
-    {"Focus", "demo-focus", create_model<FocusModel>},
-    {"Dispatch", "demo-dispatch", create_model<DispatchModel>},
-    {"Tree", "demo-tree", create_model<TreeModel>},
+    {"Palette", "palette", create_model<PaletteModel>, "Examples/Palette/Demos.css"},
+    {"Moire", "moire", create_model<MoireModel>, "Examples/Moire/Demos.css"},
+    {"Input", "input", create_model<InputModel>},
+    {"Condition", "condition", create_model<ConditionModel>},
+    {"Command", "command", create_model<CommandModel>},
+    {"Selection", "selection", create_model<SelectionModel>},
+    {"Tabs", "tabs", create_model<TabsModel>},
+    {"Focus", "focus", create_model<FocusModel>},
+    {"Dispatch", "dispatch", create_model<DispatchModel>},
+    {"Tree", "tree", create_model<TreeModel>},
 };
 
 int run(const Example& example) {
+    const std::string tag = "demo-" + example.id;
     const auto page = std::format(R"(<!doctype html>
 <html lang="ru">
 <head>
@@ -58,7 +59,7 @@ int run(const Example& example) {
 <body>
     <main class="demo"><{2}></{2}></main>
 </body>
-</html>)", example.name, example.stylesheet, example.tag);
+</html>)", example.name, example.stylesheet, tag);
 
     bool reported = false;
     domleaf::Application app([&page](std::string_view uri) -> std::optional<std::string> {
@@ -71,8 +72,9 @@ int run(const Example& example) {
         std::cerr << message << '\n';
         reported = true;
     });
+    app.add_converter(example.id + "Text", [](const domleaf::Value& caption) { return caption; });
     auto model = example.create(app);
-    app.add_component(example.tag, [model](const domleaf::Application::Attributes&) { return model; });
+    app.add_component(tag, [model](const domleaf::Application::Attributes&) { return model; });
     app.show(preview_uri, model, {
         .title = "Domleaf | " + example.name,
         .width = 760,

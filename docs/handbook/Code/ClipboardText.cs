@@ -7,7 +7,7 @@ internal static partial class ClipboardText
     private const uint Moveable = 0x0002;
     private const uint UnicodeText = 13;
 
-    internal static unsafe bool TryCopy(string text)
+    internal static bool TryCopy(string text)
     {
         nint owner = GetActiveWindow();
         if (owner == 0)
@@ -22,50 +22,55 @@ internal static partial class ClipboardText
             return false;
         }
 
+        bool transferred = false;
         try
         {
-            char* buffer = (char*)GlobalLock(memory);
-            if (buffer == null)
-            {
-                return false;
-            }
-
-            try
-            {
-                text.AsSpan().CopyTo(new Span<char>(buffer, text.Length));
-                buffer[text.Length] = '\0';
-            }
-            finally
-            {
-                GlobalUnlock(memory);
-            }
-
-            if (OpenClipboard(owner) == 0)
-            {
-                return false;
-            }
-
-            try
-            {
-                if (EmptyClipboard() == 0 || SetClipboardData(UnicodeText, memory) == 0)
-                {
-                    return false;
-                }
-
-                memory = 0;
-                return true;
-            }
-            finally
-            {
-                CloseClipboard();
-            }
+            transferred = WriteText(memory, text) && TransferToClipboard(owner, memory);
+            return transferred;
         }
         finally
         {
-            if (memory != 0)
+            if (!transferred)
             {
                 GlobalFree(memory);
             }
+        }
+    }
+
+    private static unsafe bool WriteText(nint memory, string text)
+    {
+        char* buffer = (char*)GlobalLock(memory);
+        if (buffer == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            text.AsSpan().CopyTo(new Span<char>(buffer, text.Length));
+            buffer[text.Length] = '\0';
+            return true;
+        }
+        finally
+        {
+            GlobalUnlock(memory);
+        }
+    }
+
+    private static bool TransferToClipboard(nint owner, nint memory)
+    {
+        if (OpenClipboard(owner) == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            return EmptyClipboard() != 0 && SetClipboardData(UnicodeText, memory) != 0;
+        }
+        finally
+        {
+            CloseClipboard();
         }
     }
 

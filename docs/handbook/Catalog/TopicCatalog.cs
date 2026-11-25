@@ -6,49 +6,48 @@ internal sealed class TopicCatalog
 
     internal TopicCatalog(Application app, SettingsViewModel settings)
     {
-        TopicDefinition[] definitions =
+        Topics =
         [
-            new("Palette", "Graphics", "combo-box",
+            new(settings, "Palette", "Graphics", "combo-box",
                 "combo-box PaletteModel on:input list-box list-item Selected выбор цвета выпадающий список F4 @keyframes animation transform анимация постер афиша движение пауза CSS",
                 "<combo-box", () => new PaletteModel()),
-            new("Moire", "Graphics", "repeating-linear-gradient",
+            new(settings, "Moire", "Graphics", "repeating-linear-gradient",
                 "moire moiré муар печать оптика полосы штриховка transform rotate angle overlay CSS 条纹",
                 "<section class=\"moire-press\"", () => new MoireModel()),
-            new("Tree", "ControlsGroup", "tree-view",
+            new(settings, "Tree", "ControlsGroup", "tree-view",
                 "tree-view tree-item tree-toggle aria-expanded ProjectEntry children Roots дерево иерархия файлы",
                 "<tree-view", () => new TreeModel()),
-            new("Input", "Data", "bind:value",
+            new(settings, "Input", "Data", "bind:value",
                 "input text ввод редактирование two-way двусторонняя привязка INotifyPropertyChanged PropertyModel",
                 "<input", () => new InputModel()),
-            new("Condition", "Data", "template if",
+            new(settings, "Condition", "Data", "template if",
                 "bind:checked checkbox boolean template if видимость условие флаг",
                 "<template if=", () => new ConditionModel()),
-            new("Selection", "ControlsGroup", "list-box",
+            new(settings, "Selection", "ControlsGroup", "list-box",
                 "template each Items IList ObservableCollection size at выбор коллекции список",
                 "<list-box", () => new SelectionModel()),
-            new("Command", "Interaction", "on:click",
+            new(settings, "Command", "Interaction", "on:click",
                 "RelayCommand Action ICommand CanExecute bind_command command кнопка событие",
                 "<button", () => new CommandModel()),
-            new("Tabs", "ControlsGroup", "tab-control",
+            new(settings, "Tabs", "ControlsGroup", "tab-control",
                 "tab-item tab-panel tab-list bind:value вкладки навигация клавиатура",
                 "<tab-control", () => new TabsModel()),
-            new("Focus", "Interaction", "on:keydown",
+            new(settings, "Focus", "Interaction", "on:keydown",
                 "QuerySelector query_selector Focus PreventDefault prevent_default DOM клавиатура Escape DomEvent",
                 "<input id=\"editor\"", () => new FocusModel()),
-            new("Dispatch", "ApplicationGroup", "Dispatcher.Post",
+            new(settings, "Dispatch", "ApplicationGroup", "Dispatcher.Post",
                 "async dispatcher post поток очередь фоновые операции",
                 "<button", () => new DispatchModel(app)),
-            new("Window", "ApplicationGroup", "Application",
+            new(settings, "Window", "ApplicationGroup", "Application",
                 "show Run Quit Close close quit WindowOptions DataContext ресурсы жизненный цикл ошибки диагностика ProblemReported on_problem WindowChrome.Custom WindowChrome::custom data-window-drag data-window-action minimize maximize close рамка окна заголовок chrome title bar 窗框 标题栏"),
-            new("Resources", "ApplicationGroup", "memory:/",
+            new(settings, "Resources", "ApplicationGroup", "memory:/",
                 "IResourceProvider EmbeddedResourceProvider ResourceLoader RCDATA csproj rc css link stylesheet memory"),
         ];
 
-        Topics = [.. definitions.Select(definition => new Topic(definition, settings))];
         _byKey = Topics.ToDictionary(topic => topic.Key, StringComparer.Ordinal);
         Groups =
         [
-            .. Topics.GroupBy(topic => topic.Definition.GroupKey)
+            .. Topics.GroupBy(topic => topic.GroupKey)
                 .Select(group => new TopicGroup(settings, group.Key, group.Key, [.. group]))
         ];
         GalleryGroups =

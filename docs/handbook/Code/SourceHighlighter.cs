@@ -5,8 +5,11 @@ namespace Domleaf.Handbook;
 internal static class SourceHighlighter
 {
     private static readonly Regex s_htmlTags = new(
-        """<!--[\s\S]*?(?:-->|\z)|</?[!\p{L}][\w:.\-]*(?:"[^"]*(?:"|\z)|'[^']*(?:'|\z)|[^'"<>])*>?""",
-        RegexOptions.NonBacktracking);
+        """
+          (?<comment><!--[\s\S]*?(?:-->|\z))
+        | (?<markup></?[!\p{L}][\w:.\-]*(?:"[^"]*(?:"|\z)|'[^']*(?:'|\z)|[^'"<>])*>?)
+        """,
+        RegexOptions.IgnorePatternWhitespace | RegexOptions.NonBacktracking);
 
     private static readonly Regex s_tagTokens = new(
         """
@@ -103,75 +106,68 @@ internal static class SourceHighlighter
 
     private static IEnumerable<SourceToken> TokenizeHtml(string source)
     {
-        int position = 0;
-        foreach (Match tag in s_htmlTags.Matches(source))
+        foreach ((string kind, string text) in Scan(source, s_htmlTags))
         {
-            if (tag.Index > position)
+            if (kind != "markup")
             {
-                yield return new SourceToken("plain", source[position..tag.Index]);
+                yield return new SourceToken(kind, text);
+                continue;
             }
 
-            if (tag.Value.StartsWith("<!--", StringComparison.Ordinal))
+            foreach (SourceToken part in Tokenize(text, s_tagTokens))
             {
-                yield return new SourceToken("comment", tag.Value);
+                yield return part;
             }
-            else
-            {
-                foreach (SourceToken token in Tokenize(tag.Value, s_tagTokens))
-                {
-                    yield return token;
-                }
-            }
-
-            position = tag.Index + tag.Length;
-        }
-
-        if (position < source.Length)
-        {
-            yield return new SourceToken("plain", source[position..]);
         }
     }
 
     private static IEnumerable<SourceToken> Tokenize(string source, Regex pattern)
     {
-        int position = 0;
         int cssDepth = 0;
         bool firstTagWord = true;
-
-        foreach (Match match in pattern.Matches(source))
+        foreach ((string kind, string text) in Scan(source, pattern))
         {
-            if (match.Index > position)
-            {
-                yield return new SourceToken("plain", source[position..match.Index]);
-            }
-
-            string kind = GroupName(match);
+            string style = kind;
             if (kind == "word")
             {
                 if (pattern == s_tagTokens)
                 {
-                    kind = firstTagWord ? "tag" : "attribute";
+                    style = firstTagWord ? "tag" : "attribute";
                     firstTagWord = false;
                 }
                 else
                 {
-                    kind = pattern == s_cssTokens
+                    style = pattern == s_cssTokens
                         ? (cssDepth == 0 ? "tag" : "plain")
-                        : ClassifyIdentifier(match.Value);
+                        : ClassifyIdentifier(text);
                 }
             }
             else if (pattern == s_cssTokens && kind == "punctuation")
             {
-                cssDepth += match.Value switch { "{" => 1, "}" => -1, _ => 0 };
+                cssDepth += text switch { "{" => 1, "}" => -1, _ => 0 };
             }
 
-            yield return new SourceToken(kind, match.Value);
+            yield return new SourceToken(style, text);
+        }
+    }
+
+    private static IEnumerable<(string Kind, string Text)> Scan(string source, Regex pattern)
+    {
+        int position = 0;
+        foreach (Match match in pattern.Matches(source))
+        {
+            if (match.Index > position)
+            {
+                yield return ("plain", source[position..match.Index]);
+            }
+
+            yield return (GroupName(match), match.Value);
             position = match.Index + match.Length;
         }
 
         if (position < source.Length)
         {
-            yield return new SourceToken("plain", source[position..]);
+            yield return ("plain", source[position..]);
         }
     }
 

@@ -2,9 +2,9 @@
     <template>
         <div class="demo-pair">
             <div class="demo-field">
-                <label for="dispatch-draft">Сообщение</label>
+                <label for="dispatch-draft">{'Сообщение' | dispatchText}</label>
                 <input id="dispatch-draft" type="text" bind:value="Draft">
-                <button on:click="Enqueue">Отправить в очередь</button>
+                <button on:click="Enqueue">{'Отправить в очередь' | dispatchText}</button>
             </div>
             <div class="demo-readout">
                 <span class="property">Delivered</span>

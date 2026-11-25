@@ -7,7 +7,7 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        using Application application = new(new HandbookViewResources());
+        using Application application = new();
         SettingsViewModel settings = new(new SettingsFile(Path.Combine(AppContext.BaseDirectory, "settings.json")));
         TopicCatalog catalog = new(application, settings);
         HandbookViewModel handbook = new(catalog, settings);
@@ -40,16 +40,14 @@ internal static class Program
     {
         foreach (Topic topic in catalog.Topics)
         {
-            if (topic.Definition.CreateModel is not { } create)
+            if (topic.CreateModel is not { } create)
             {
                 continue;
             }
 
             object model = create();
-            foreach (string language in HandbookLocalization.Languages)
-            {
-                application.AddComponent(HandbookLocalization.Tag(topic.Tag, language), _ => model);
-            }
+            application.AddComponent(topic.Tag, _ => model);
+            DemoCaptions.Register(application, topic.Key, handbook.Preferences);
         }
 
         application.AddComponent("example-preview", _ => new ExamplePreview());

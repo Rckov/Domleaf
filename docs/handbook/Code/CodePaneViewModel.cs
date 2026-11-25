@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class CodePaneViewModel : ObservableObject
+internal sealed partial class CodePaneViewModel : ObservableObject
 {
     private string _copyLabelKey = "Copy";
 
@@ -19,29 +19,14 @@ internal sealed class CodePaneViewModel : ObservableObject
     public Action<DomEvent> ScrollCode { get; } = HandleScrollKey;
     public string CopyLabel => Ui?[_copyLabelKey] ?? string.Empty;
 
-    public UiText? Ui
-    {
-        get;
-        set
-        {
-            if (SetProperty(ref field, value))
-            {
-                OnPropertyChanged(nameof(CopyLabel));
-            }
-        }
-    }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CopyLabel))]
+    public partial UiText? Ui { get; set; }
 
-    public SourceFile? File
-    {
-        get;
-        set
-        {
-            if (SetProperty(ref field, value))
-            {
-                SetCopyLabel("Copy");
-            }
-        }
-    }
+    [ObservableProperty]
+    public partial SourceFile? File { get; set; }
+
+    partial void OnFileChanged(SourceFile? value) => SetCopyLabel("Copy");
 
     private void CopySource()
     {
@@ -76,32 +61,21 @@ internal sealed class CodePaneViewModel : ObservableObject
             return;
         }
 
-        (double x, double y) = pane.ScrollPosition;
-        switch (e.Key)
+        (double X, double Y)? delta = e.Key switch
         {
-            case "ArrowLeft":
-                x -= 40;
-                break;
-            case "ArrowRight":
-                x += 40;
-                break;
-            case "ArrowUp":
-                y -= 21;
-                break;
-            case "ArrowDown":
-                y += 21;
-                break;
-            case "PageUp":
-                y -= pane.Bounds.Height;
-                break;
-            case "PageDown":
-                y += pane.Bounds.Height;
-                break;
-            default:
-                return;
+            "ArrowLeft" => (-40, 0),
+            "ArrowRight" => (40, 0),
+            "ArrowUp" => (0, -21),
+            "ArrowDown" => (0, 21),
+            "PageUp" => (0, -pane.Bounds.Height),
+            "PageDown" => (0, pane.Bounds.Height),
+            _ => null
+        };
+        if (delta is { } step)
+        {
+            e.PreventDefault();
+            (double x, double y) = pane.ScrollPosition;
+            pane.ScrollTo(Math.Max(0, x + step.X), Math.Max(0, y + step.Y));
         }
-
-        e.PreventDefault();
-        pane.ScrollTo(Math.Max(0, x), Math.Max(0, y));
     }
 }

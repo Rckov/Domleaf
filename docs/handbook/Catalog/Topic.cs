@@ -2,25 +2,22 @@
 
 namespace Domleaf.Handbook;
 
-internal sealed record TopicDefinition(
-    string Key,
-    string GroupKey,
-    string Api,
-    string Keywords,
-    string? FragmentStart = null,
-    Func<object>? CreateModel = null);
-
 [BindableModel]
-internal sealed class Topic(TopicDefinition definition, SettingsViewModel settings) : ObservableObject
+internal sealed class Topic(
+    SettingsViewModel settings, string key, string groupKey, string api, string keywords,
+    string? fragmentStart = null, Func<object>? createModel = null) : ObservableObject
 {
-    private readonly string _searchText = BuildSearchText(definition);
+    private readonly string _searchText = $"{key} {api} {keywords} " + string.Join(" ",
+        new[] { groupKey, $"{key}.Title", $"{key}.Instruction", $"{key}.Contract", $"{key}.Difference" }
+            .SelectMany(UiText.AllTranslations));
 
-    internal TopicDefinition Definition => definition;
+    internal string GroupKey => groupKey;
+    internal Func<object>? CreateModel => createModel;
     internal string Tag => "demo-" + Key.ToLowerInvariant();
-    public string Key => definition.Key;
-    public string Api => definition.Api;
-    public bool HasDemo => definition.CreateModel is not null;
-    public string Group => settings.Ui[definition.GroupKey];
+    public string Key => key;
+    public string Api => api;
+    public bool HasDemo => CreateModel is not null;
+    public string Group => settings.Ui[GroupKey];
     public string Title => settings.Ui[$"{Key}.Title"];
     public string Instruction => settings.Ui[$"{Key}.Instruction"];
     public string Contract => settings.Ui[$"{Key}.Contract"];
@@ -29,19 +26,9 @@ internal sealed class Topic(TopicDefinition definition, SettingsViewModel settin
     internal bool Matches(string term) => _searchText.Contains(term, StringComparison.OrdinalIgnoreCase);
     internal void RefreshLanguage() => OnPropertyChanged(string.Empty);
 
-    private static string BuildSearchText(TopicDefinition topic)
-    {
-        string[] textKeys =
-        [
-            topic.GroupKey, $"{topic.Key}.Title", $"{topic.Key}.Instruction",
-            $"{topic.Key}.Contract", $"{topic.Key}.Difference"
-        ];
-        return $"{topic.Key} {topic.Api} {topic.Keywords} " + string.Join(" ", textKeys.SelectMany(UiText.AllTranslations));
-    }
-
     internal string Excerpt(string html)
     {
-        string marker = definition.FragmentStart ?? throw new InvalidOperationException($"No example for {Key}.");
+        string marker = fragmentStart ?? throw new InvalidOperationException($"No example for {Key}.");
         string[] lines = html.ReplaceLineEndings("\n").Split('\n');
         int start = Array.FindIndex(lines, line => line.TrimStart().StartsWith(marker, StringComparison.Ordinal));
         if (start < 0)
