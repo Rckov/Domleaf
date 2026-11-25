@@ -2,7 +2,7 @@
     <template>
         <div class="file-bar">
             <span class="file-name">{File.Name}</span>
-            <button class="copy-code" on:click="Copy" on:keydown="CopyOnKey">{CopyLabel}</button>
+            <button class="copy-code" on:click="Copy" on:keydown="ActivateButton(Copy)">{CopyLabel}</button>
         </div>
         <div class="code-scroll" role="region" aria-label="{File.Name}" tabindex="0" on:keydown="ScrollCode">
             <template each="line in File.Lines">

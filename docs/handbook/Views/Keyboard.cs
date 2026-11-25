@@ -1,4 +1,6 @@
-﻿namespace Domleaf.Handbook;
+﻿using System.Windows.Input;
+
+namespace Domleaf.Handbook;
 
 internal static class Keyboard
 {
@@ -7,12 +9,28 @@ internal static class Keyboard
 
     internal static bool Activate(DomEvent e)
     {
-        if (e.Key is not ("Enter" or " ") || !Unmodified(e) || e.Repeat)
+        if (e.Key is not ("Enter" or " ") || !Unmodified(e) || e.IsComposing || e.Repeat)
         {
             return false;
         }
 
         e.PreventDefault();
         return true;
+    }
+
+    internal static void ActivateButton(DomEvent e)
+    {
+        if (e.Parameter is ICommand command)
+        {
+            ActivateCommand(e, command);
+        }
+    }
+
+    internal static void ActivateCommand(DomEvent e, ICommand command, object? parameter = null)
+    {
+        if (Activate(e) && command.CanExecute(parameter))
+        {
+            command.Execute(parameter);
+        }
     }
 }

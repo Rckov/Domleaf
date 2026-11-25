@@ -49,4 +49,29 @@ internal static class ReadingPane
         e.PreventDefault();
         pane.ScrollTo(scroll.X, Math.Max(0, y));
     }
+
+    internal static void ScrollCode(DomEvent e)
+    {
+        if (e.CurrentTarget is not { } pane || !Keyboard.Unmodified(e))
+        {
+            return;
+        }
+
+        (double X, double Y)? delta = e.Key switch
+        {
+            "ArrowLeft" => (-40, 0),
+            "ArrowRight" => (40, 0),
+            "ArrowUp" => (0, -21),
+            "ArrowDown" => (0, 21),
+            "PageUp" => (0, -pane.Bounds.Height),
+            "PageDown" => (0, pane.Bounds.Height),
+            _ => null
+        };
+        if (delta is { } step)
+        {
+            e.PreventDefault();
+            (double x, double y) = pane.ScrollPosition;
+            pane.ScrollTo(Math.Max(0, x + step.X), Math.Max(0, y + step.Y));
+        }
+    }
 }
