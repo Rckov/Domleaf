@@ -19,7 +19,7 @@
 .moire-overlay {
     left: 18%;
     top: -8%;
-    transition: transform 240ms ease-out;
+    transition: transform var(--motion-time, 240ms) ease-out;
 }
 
 demo-moire {

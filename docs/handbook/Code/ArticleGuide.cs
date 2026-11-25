@@ -16,29 +16,23 @@ internal sealed class ArticleGuide(Topic topic, UiText ui, string language, bool
         </header>
         """, "html");
 
-    public string Registration
-    {
-        get
-        {
-            if (!topic.HasDemo)
-            {
-                return "";
-            }
+    public SourceFile Registration => field ??= new(
+        csharp ? "Program.cs" : "main.cpp", BuildRegistration(), csharp ? "cs" : "cpp");
 
-            string constructorArgument = topic.Key == "Dispatch" ? "application" : "";
-            string component = csharp
-                ? $"application.AddComponent(\"{topic.Tag}\", _ => new Domleaf.Handbook.{topic.Key}Model({constructorArgument}));"
-                : $$"""
-                    app.add_component("{{topic.Tag}}", [&app](const domleaf::Application::Attributes&) {
-                        return std::make_shared<{{topic.Key}}Model>(app);
-                    });
-                    """;
-            string converter = DemoCaptions.Registration(topic.Key, language, csharp);
-            return $"{component}\n\n{converter}";
-        }
+    private string BuildRegistration()
+    {
+        string constructorArgument = topic.Key == "Dispatch" ? "application" : "";
+        string component = csharp
+            ? $"application.AddComponent(\"{topic.Tag}\", _ => new Domleaf.Handbook.{topic.Key}Model({constructorArgument}));"
+            : $$"""
+                app.add_component("{{topic.Tag}}", [&app](const domleaf::Application::Attributes&) {
+                    return std::make_shared<{{topic.Key}}Model>(app);
+                });
+                """;
+        return $"{component}\n\n{DemoCaptions.Registration(topic.Key, language, csharp)}";
     }
 
-    public string Markup => $"""
+    public SourceFile Markup => field ??= new("MainView.html", $"""
         <!-- {ui["InsideHead"]} -->
         <link rel="stylesheet" href="Demos.css">
         <link rel="component" href="Demo.html">
@@ -47,7 +41,7 @@ internal sealed class ArticleGuide(Topic topic, UiText ui, string language, bool
         <div class="demo">
             <{topic.Tag}></{topic.Tag}>
         </div>
-        """;
+        """, "html");
 
     public string Setup
     {

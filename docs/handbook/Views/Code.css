@@ -7,7 +7,7 @@ code-pane {
 .code-workspace {
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: 16px;
 }
 
 .file-group {
@@ -27,7 +27,7 @@ code-pane {
 }
 
 .file-group tab-list {
-    min-height: 30px;
+    min-height: 36px;
     align-items: stretch;
     background: #302b34;
     border-bottom: 1px solid #49414f;
@@ -63,7 +63,7 @@ code-pane {
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    min-height: 28px;
+    min-height: 35px;
     padding: 2px 8px 2px 12px;
     background: #29252d;
     border-bottom: 1px solid #423b47;
@@ -79,7 +79,7 @@ code-pane {
     border: 1px solid #675b71;
     color: #eee8f4;
     border-radius: 4px;
-    padding: 3px 8px;
+    padding: 4px 10px;
     font-size: 13px;
 }
 
@@ -146,6 +146,41 @@ code-pane {
 
 .tok-punctuation {
     color: #c4b9d1;
+}
+
+.host-picker {
+    display: flex;
+    gap: 4px;
+    border: 0;
+}
+
+.host-picker tab-item {
+    padding: 5px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 3px;
+    color: var(--text-color);
+    cursor: pointer;
+}
+
+.host-picker tab-item[aria-selected=true] {
+    color: var(--selected-ink);
+    background: var(--selected-color);
+    border-color: var(--focus-color);
+}
+
+.host-picker tab-item:focus,
+main:focus {
+    outline: 2px solid var(--focus-color);
+    outline-offset: -2px;
+}
+
+.setup-instructions {
+    margin: 12px 0 18px;
+}
+
+.setup-file .code-scroll {
+    max-height: 320px;
+    height: auto;
 }
 
 @media (max-width: 900px) {

@@ -24,7 +24,7 @@
     <link rel="component" href="../Examples/Focus/Demo.html">
     <link rel="component" href="../Examples/Dispatch/Demo.html">
 </head>
-<body data-theme="{Preferences.Theme}">
+<body data-theme="{Preferences.Theme}" data-reduced-motion="{ReducedMotion}" on:keydown="ScrollPage">
     <header class="mast">
         <button
             class="brand"
@@ -39,13 +39,14 @@
         <div class="window-grip" data-window-drag title="{Preferences.Ui.DragWindow}"></div>
         <div class="lookup">
             <span class="lens" aria-hidden="true"></span>
-            <label for="lookup">{Preferences.Ui.Search}</label>
             <input
                 id="lookup"
                 aria-label="{Preferences.Ui.Lookup}"
                 type="text"
-                bind:value="Query"
-                placeholder="{Preferences.Ui.Lookup}">
+                bind:value="Query">
+            <template if="Query == ''">
+                <label for="lookup" class="lookup-prompt">{Preferences.Ui.Search}</label>
+            </template>
         </div>
         <div class="window-buttons" role="group" aria-label="{Preferences.Ui.WindowControls}">
             <button
@@ -71,7 +72,7 @@
             </button>
         </div>
     </header>
-    <main id="reading">
+    <main id="reading" tabindex="0" aria-label="{Preferences.Ui.Handbook}" on:focusin="RevealFocus">
         <div class="page">
             <template if="Problem != ''">
                 <p class="problem" role="alert">{Problem}</p>
@@ -134,7 +135,10 @@
                     <div class="gallery-intro">
                         <h1>{Preferences.Ui.GalleryTitle}</h1>
                         <p class="lead">{Preferences.Ui.GalleryIntro}</p>
-                        <button class="primary" on:click="OpenTopicCommand(Palette)" on:keydown="ActivateButton(Palette)">{Preferences.Ui.PosterArticle} <span aria-hidden="true">↗</span></button>
+                        <div class="gallery-actions">
+                            <button class="primary" on:click="OpenTopicCommand(Palette)" on:keydown="ActivateButton(Palette)">{Preferences.Ui.PosterArticle} <span aria-hidden="true">↗</span></button>
+                            <button class="text-button" on:click="ShowIndexCommand" on:keydown="ActivateButton(ShowIndexCommand)">{Preferences.Ui.FullIndex} <span aria-hidden="true">→</span></button>
+                        </div>
                     </div>
                     <demo-palette class="cover"></demo-palette>
                 </div>
@@ -148,10 +152,6 @@
                     <section class="control-catalog">
                         <div class="section-head">
                             <h2>{Preferences.Ui.Controls}</h2>
-                            <button
-                                class="text-button"
-                                on:click="ShowIndexCommand"
-                                on:keydown="ActivateButton(ShowIndexCommand)">{Preferences.Ui.FullIndex} &nbsp; →</button>
                         </div>
                         <tab-control bind:value="GallerySection">
                             <tab-list class="catalog-filters" aria-label="{Preferences.Ui.ExampleGroups}">
@@ -178,7 +178,7 @@
                                                     class="catalog-open"
                                                     aria-label="{Preferences.Ui.ReadExample}: {entry.Title}"
                                                     on:click="OpenTopicCommand(entry)"
-                                                    on:keydown="ActivateButton(entry)">HTML <span aria-hidden="true">↗</span></button>
+                                                    on:keydown="ActivateButton(entry)">{Preferences.Ui.ReadExample} <span aria-hidden="true">↗</span></button>
                                             </article>
                                         </template>
                                     </div>
@@ -228,36 +228,83 @@
                 </template>
             </template>
             <template if="CurrentTopic != null">
-                <div class="trail"><button on:click="BackCommand" on:keydown="ActivateButton(BackCommand)">← &nbsp; {BackLabel}</button><span>/</span>{CurrentTopic.Group}</div>
-                <div class="headline article-title">
-                    <h1>{CurrentTopic.Title}</h1>
-                    <span class="api-tag">{CurrentTopic.Api}</span>
-                </div>
-                <p class="lead">{CurrentTopic.Instruction}</p>
+                <header class="article-head">
+                    <div class="trail">
+                        <button on:click="BackCommand" on:keydown="ActivateButton(BackCommand)">← &nbsp; {BackLabel}</button>
+                        <span aria-hidden="true">/</span>{CurrentTopic.Group}
+                    </div>
+                    <div class="headline article-title">
+                        <h1>{CurrentTopic.Title}</h1>
+                        <code class="api-tag">{CurrentTopic.Api}</code>
+                    </div>
+                    <p class="lead">{CurrentTopic.Instruction}</p>
+                </header>
                 <template if="CurrentTopic.HasDemo">
-                    <section class="workbench" data-studio="{CurrentTopic.Key == 'Palette'}">
-                        <div class="live demo">
-                            <example-preview key="{CurrentTopic.Key}"></example-preview>
-                        </div>
-                        <div class="binding-notes">
-                            <h2>{Preferences.Ui.HowItWorks}</h2>
-                            <p>{CurrentTopic.Contract}</p>
-                        </div>
-                    </section>
+                    <tab-control bind:value="ArticleSection">
+                        <tab-list class="article-nav" aria-label="{Preferences.Ui.ArticleSections}">
+                            <tab-item value="example">{Preferences.Ui.LiveExample}</tab-item>
+                            <tab-item value="code">{Preferences.Ui.SourceCode}</tab-item>
+                            <tab-item value="setup">{Preferences.Ui.Integration}</tab-item>
+                        </tab-list>
+                        <tab-panel value="example">
+                            <template if="ArticleSection == 'example'">
+                                <section class="workbench" data-studio="{CurrentTopic.Key == 'Palette'}">
+                                    <div class="live demo">
+                                        <example-preview key="{CurrentTopic.Key}"></example-preview>
+                                    </div>
+                                    <div class="binding-notes">
+                                        <h2>{Preferences.Ui.HowItWorks}</h2>
+                                        <p>{CurrentTopic.Contract}</p>
+                                    </div>
+                                </section>
+                                <h2 class="subhead">{Preferences.Ui.SourceCode}</h2>
+                                <source-workspace></source-workspace>
+                            </template>
+                        </tab-panel>
+                        <tab-panel value="code">
+                            <template if="ArticleSection == 'code'">
+                                <div class="article-section">
+                                    <source-workspace></source-workspace>
+                                </div>
+                            </template>
+                        </tab-panel>
+                        <tab-panel value="setup">
+                            <template if="ArticleSection == 'setup'">
+                                <section class="article-section">
+                                    <tab-control bind:value="Sources.Language">
+                                        <tab-list class="host-picker" aria-label="{Preferences.Ui.ModelLanguage}">
+                                            <template each="host in Sources.HostTabs">
+                                                <tab-item value="{host.Value}">{host.Label}</tab-item>
+                                            </template>
+                                        </tab-list>
+                                        <template each="host in Sources.HostTabs">
+                                            <tab-panel value="{host.Value}">
+                                                <template if="Sources.Language == host.Value">
+                                                    <p class="prose setup-instructions">{Sources.Guide.Setup}</p>
+                                                    <div class="code-workspace">
+                                                        <section class="file-group setup-file">
+                                                            <code-pane ui="{Preferences.Ui}" file="{Sources.Guide.Markup}"></code-pane>
+                                                        </section>
+                                                        <section class="file-group setup-file">
+                                                            <code-pane ui="{Preferences.Ui}" file="{Sources.Guide.Registration}"></code-pane>
+                                                        </section>
+                                                    </div>
+                                                </template>
+                                            </tab-panel>
+                                        </template>
+                                    </tab-control>
+                                </section>
+                            </template>
+                        </tab-panel>
+                    </tab-control>
                 </template>
                 <template if="!CurrentTopic.HasDemo">
                     <p class="prose">{CurrentTopic.Contract}</p>
+                    <h2 class="subhead">{Preferences.Ui.SourceCode}</h2>
+                    <source-workspace></source-workspace>
                 </template>
-                <h2 class="subhead">{Preferences.Ui.SourceCode}</h2>
-                <source-workspace></source-workspace>
                 <h2 class="subhead">{Preferences.Ui.HostNotes}</h2>
                 <p class="prose">{CurrentTopic.Difference}</p>
-                <template if="CurrentTopic.HasDemo">
-                    <h2 class="subhead">{Preferences.Ui.Integration}</h2>
-                    <p class="prose">{Sources.Guide.Setup}</p>
-                    <pre class="wiring">{Sources.Guide.Markup}</pre>
-                    <pre class="wiring">{Sources.Guide.Registration}</pre>
-                </template>
                 <template if="CurrentTopic.Key == 'Window'">
                     <h2 class="subhead">{Preferences.Ui.FrameTitle}</h2>
                     <p class="prose">{Preferences.Ui.FrameGuide}</p>

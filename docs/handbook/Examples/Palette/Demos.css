@@ -18,7 +18,7 @@ demo-palette {
     height: 200px;
     overflow: hidden;
     border-radius: 5px 5px 0 0;
-    transition: color 320ms ease-out, background-color 320ms ease-out;
+    transition: color var(--motion-time, 320ms) ease-out, background-color var(--motion-time, 320ms) ease-out;
 }
 
 .poster::after {
@@ -362,10 +362,24 @@ demo-palette {
     padding: 7px 12px;
 }
 
-.studio-setting combo-box list-item[aria-selected="true"],
-.studio-setting combo-box list-item[active] {
+.studio-setting combo-box list-item[aria-selected="true"] {
     color: #fff;
     background: #534360;
+}
+
+.studio-setting combo-box list-item[aria-selected="true"]::after {
+    content: "";
+    width: 9px;
+    height: 5px;
+    margin-left: auto;
+    border-left: 2px solid currentColor;
+    border-bottom: 2px solid currentColor;
+    transform: rotate(-45deg);
+}
+
+.studio-setting combo-box list-item[active] {
+    outline: 2px solid #d5bce9;
+    outline-offset: -2px;
 }
 
 .palette-studio list-box.composition-picker {
@@ -384,7 +398,7 @@ demo-palette {
     color: #dedade;
     cursor: pointer;
     font: 13px/1 "Segoe UI", "Microsoft YaHei", sans-serif;
-    transition: background-color 140ms ease-out;
+    transition: background-color var(--motion-time, 140ms) ease-out;
 }
 
 .palette-studio .composition-picker list-item[aria-selected="true"] {

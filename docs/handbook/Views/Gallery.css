@@ -1,7 +1,7 @@
 .cover-spread,
 .gallery-desk {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2.24fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr);
     column-gap: 32px;
 }
 
@@ -9,7 +9,7 @@
     position: relative;
     z-index: 2;
     align-items: stretch;
-    padding-bottom: 18px;
+    padding-bottom: 22px;
     border-bottom: 2px solid var(--text-color);
 }
 
@@ -22,42 +22,65 @@
 }
 
 .gallery-intro h1 {
-    font-size: 51px;
+    font-size: 54px;
     line-height: 1.02;
-    letter-spacing: -2.4px;
+    letter-spacing: -.035em;
 }
 
 .gallery-intro .lead {
-    margin: 14px 0 20px;
-    max-width: 340px;
+    margin: 12px 0 18px;
+    max-width: 36ch;
+}
+
+.gallery-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 16px;
 }
 
 .primary {
     display: inline-flex;
     align-items: center;
-    gap: 16px;
-    padding: 5px 0;
-    border-bottom: 1px solid currentColor;
-    color: var(--text-color);
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: var(--link-ink);
+    color: var(--page-color);
+    font-size: 14px;
     font-weight: 600;
+}
+
+.primary:hover {
+    background: var(--text-color);
+}
+
+.primary:focus {
+    outline-color: var(--page-color);
+    outline-offset: -3px;
+}
+
+.gallery-actions .text-button {
+    padding: 7px 0;
+    border-bottom: 1px solid currentColor;
 }
 
 .primary span,
 .print-link span,
 .catalog-open span {
     display: inline-block;
-    transition: transform 160ms ease-out;
+    transition: transform var(--motion-time, 140ms) ease-out;
 }
 
 .primary:hover span,
 .print-link:hover span,
 .catalog-open:hover span {
-    transform: translate(2px, -2px);
+    transform: var(--link-shift, translate(2px, -2px));
 }
 
 .gallery-desk {
     align-items: start;
-    padding-top: 14px;
+    padding-top: 18px;
 }
 
 .optic-column,
@@ -67,7 +90,7 @@
 
 .optic-column > h2,
 .section-head h2 {
-    font-size: 25px;
+    font-size: 27px;
     line-height: 1.15;
 }
 
@@ -90,12 +113,12 @@
 /* Interactive catalog */
 .catalog-filters {
     display: flex;
-    gap: 16px;
+    gap: 4px;
     border-bottom: 1px solid var(--border-color);
 }
 
 .catalog-filters > tab-item {
-    padding: 4px 0 7px;
+    padding: 6px 10px;
     font-size: 13px;
     color: var(--muted-color);
     cursor: pointer;
@@ -105,28 +128,44 @@
 
 .catalog-filters > tab-item[aria-selected=true] {
     border-bottom-color: var(--link-ink);
-    color: var(--link-ink);
+    background: var(--selected-color);
+    color: var(--selected-ink);
     font-weight: 600;
 }
 
-.catalog-filters > tab-item:hover,
+.catalog-filters > tab-item:hover {
+    background: var(--well-color);
+    color: var(--text-color);
+}
+
 .catalog-open:hover {
     color: var(--text-color);
 }
 
 .catalog-card {
     display: grid;
-    grid-template-columns: minmax(104px, 0.9fr) minmax(0, 2.65fr) 53px;
-    align-items: center;
-    gap: 12px;
+    grid-template-columns: minmax(126px, .85fr) minmax(0, 2.25fr);
+    gap: 2px 18px;
     min-width: 0;
-    padding: 9px 0;
+    padding: 10px 0;
     border-bottom: 1px solid var(--border-color);
 }
 
 .catalog-card header,
 .catalog-stage {
     min-width: 0;
+}
+
+.catalog-card header {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: end;
+}
+
+.catalog-stage {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
 }
 
 .catalog-card h3 {
@@ -137,16 +176,24 @@
     font-weight: 600;
 }
 
-.catalog-card header code,
-.catalog-open {
+.catalog-card header code {
     font: 12px Consolas, "Microsoft YaHei", monospace;
-    color: var(--link-ink);
+    color: var(--muted-color);
 }
 
 .catalog-open {
-    justify-self: end;
-    padding: 5px 2px;
-    white-space: nowrap;
+    grid-row: 2;
+    grid-column: 1;
+    align-self: start;
+    justify-self: start;
+    padding: 4px 0;
+    color: var(--link-ink);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.catalog-open span {
+    margin-left: 3px;
 }
 
 .catalog-stage .demo-pair {
@@ -224,12 +271,11 @@
 
     .gallery-intro h1 {
         font-size: 40px;
-        letter-spacing: -1.5px;
     }
 
     .catalog-card {
-        gap: 8px;
-        grid-template-columns: minmax(86px, 0.9fr) minmax(0, 2.65fr) 44px;
+        column-gap: 12px;
+        grid-template-columns: minmax(110px, .85fr) minmax(0, 2.25fr);
     }
 }
 
@@ -258,9 +304,12 @@
         font-size: 14px;
     }
 
-    .gallery-intro .primary {
+    .gallery-actions {
         grid-column: 2;
         grid-row: 1 / 3;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
     }
 
     .gallery-desk {
@@ -293,13 +342,5 @@
     .optic-column .print-link {
         grid-column: 2;
         justify-self: start;
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .primary span,
-    .print-link span,
-    .catalog-open span {
-        transition: none;
     }
 }

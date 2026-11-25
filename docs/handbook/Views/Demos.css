@@ -31,12 +31,12 @@ demo-tree {
 .demo-field label,
 .property {
     font-size: 14px;
-    color: #554d5b;
+    color: var(--muted-color, #554d5b);
 }
 
 .demo-readout {
     justify-content: center;
-    border-left: 1px solid #cbc3d2;
+    border-left: 1px solid var(--border-color, #cbc3d2);
     padding-left: 16px;
 }
 
@@ -45,7 +45,7 @@ demo-tree {
 }
 
 .demo-readout strong {
-    color: #483750;
+    color: var(--text-color, #483750);
     font: 500 20px "Segoe UI", "Microsoft YaHei", sans-serif;
     overflow-wrap: anywhere;
 }
@@ -53,9 +53,19 @@ demo-tree {
 .demo input:focus,
 .demo button:focus,
 .demo list-box:focus,
-.demo tree-view:focus {
-    outline: 2px solid #7650aa;
+.demo tree-view:focus,
+.demo tab-item:focus {
+    outline: 2px solid var(--focus-color, #7650aa);
     outline-offset: -2px;
+}
+
+.demo button:focus {
+    outline-color: #e9d8ff;
+    outline-offset: -3px;
+}
+
+.demo input[type=checkbox]:focus {
+    outline-offset: 2px;
 }
 
 .demo input[type=text],
@@ -68,8 +78,9 @@ demo-tree {
     width: 100%;
     min-width: 0;
     font: 15px "Segoe UI", "Microsoft YaHei", sans-serif;
-    background: #fff;
-    border: 1px solid #968d9e;
+    color: var(--text-color, #242322);
+    background: var(--panel-color, #fff);
+    border: 1px solid var(--control-border, #817888);
 }
 
 .demo button {
@@ -80,9 +91,9 @@ demo-tree {
 
 .demo list-box,
 .demo tree-view {
-    border: 1px solid #d6d1da;
+    border: 1px solid var(--control-border, #817888);
     border-radius: 4px;
-    background: #fff;
+    background: var(--panel-color, #fff);
 }
 
 .demo tree-view {
@@ -103,16 +114,32 @@ demo-tree {
     padding: 12px 8px;
 }
 
+.demo .demo-pair tab-list {
+    border-color: var(--border-color, #c8c8c8);
+}
+
+.demo .demo-pair list-item,
+.demo .demo-pair tree-item {
+    border-left: 3px solid transparent;
+}
+
+.demo .demo-pair list-item[aria-selected=true],
+.demo .demo-pair tree-item[aria-selected=true] {
+    border-left-color: var(--focus-color, #7650aa);
+}
+
+.demo .demo-pair list-item[aria-selected=true],
+.demo .demo-pair tree-item[aria-selected=true],
+.demo .demo-pair tab-item[aria-selected=true] {
+    color: var(--selected-ink, #372748);
+    background: var(--selected-color, #eae2f3);
+}
+
 .demo tab-item {
     font-size: 14px;
     cursor: pointer;
 }
 
 .demo tab-item[aria-selected=true] {
-    border-bottom-color: #6b4b96;
-    background: #eae2f3;
-}
-
-.demo tab-item:focus {
-    outline: 2px solid #7650aa;
+    border-bottom-color: var(--focus-color, #6b4b96);
 }

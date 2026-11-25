@@ -42,6 +42,11 @@ internal sealed partial class HandbookViewModel : ObservableObject
     [ObservableProperty]
     public partial string GallerySection { get; set; }
 
+    [ObservableProperty]
+    public partial string ArticleSection { get; set; } = "example";
+
+    public bool ReducedMotion { get; } = WindowAppearance.ReducedMotion;
+
     public bool IsSettingsOpen { get; private set; }
     public Topic? CurrentTopic => IsSettingsOpen ? null : _article;
     public bool IsSearching => !IsSettingsOpen && _article is null && HasQuery;
@@ -73,6 +78,8 @@ internal sealed partial class HandbookViewModel : ObservableObject
     public IRelayCommand ShowSettingsCommand { get; }
     public IRelayCommand BackCommand { get; }
     public Action<DomEvent> ActivateButton => OnButtonKeyDown;
+    public Action<DomEvent> RevealFocus => ReadingPane.RevealFocus;
+    public Action<DomEvent> ScrollPage => ReadingPane.ScrollPage;
     public Action<DomEvent> ActivateWindowButton => WindowKeys.Activate;
 
     internal void ReportProblem(string message) => Problem = message;
@@ -81,6 +88,7 @@ internal sealed partial class HandbookViewModel : ObservableObject
     {
         if (!Keyboard.Activate(e))
         {
+            ReadingPane.ScrollPage(e);
             return;
         }
 
@@ -102,6 +110,7 @@ internal sealed partial class HandbookViewModel : ObservableObject
             return;
         }
 
+        ArticleSection = "example";
         Sources.Open(topic);
         _article = topic;
         IsSettingsOpen = false;
