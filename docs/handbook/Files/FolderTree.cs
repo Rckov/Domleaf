@@ -1,34 +1,49 @@
-﻿using System.Globalization;
+﻿using System.Collections.Immutable;
+using System.Globalization;
 
 namespace Domleaf.Handbook;
 
-internal sealed class FolderTree(FileWorkspace workspace)
+internal sealed record FolderTree(FileWorkspace Workspace)
 {
-    private readonly HashSet<string> _expanded = [with(StringComparer.OrdinalIgnoreCase)];
-    private readonly Dictionary<string, string[]> _children = [with(StringComparer.OrdinalIgnoreCase)];
+    private sealed record Branch(string[] Children, bool Expanded);
 
-    internal void Visit(string path, FileInfoSnapshot[] entries)
+    private ImmutableDictionary<string, Branch> Branches { get; init; } =
+        ImmutableDictionary.Create<string, Branch>(StringComparer.OrdinalIgnoreCase);
+
+    internal FolderTree Visit(string path, FileInfoSnapshot[] entries, CancellationToken token)
     {
-        _children[path] = [.. entries.Where(entry => entry.Directory && !entry.Link).Select(entry => entry.Path)];
-        foreach (FileCrumb crumb in Breadcrumbs(path))
+        token.ThrowIfCancellationRequested();
+        ImmutableDictionary<string, Branch> branches = Branches;
+        FileCrumb[] crumbs = Breadcrumbs(path);
+        for (int i = 1; i < crumbs.Length; i++)
         {
-            if (!_children.ContainsKey(crumb.Path))
+            string parent = crumbs[i - 1].Path;
+            string child = crumbs[i].Path;
+            branches.TryGetValue(parent, out Branch? branch);
+            string[]? children = branch?.Children;
+            if (children is null || !children.Contains(child, StringComparer.OrdinalIgnoreCase))
             {
-                _children.Add(crumb.Path, workspace.Folders(crumb.Path));
+                children = Workspace.Folders(parent, token);
+                if (!children.Contains(child, StringComparer.OrdinalIgnoreCase))
+                {
+                    throw new DirectoryNotFoundException(child);
+                }
             }
-            _expanded.Add(crumb.Path);
+
+            branches = branches.SetItem(parent, new Branch(children, true));
         }
+
+        string[] folders = [.. entries.Where(entry => entry.Directory && !entry.Link).Select(entry => entry.Path)];
+        return this with { Branches = branches.SetItem(path, new Branch(folders, true)) };
     }
 
-    internal void Toggle(string path)
+    internal FolderTree Toggle(string path, CancellationToken token)
     {
-        if (_expanded.Remove(path))
-        {
-            return;
-        }
-
-        _children[path] = workspace.Folders(path);
-        _expanded.Add(path);
+        token.ThrowIfCancellationRequested();
+        Branch next = Branches.TryGetValue(path, out Branch? branch) && branch.Expanded
+            ? branch with { Expanded = false }
+            : new Branch(Workspace.Folders(path, token), true);
+        return this with { Branches = Branches.SetItem(path, next) };
     }
 
     internal FileCrumb[] Breadcrumbs(string current)
@@ -37,7 +52,7 @@ internal sealed class FolderTree(FileWorkspace workspace)
         for (DirectoryInfo? dir = new(current); dir is not null; dir = dir.Parent)
         {
             result.Push(new(dir.FullName, dir.Name, result.Count == 0));
-            if (string.Equals(dir.FullName, workspace.Root, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(dir.FullName, Workspace.Root, StringComparison.OrdinalIgnoreCase))
             {
                 break;
             }
@@ -50,20 +65,20 @@ internal sealed class FolderTree(FileWorkspace workspace)
     {
         List<FileTreeRow> rows = [];
         Stack<(string Path, int Depth)> pending = new();
-        pending.Push((workspace.Root, 0));
+        pending.Push((Workspace.Root, 0));
         StringComparer comparer = StringComparer.Create(culture, ignoreCase: true);
         while (pending.TryPop(out (string Path, int Depth) item))
         {
             string name = Path.GetFileName(item.Path);
-            _children.TryGetValue(item.Path, out string[]? children);
-            bool canExpand = children is not { Length: 0 };
-            bool expanded = canExpand && _expanded.Contains(item.Path);
+            Branches.TryGetValue(item.Path, out Branch? branch);
+            bool canExpand = branch?.Children.Length != 0;
+            bool expanded = canExpand && branch is { Expanded: true };
             rows.Add(new FileTreeRow(item.Path, string.IsNullOrEmpty(name) ? item.Path : name,
                 (item.Depth * 18).ToString(CultureInfo.InvariantCulture) + "px", expanded, canExpand,
                 string.Equals(item.Path, current, StringComparison.OrdinalIgnoreCase)));
-            if (expanded && children is not null)
+            if (branch is { Expanded: true })
             {
-                foreach (string child in children.OrderDescending(comparer))
+                foreach (string child in branch.Children.OrderDescending(comparer))
                 {
                     pending.Push((child, item.Depth + 1));
                 }

@@ -11,8 +11,6 @@ internal static class Program
         SettingsViewModel settings = new(new SettingsFile(Path.Combine(AppContext.BaseDirectory, "settings.json")));
         TopicCatalog catalog = new(application, settings);
         HandbookViewModel handbook = new(catalog, settings);
-        RegisterComponents(application, catalog, handbook);
-
         Window window = new("Views/Handbook.html")
         {
             Title = "Domleaf",
@@ -23,6 +21,7 @@ internal static class Program
             MinHeight = 480,
             DataContext = handbook
         };
+        RegisterComponents(application, catalog, handbook, window);
 
         application.ProblemReported += (_, message) =>
         {
@@ -31,13 +30,12 @@ internal static class Program
             handbook.ReportProblem(message);
         };
         handbook.PageChanged += () => window.UpdateDom(document => document.QuerySelector("#reading")?.ScrollTo(0, 0));
-        handbook.Files.FocusRequested += selector => window.UpdateDom(document => document.QuerySelector(selector)?.Focus());
 
         application.Show(window);
         application.Run();
     }
 
-    private static void RegisterComponents(Application application, TopicCatalog catalog, HandbookViewModel handbook)
+    private static void RegisterComponents(Application application, TopicCatalog catalog, HandbookViewModel handbook, Window window)
     {
         foreach (Topic topic in catalog.Topics)
         {
@@ -54,6 +52,8 @@ internal static class Program
         application.AddComponent("example-preview", _ => new ExamplePreview());
         application.AddComponent("source-workspace", _ => handbook.Sources);
         application.AddComponent("code-pane", _ => new CodePaneViewModel());
-        application.AddComponent("file-manager", _ => handbook.Files);
+        FileManagerView fileManager = new(handbook.Files);
+        application.AddComponent("file-manager", _ => fileManager);
+        handbook.Files.FocusRequested += () => window.UpdateDom(fileManager.Focus);
     }
 }

@@ -27,12 +27,13 @@ internal sealed class FileWorkspace
 
     internal string Root { get; }
 
-    internal FileInfoSnapshot[] Read(string path)
+    internal FileInfoSnapshot[] Read(string path, CancellationToken token)
     {
-        CheckDirectory(path);
+        CheckDirectory(path, token);
         List<FileInfoSnapshot> entries = [];
         foreach (FileSystemInfo info in new DirectoryInfo(path).EnumerateFileSystemInfos())
         {
+            token.ThrowIfCancellationRequested();
             try
             {
                 entries.Add(FileInfoSnapshot.From(info));
@@ -44,12 +45,20 @@ internal sealed class FileWorkspace
         return [.. entries];
     }
 
-    internal string[] Folders(string path)
+    internal string[] Folders(string path, CancellationToken token)
     {
-        CheckDirectory(path);
-        return [.. new DirectoryInfo(path).EnumerateDirectories()
-            .Where(folder => !IsLink(folder))
-            .Select(folder => folder.FullName)];
+        CheckDirectory(path, token);
+        List<string> folders = [];
+        foreach (DirectoryInfo folder in new DirectoryInfo(path).EnumerateDirectories())
+        {
+            token.ThrowIfCancellationRequested();
+            if (!IsLink(folder))
+            {
+                folders.Add(folder.FullName);
+            }
+        }
+
+        return [.. folders];
     }
 
     internal string Create(string directory, string name, bool folder)
@@ -96,7 +105,7 @@ internal sealed class FileWorkspace
         return relative != ".." && !relative.StartsWith(@"..\", StringComparison.Ordinal) && !Path.IsPathRooted(relative);
     }
 
-    private void CheckDirectory(string directory)
+    private void CheckDirectory(string directory, CancellationToken token = default)
     {
         if (!Contains(directory))
         {
@@ -115,6 +124,7 @@ internal sealed class FileWorkspace
 
         foreach (DirectoryInfo info in chain)
         {
+            token.ThrowIfCancellationRequested();
             FileAttributes attributes = File.GetAttributes(info.FullName);
             if (!attributes.HasFlag(FileAttributes.Directory))
             {

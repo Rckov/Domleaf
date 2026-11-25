@@ -27,6 +27,7 @@
   "FileConfirmDelete": ["Переместить в корзину", "Move to Recycle Bin", "移入回收站"],
   "FileCreate": ["Создать", "Create", "创建"],
   "FileCancel": ["Отмена", "Cancel", "取消"],
+  "FileLoading": ["Загрузка папки…", "Loading folder…", "正在加载文件夹…"],
   "FileEmpty": ["Папка пуста", "This folder is empty", "此文件夹为空"],
   "FileChooseHint": ["Выберите папку на компьютере или введите полный путь к ней.", "Choose a folder on your computer or enter its full path.", "选择计算机上的文件夹，或输入其完整路径。"],
   "FileDeletePrompt": ["Переместить «{0}» в корзину?", "Move “{0}” to the Recycle Bin?", "要将“{0}”移入回收站吗？"],

@@ -16,6 +16,24 @@ internal sealed class FileEntry(FileInfoSnapshot info, UiText ui, CultureInfo cu
     public string Size => Info.Bytes is { } bytes ? FormatSize(bytes, ui, culture) : "—";
     public string Modified => Info.ModifiedUtc.ToLocalTime().ToString("g", culture);
 
+    internal static FileEntry[] Order(FileInfoSnapshot[] entries, UiText ui, CultureInfo culture, string column, bool descending)
+    {
+        StringComparer comparer = StringComparer.Create(culture, ignoreCase: true);
+        var rows = entries.Select(info => new FileEntry(info, ui, culture)).OrderByDescending(entry => entry.IsDirectory);
+        rows = (column, descending) switch
+        {
+            ("type", true) => rows.ThenByDescending(entry => entry.Type, comparer),
+            ("type", false) => rows.ThenBy(entry => entry.Type, comparer),
+            ("size", true) => rows.ThenByDescending(entry => entry.Info.Bytes),
+            ("size", false) => rows.ThenBy(entry => entry.Info.Bytes),
+            ("modified", true) => rows.ThenByDescending(entry => entry.Info.ModifiedUtc),
+            ("modified", false) => rows.ThenBy(entry => entry.Info.ModifiedUtc),
+            ("name", true) => rows.ThenByDescending(entry => entry.Name, comparer),
+            _ => rows
+        };
+        return [.. rows.ThenBy(entry => entry.Name, comparer)];
+    }
+
     private string Extension => System.IO.Path.GetExtension(Name).ToLowerInvariant();
     private string? TypeKey => Info.Link ? "FileTypeLink" : IsDirectory ? "FileTypeFolder" : Extension switch
     {

@@ -1,427 +1,223 @@
 ﻿using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class FileManagerViewModel : ObservableObject
+internal sealed partial class FileManagerViewModel : ObservableObject
 {
-    private readonly Stack<string> _back = new();
-    private readonly Stack<string> _forward = new();
-    private FileWorkspace? _workspace;
-    private FolderTree? _tree;
-    private string _current = "";
-    private FileInfoSnapshot[] _entries = [];
     private FileInfoSnapshot? _deleteTarget;
-    private FileEntry? _selected;
-    private string _errorKey = "";
+    private string? _errorKey;
     private string _errorDetail = "";
 
     internal FileManagerViewModel(SettingsViewModel preferences)
     {
         Preferences = preferences;
-        ChooseRoot = Command(() =>
+        Listing = new FileListViewModel(preferences);
+        ChooseRoot = FileCommand(async () =>
         {
             if (FileShell.ChooseFolder(Ui["FileChooseFolder"]) is { } path)
             {
-                SelectRoot(path);
+                await MoveAsync(FolderMove.ChooseRoot, path);
             }
         });
-        OpenRoot = Command(OpenAddress);
-        EditRoot = Command(() => StartDialog("path"));
-        Back = Command(() => MoveThroughHistory(_back, _forward));
-        Forward = Command(() => MoveThroughHistory(_forward, _back));
-        Up = Command(() =>
+        OpenRoot = FileCommand(() => MoveAsync(FolderMove.Open, RootInput), () => !string.IsNullOrWhiteSpace(RootInput));
+        Back = FileCommand(() => MoveAsync(FolderMove.Back), () => Listing.CanGoBack);
+        Forward = FileCommand(() => MoveAsync(FolderMove.Forward), () => Listing.CanGoForward);
+        Up = FileCommand(() => MoveAsync(FolderMove.Open, Path.GetDirectoryName(Listing.CurrentPath)), () => Listing.CanGoUp);
+        Refresh = FileCommand(() => MoveAsync(FolderMove.Refresh));
+        NavigateTo = new AsyncRelayCommand<string>(path => path is null ? Task.CompletedTask
+            : TryFileOperationAsync(() => MoveAsync(FolderMove.Open, path)), AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        OpenEntry = new AsyncRelayCommand<FileEntry>(entry => TryFileOperationAsync(() => OpenAsync(entry)),
+            AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        ToggleFolder = new AsyncRelayCommand<FileTreeRow>(row => row is null ? Task.CompletedTask
+            : TryFileOperationAsync(() => Listing.ToggleAsync(row)), _ => !Listing.IsLoading);
+        SortBy = new AsyncRelayCommand<string>(key => key is null ? Task.CompletedTask : Listing.SortAsync(key),
+            AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        EditRoot = new RelayCommand(() => StartDialog("path"));
+        NewFolder = new RelayCommand(() => StartDialog("folder"));
+        NewFile = new RelayCommand(() => StartDialog("file"));
+        Delete = new RelayCommand(() => StartDialog("delete"), () => Listing.Selected is { Info.Link: false });
+        Confirm = new AsyncRelayCommand(() => TryFileOperationAsync(ConfirmAsync),
+            () => ConfirmingDelete || EditingName && !string.IsNullOrWhiteSpace(DraftName));
+        Cancel = new RelayCommand(() =>
         {
-            if (CanUp)
-            {
-                Navigate(Path.GetDirectoryName(_current)!);
-            }
+            Listing.CancelRead();
+            ClearError();
+            CloseDialog();
         });
-        Refresh = Command(RefreshDirectory);
-        NewFolder = Command(() => StartDialog("folder"));
-        NewFile = Command(() => StartDialog("file"));
-        Delete = Command(() => StartDialog("delete"));
-        Confirm = Command(ConfirmDialog);
-        Cancel = Command(CloseDialog);
-        ListView = Command(() => ViewMode = "list");
-        GridView = Command(() => ViewMode = "grid");
-        ToggleMenu = Command(() => MenuOpen = !MenuOpen);
-        ToggleTree = Command(() => TreeOpen = !TreeOpen);
-        SortBy = new RelayCommand<string>(key => Run(() => Sort(key)));
-        NavigateCrumb = new RelayCommand<FileCrumb>(crumb =>
-        {
-            if (crumb is not null)
-            {
-                Run(() => Navigate(crumb.Path));
-            }
-        });
-        NavigateFolder = new RelayCommand<FileTreeRow>(row =>
-        {
-            if (row is not null)
-            {
-                Run(() => Navigate(row.Path));
-            }
-        });
-        ToggleFolder = new RelayCommand<FileTreeRow>(row =>
-        {
-            if (row is { CanExpand: true } && _tree is not null)
-            {
-                Run(() =>
-                {
-                    _tree.Toggle(row.Path);
-                    TreeRows = _tree.Rows(_current, Culture);
-                });
-            }
-        });
-        OpenEntry = new RelayCommand<FileEntry>(entry => Run(() => Open(entry)));
+        Listing.PropertyChanged += OnListingChanged;
         preferences.PropertyChanged += OnPreferencesChanged;
     }
 
-    internal event Action<string>? FocusRequested;
+    internal event Action? FocusRequested;
 
     public SettingsViewModel Preferences { get; }
-    public IRelayCommand ChooseRoot { get; }
-    public IRelayCommand OpenRoot { get; }
+    public FileListViewModel Listing { get; }
+    public IAsyncRelayCommand ChooseRoot { get; }
+    public IAsyncRelayCommand OpenRoot { get; }
+    public IAsyncRelayCommand Back { get; }
+    public IAsyncRelayCommand Forward { get; }
+    public IAsyncRelayCommand Up { get; }
+    public IAsyncRelayCommand Refresh { get; }
+    public IAsyncRelayCommand<string> NavigateTo { get; }
+    public IAsyncRelayCommand<FileEntry> OpenEntry { get; }
+    public IAsyncRelayCommand<FileTreeRow> ToggleFolder { get; }
+    public IAsyncRelayCommand<string> SortBy { get; }
     public IRelayCommand EditRoot { get; }
-    public IRelayCommand Back { get; }
-    public IRelayCommand Forward { get; }
-    public IRelayCommand Up { get; }
-    public IRelayCommand Refresh { get; }
     public IRelayCommand NewFolder { get; }
     public IRelayCommand NewFile { get; }
     public IRelayCommand Delete { get; }
-    public IRelayCommand Confirm { get; }
+    public IAsyncRelayCommand Confirm { get; }
     public IRelayCommand Cancel { get; }
-    public IRelayCommand ListView { get; }
-    public IRelayCommand GridView { get; }
-    public IRelayCommand ToggleMenu { get; }
-    public IRelayCommand ToggleTree { get; }
-    public IRelayCommand<string> SortBy { get; }
-    public IRelayCommand<FileCrumb> NavigateCrumb { get; }
-    public IRelayCommand<FileTreeRow> NavigateFolder { get; }
-    public IRelayCommand<FileTreeRow> ToggleFolder { get; }
-    public IRelayCommand<FileEntry> OpenEntry { get; }
-    public Action<DomEvent> ActivateButton => e => Activate(e, e.Parameter as ICommand);
-    public Action<DomEvent> FolderKey => e => Activate(e, NavigateFolder, e.Parameter);
-    public Action<DomEvent> ToggleKey => e => Activate(e, ToggleFolder, e.Parameter);
-    public Action<DomEvent> CrumbKey => e => Activate(e, NavigateCrumb, e.Parameter);
-    public Action<DomEvent> SortKey => e => Activate(e, SortBy, e.Parameter);
-    public Action<DomEvent> EntryKey => HandleEntryKey;
-    public Action<DomEvent> RootKey => e => HandleInputKey(e, OpenRoot);
-    public Action<DomEvent> DraftKey => e => HandleInputKey(e, Confirm);
+    public IRelayCommand ListView => field ??= new RelayCommand(() => ViewMode = "list");
+    public IRelayCommand GridView => field ??= new RelayCommand(() => ViewMode = "grid");
+    public IRelayCommand ToggleMenu => field ??= new RelayCommand(() => MenuOpen = !MenuOpen);
+    public IRelayCommand ToggleTree => field ??= new RelayCommand(() => TreeOpen = !TreeOpen);
 
-    public bool HasRoot => _workspace is not null;
-    public bool CanBack => _back.Count != 0;
-    public bool CanForward => _forward.Count != 0;
-    public bool CanUp => HasRoot && !SamePath(_current, _workspace!.Root);
-    public bool CanDelete => Selected is not null && !Selected.Info.Link;
-    public bool HasSelection => Selected is not null;
-    public bool IsEmpty => HasRoot && EntryRows.Length == 0;
+    [ObservableProperty]
+    public partial string ViewMode { get; private set; } = "list";
+
+    [ObservableProperty]
+    public partial bool MenuOpen { get; private set; }
+
+    [ObservableProperty]
+    public partial bool TreeOpen { get; private set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(OpenRoot))]
+    public partial string RootInput { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(Confirm))]
+    public partial string DraftName { get; set; } = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EditingName), nameof(EditingRoot), nameof(ConfirmingDelete), nameof(Prompt))]
+    [NotifyCanExecuteChangedFor(nameof(Confirm))]
+    internal partial string DialogMode { get; private set; } = "";
+
     public bool EditingName => DialogMode is "folder" or "file";
     public bool EditingRoot => DialogMode == "path";
     public bool ConfirmingDelete => DialogMode == "delete";
-    public bool CanConfirm => EditingRoot ? !string.IsNullOrWhiteSpace(RootInput)
-        : ConfirmingDelete || EditingName && !string.IsNullOrWhiteSpace(DraftName);
-    public bool AlternateListing { get; private set; }
-    public bool MenuOpen { get; private set; }
-    public bool TreeOpen { get; private set; }
-    public string DialogMode { get; private set; } = "";
-    public string SortColumn { get; private set; } = "name";
-    public bool Descending { get; private set; }
-    public FileEntry[] EntryRows { get; private set; } = [];
-    public FileTreeRow[] TreeRows { get; private set; } = [];
-    public FileCrumb[] Breadcrumbs { get; private set; } = [];
-
-    public FileEntry? Selected
-    {
-        get => _selected;
-        set
-        {
-            if (SetProperty(ref _selected, value))
-            {
-                OnPropertyChanged(nameof(SelectedName));
-                OnPropertyChanged(nameof(SelectionText));
-                OnPropertyChanged(nameof(CanDelete));
-                OnPropertyChanged(nameof(HasSelection));
-            }
-        }
-    }
-
-    public string RootInput
-    {
-        get;
-        set
-        {
-            if (SetProperty(ref field, value))
-            {
-                OnPropertyChanged(nameof(CanConfirm));
-            }
-        }
-    } = "";
-
-    public string DraftName
-    {
-        get;
-        set
-        {
-            if (SetProperty(ref field, value))
-            {
-                OnPropertyChanged(nameof(CanConfirm));
-            }
-        }
-    } = "";
-
-    public string ViewMode
-    {
-        get;
-        set
-        {
-            if (value is "list" or "grid")
-            {
-                SetProperty(ref field, value);
-            }
-        }
-    } = "list";
-
+    public bool HasRoot => Listing.Workspace is not null;
+    public string Error => _errorKey is null ? "" : string.Format(Culture, Ui[_errorKey], _errorDetail);
     public string Prompt => DialogMode switch
     {
         "file" => Ui["FileNewFile"],
         "folder" => Ui["FileNewFolder"],
         "delete" => string.Format(Culture, Ui["FileDeletePrompt"], _deleteTarget?.Name),
-        "path" => Ui["FileOpenPath"],
         _ => ""
     };
 
-    public string Error => _errorKey.Length == 0 ? "" : string.Format(Culture, Ui[_errorKey], _errorDetail);
-    public string ItemCountText => string.Format(Culture, Ui[EntryRows.Length == 1 ? "FileItemOne" : "FileItemCount"], EntryRows.Length);
-    public string SelectedName => Selected?.Name ?? "";
-    public string SelectionText => Selected is null ? "" : Selected.Info.Bytes is null
-        ? Ui["FileSelectedOne"] : string.Format(Culture, Ui["FileSelectedSize"], Selected.Size);
-
     private UiText Ui => Preferences.Ui;
     private CultureInfo Culture => CultureInfo.GetCultureInfo(Preferences.Language);
-    private IRelayCommand Command(Action action) => new RelayCommand(() => Run(action));
-    private static bool SamePath(string left, string right) => string.Equals(left, right, StringComparison.OrdinalIgnoreCase);
 
-    private void SelectRoot(string path)
+    private async Task MoveAsync(FolderMove move, string? path = null, FileInfoSnapshot? expected = null, string? select = null)
     {
-        FileWorkspace workspace = new(path);
-        FileInfoSnapshot[] entries = workspace.Read(workspace.Root);
-        _workspace = workspace;
-        _tree = new FolderTree(workspace);
-        _tree.Visit(workspace.Root, entries);
-        _back.Clear();
-        _forward.Clear();
-        RootInput = workspace.Root;
-        SetDirectory(workspace.Root, entries);
-    }
-
-    private void OpenAddress()
-    {
-        string path = FileWorkspace.NormalizePath(RootInput);
-        if (_workspace?.Contains(path) == true)
-        {
-            Navigate(path);
-            CloseDialog();
-        }
-        else
-        {
-            SelectRoot(path);
-        }
-    }
-
-    private FileInfoSnapshot[] ReadDirectory(string path)
-    {
-        FileInfoSnapshot[] entries = _workspace!.Read(path);
-        _tree!.Visit(path, entries);
-        return entries;
-    }
-
-    private void Navigate(string path)
-    {
-        if (_workspace is null || SamePath(_current, path))
+        bool hadRoot = HasRoot;
+        if (!await Listing.MoveAsync(move, path, expected, select))
         {
             return;
         }
 
-        FileInfoSnapshot[] entries = ReadDirectory(path);
-        _back.Push(_current);
-        _forward.Clear();
-        SetDirectory(path, entries);
+        if (!hadRoot)
+        {
+            OnPropertyChanged(nameof(HasRoot));
+        }
+        if (move != FolderMove.Refresh)
+        {
+            TreeOpen = false;
+            RootInput = Listing.CurrentPath;
+            CloseDialog(focusListing: !hadRoot);
+        }
+        MenuOpen = false;
     }
 
-    private void MoveThroughHistory(Stack<string> from, Stack<string> to)
+    private async Task OpenAsync(FileEntry? entry)
     {
-        if (_workspace is null)
+        if (entry is null || Listing.Workspace is not { } workspace || !Listing.EntryRows.Contains(entry))
         {
             return;
         }
 
-        while (from.TryPeek(out string? path))
-        {
-            FileInfoSnapshot[] entries;
-            try
-            {
-                entries = ReadDirectory(path);
-            }
-            catch (Exception error) when (error is DirectoryNotFoundException or FileNotFoundException)
-            {
-                from.Pop();
-                if (from.Count == 0)
-                {
-                    throw;
-                }
-                continue;
-            }
-
-            from.Pop();
-            to.Push(_current);
-            SetDirectory(path, entries);
-            return;
-        }
-    }
-
-    private void SetDirectory(string path, FileInfoSnapshot[] entries)
-    {
-        if (!SamePath(_current, path))
-        {
-            AlternateListing = !AlternateListing;
-        }
-
-        _current = path;
-        _entries = entries;
-        TreeRows = _tree!.Rows(path, Culture);
-        Breadcrumbs = _tree.Breadcrumbs(path);
-        UpdateRows(null);
-        CloseDialog();
-        TreeOpen = false;
-    }
-
-    private void RefreshDirectory()
-    {
-        if (_workspace is not null)
-        {
-            string? selection = Selected?.Path;
-            _entries = _workspace.Read(_current);
-            _tree!.Visit(_current, _entries);
-            TreeRows = _tree.Rows(_current, Culture);
-            UpdateRows(selection);
-            MenuOpen = false;
-        }
-    }
-
-    private void Open(FileEntry? entry)
-    {
-        if (entry is null || _workspace is null || !EntryRows.Contains(entry))
-        {
-            return;
-        }
-
-        _workspace.CheckEntry(entry.Info);
         if (entry.IsDirectory)
         {
-            Navigate(entry.Path);
+            await MoveAsync(FolderMove.Open, entry.Path, entry.Info);
         }
         else
         {
+            workspace.CheckEntry(entry.Info);
             FileShell.OpenFile(entry.Path);
         }
     }
 
-    private void Sort(string? key)
-    {
-        if (key is not ("name" or "type" or "size" or "modified"))
-        {
-            return;
-        }
-
-        Descending = SortColumn == key && !Descending;
-        SortColumn = key;
-        UpdateRows(Selected?.Path);
-    }
-
-    private void UpdateRows(string? selectedPath)
-    {
-        CultureInfo culture = Culture;
-        StringComparer comparer = StringComparer.Create(culture, ignoreCase: true);
-        IEnumerable<FileEntry> rows = _entries.Select(info => new FileEntry(info, Ui, culture));
-        IOrderedEnumerable<FileEntry> ordered = rows.OrderByDescending(entry => entry.IsDirectory);
-        ordered = (SortColumn, Descending) switch
-        {
-            ("type", true) => ordered.ThenByDescending(entry => entry.Type, comparer),
-            ("type", false) => ordered.ThenBy(entry => entry.Type, comparer),
-            ("size", true) => ordered.ThenByDescending(entry => entry.Info.Bytes),
-            ("size", false) => ordered.ThenBy(entry => entry.Info.Bytes),
-            ("modified", true) => ordered.ThenByDescending(entry => entry.Info.ModifiedUtc),
-            ("modified", false) => ordered.ThenBy(entry => entry.Info.ModifiedUtc),
-            ("name", true) => ordered.ThenByDescending(entry => entry.Name, comparer),
-            _ => ordered
-        };
-        EntryRows = [.. ordered.ThenBy(entry => entry.Name, comparer)];
-        _selected = selectedPath is null ? null : Array.Find(EntryRows, entry => SamePath(entry.Path, selectedPath));
-    }
-
     private void StartDialog(string mode)
     {
-        if (mode == "delete" && !CanDelete || mode is "folder" or "file" && !HasRoot)
-        {
-            return;
-        }
-
+        Listing.CancelRead();
+        ClearError();
         MenuOpen = false;
         DraftName = "";
         if (mode == "path")
         {
-            RootInput = _current;
+            RootInput = Listing.CurrentPath;
         }
-        _deleteTarget = mode == "delete" ? Selected?.Info : null;
+        _deleteTarget = mode == "delete" ? Listing.Selected?.Info : null;
         DialogMode = mode;
+        FocusRequested?.Invoke();
     }
 
-    private void CloseDialog()
+    private void CloseDialog(bool focusListing = false)
     {
+        bool hadDialog = DialogMode.Length != 0;
         DialogMode = "";
         DraftName = "";
         _deleteTarget = null;
         MenuOpen = false;
+        if (hadDialog || focusListing)
+        {
+            FocusRequested?.Invoke();
+        }
     }
 
-    private void ConfirmDialog()
+    private async Task ConfirmAsync()
     {
-        if (EditingRoot)
+        if (Listing.Workspace is not { } workspace)
         {
-            OpenAddress();
+            return;
         }
-        else if (_workspace is not null && EditingName)
+        string? created = null;
+        if (EditingName)
         {
-            string created = _workspace.Create(_current, DraftName, DialogMode == "folder");
-            CloseDialog();
-            RefreshDirectory();
-            Selected = Array.Find(EntryRows, entry => SamePath(entry.Path, created));
+            created = workspace.Create(Listing.CurrentPath, DraftName, DialogMode == "folder");
         }
-        else if (_workspace is not null && ConfirmingDelete && _deleteTarget is { } target)
+        else if (ConfirmingDelete && _deleteTarget is { } target)
         {
-            _workspace.CheckEntry(target);
+            workspace.CheckEntry(target);
             FileShell.Recycle(target.Path);
-            CloseDialog();
-            RefreshDirectory();
         }
+        else
+        {
+            return;
+        }
+
+        CloseDialog();
+        await MoveAsync(FolderMove.Refresh, select: created);
     }
 
-    private void Run(Action action)
+    private IAsyncRelayCommand FileCommand(Func<Task> action, Func<bool>? canExecute = null) =>
+        new AsyncRelayCommand(() => TryFileOperationAsync(action), canExecute ?? (() => true),
+            AsyncRelayCommandOptions.AllowConcurrentExecutions);
+
+    private async Task TryFileOperationAsync(Func<Task> action)
     {
-        string previousDialog = DialogMode;
-        bool hadRoot = HasRoot;
-        _errorKey = "";
-        _errorDetail = "";
+        ClearError();
         try
         {
-            action();
+            await action();
         }
         catch (OperationCanceledException) { }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or Win32Exception or COMException)
@@ -438,69 +234,43 @@ internal sealed class FileManagerViewModel : ObservableObject
                 _ => "FileErrorSystem"
             };
             _errorDetail = error.Message;
-        }
-        OnPropertyChanged(string.Empty);
-        if (DialogMode != previousDialog || !hadRoot && HasRoot)
-        {
-            string? selector = DialogMode switch
-            {
-                "file" or "folder" => "#file-manager-name",
-                "path" => "#file-manager-path",
-                "delete" => "#file-manager-cancel",
-                _ when HasRoot => "#file-manager-entries",
-                _ => null
-            };
-            if (selector is not null)
-            {
-                FocusRequested?.Invoke(selector);
-            }
+            OnPropertyChanged(nameof(Error));
         }
     }
 
-    private void OnPreferencesChanged(object? sender, PropertyChangedEventArgs e)
+    private void ClearError()
+    {
+        if (_errorKey is not null)
+        {
+            _errorKey = null;
+            _errorDetail = "";
+            OnPropertyChanged(nameof(Error));
+        }
+    }
+
+    private void OnListingChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        switch (e.PropertyName)
+        {
+            case nameof(Listing.Selected):
+                Delete.NotifyCanExecuteChanged();
+                break;
+            case nameof(Listing.IsLoading):
+                ToggleFolder.NotifyCanExecuteChanged();
+                Back.NotifyCanExecuteChanged();
+                Forward.NotifyCanExecuteChanged();
+                Up.NotifyCanExecuteChanged();
+                break;
+        }
+    }
+
+    private async void OnPreferencesChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(Preferences.Ui))
         {
-            UpdateRows(Selected?.Path);
-            if (_tree is not null)
-            {
-                TreeRows = _tree.Rows(_current, Culture);
-            }
-            OnPropertyChanged(string.Empty);
-        }
-    }
-
-    private static void Activate(DomEvent e, ICommand? command, object? value = null)
-    {
-        if (command is not null && !e.IsComposing && Keyboard.Activate(e) && command.CanExecute(value))
-        {
-            command.Execute(value);
-        }
-    }
-
-    private void HandleEntryKey(DomEvent e)
-    {
-        if (e.Key == "Enter")
-        {
-            Activate(e, OpenEntry, e.Parameter as FileEntry ?? Selected);
-        }
-    }
-
-    private void HandleInputKey(DomEvent e, ICommand confirm)
-    {
-        if (e.IsComposing || e.Repeat || !Keyboard.Unmodified(e))
-        {
-            return;
-        }
-        if (e.Key == "Enter")
-        {
-            e.PreventDefault();
-            confirm.Execute(null);
-        }
-        else if (e.Key == "Escape" && DialogMode.Length > 0)
-        {
-            e.PreventDefault();
-            Cancel.Execute(null);
+            OnPropertyChanged(nameof(Prompt));
+            OnPropertyChanged(nameof(Error));
+            await Listing.RefreshLanguageAsync();
         }
     }
 }
