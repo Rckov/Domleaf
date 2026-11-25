@@ -5,8 +5,7 @@ demo-selection,
 demo-tabs,
 demo-focus,
 demo-dispatch,
-demo-tree,
-[data-demo] {
+demo-tree {
     display: block;
 }
 
@@ -18,15 +17,15 @@ demo-tree,
 
 .demo-field,
 .demo-readout {
+    display: flex;
     flex: 1;
+    flex-direction: column;
+    gap: 8px;
     min-width: 0;
 }
 
 .demo-field {
-    display: flex;
-    flex-direction: column;
     align-items: stretch;
-    gap: 8px;
 }
 
 .demo-field label,
@@ -36,12 +35,9 @@ demo-tree,
 }
 
 .demo-readout {
+    justify-content: center;
     border-left: 1px solid #cbc3d2;
     padding-left: 16px;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 8px;
 }
 
 .property {
@@ -54,16 +50,6 @@ demo-tree,
     overflow-wrap: anywhere;
 }
 
-.demo input[type=text] {
-    width: 100%;
-    min-width: 0;
-    padding: 8px 12px;
-    font: 15px "Segoe UI", sans-serif;
-    background: #fff;
-    border: 1px solid #968d9e;
-    border-radius: 4px;
-}
-
 .demo input:focus,
 .demo button:focus,
 .demo list-box:focus,
@@ -72,10 +58,22 @@ demo-tree,
     outline-offset: -2px;
 }
 
+.demo input[type=text],
 .demo button {
     padding: 8px 12px;
-    border: 0;
     border-radius: 4px;
+}
+
+.demo input[type=text] {
+    width: 100%;
+    min-width: 0;
+    font: 15px "Segoe UI", sans-serif;
+    background: #fff;
+    border: 1px solid #968d9e;
+}
+
+.demo button {
+    border: 0;
     background: #514366;
     color: #fff;
 }

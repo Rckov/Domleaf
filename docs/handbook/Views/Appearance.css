@@ -82,11 +82,6 @@ body[data-theme="dark"] {
     border-color: var(--focus-color);
 }
 
-.preference-options:focus {
-    outline: 2px solid var(--focus-color);
-    outline-offset: -2px;
-}
-
 .theme-picker list-item {
     padding: 6px;
 }

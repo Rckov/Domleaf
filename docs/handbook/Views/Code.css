@@ -132,8 +132,7 @@ code-pane {
 }
 
 .tok-type,
-.tok-attribute,
-.tok-property {
+.tok-attribute {
     color: #f4cc94;
 }
 

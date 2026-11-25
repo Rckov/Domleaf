@@ -59,7 +59,8 @@ button {
 
 button:focus,
 input:focus,
-tab-item:focus {
+tab-item:focus,
+.preference-options:focus {
     outline: 2px solid var(--focus-color);
     outline-offset: -2px;
 }
