@@ -36,7 +36,7 @@ internal sealed class UiText(string language) : IModelAccessor
     private static Dictionary<string, string[]> LoadTranslations()
     {
         Dictionary<string, string[]> translations = [with(StringComparer.Ordinal)];
-        foreach (string file in new[] { "Ui", "Articles" })
+        foreach (string file in new[] { "Ui", "Articles", "Files" })
         {
             using JsonDocument document = JsonDocument.Parse(HandbookResources.Source($"Localization/{file}.json"));
             foreach (JsonProperty row in document.RootElement.EnumerateObject())

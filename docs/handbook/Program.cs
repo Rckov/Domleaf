@@ -31,6 +31,7 @@ internal static class Program
             handbook.ReportProblem(message);
         };
         handbook.PageChanged += () => window.UpdateDom(document => document.QuerySelector("#reading")?.ScrollTo(0, 0));
+        handbook.Files.FocusRequested += selector => window.UpdateDom(document => document.QuerySelector(selector)?.Focus());
 
         application.Show(window);
         application.Run();
@@ -53,5 +54,6 @@ internal static class Program
         application.AddComponent("example-preview", _ => new ExamplePreview());
         application.AddComponent("source-workspace", _ => handbook.Sources);
         application.AddComponent("code-pane", _ => new CodePaneViewModel());
+        application.AddComponent("file-manager", _ => handbook.Files);
     }
 }

@@ -18,6 +18,7 @@ internal sealed partial class HandbookViewModel : ObservableObject
         _catalog = catalog;
         Preferences = preferences;
         Sources = new SourceWorkspaceViewModel(preferences);
+        Files = new FileManagerViewModel(preferences);
         Results = catalog.Topics;
         GallerySection = catalog.GalleryGroups[0].Key;
 
@@ -31,6 +32,7 @@ internal sealed partial class HandbookViewModel : ObservableObject
 
     internal event Action? PageChanged;
 
+    internal FileManagerViewModel Files { get; }
     public SourceWorkspaceViewModel Sources { get; }
     public SettingsViewModel Preferences { get; }
     public Topic Palette => _catalog["Palette"];
