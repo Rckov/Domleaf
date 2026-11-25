@@ -5,7 +5,7 @@ namespace Domleaf.Handbook;
 
 internal sealed class UiText(string language) : IModelAccessor
 {
-    private static readonly Dictionary<string, string[]> Translations = LoadTranslations();
+    private static readonly Dictionary<string, string[]> s_translations = LoadTranslations();
 
     private readonly int _column = language switch
     {
@@ -15,13 +15,13 @@ internal sealed class UiText(string language) : IModelAccessor
         _ => throw new ArgumentOutOfRangeException(nameof(language), language, null)
     };
 
-    public string this[string key] => Translations[key][_column];
+    public string this[string key] => s_translations[key][_column];
 
-    internal static IEnumerable<string> AllTranslations(string key) => Translations[key];
+    internal static IEnumerable<string> AllTranslations(string key) => s_translations[key];
 
     public bool TryGet(string name, out object? value)
     {
-        if (Translations.TryGetValue(name, out var translations))
+        if (s_translations.TryGetValue(name, out string[]? translations))
         {
             value = translations[_column];
             return true;
@@ -35,15 +35,17 @@ internal sealed class UiText(string language) : IModelAccessor
 
     private static Dictionary<string, string[]> LoadTranslations()
     {
-        var translations = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        Dictionary<string, string[]> translations = [with(StringComparer.Ordinal)];
         foreach (string file in new[] { "Ui", "Articles" })
         {
-            using var document = JsonDocument.Parse(HandbookResources.Source($"Localization/{file}.json"));
-            foreach (var row in document.RootElement.EnumerateObject())
+            using JsonDocument document = JsonDocument.Parse(HandbookResources.Source($"Localization/{file}.json"));
+            foreach (JsonProperty row in document.RootElement.EnumerateObject())
             {
-                var values = row.Value.EnumerateArray().Select(value => value.GetString()).ToArray();
+                string?[] values = [.. row.Value.EnumerateArray().Select(value => value.GetString())];
                 if (values.Length != 3 || Array.Exists(values, string.IsNullOrWhiteSpace))
+                {
                     throw new InvalidDataException($"Missing translation in {file}.json for '{row.Name}'.");
+                }
 
                 translations.Add(row.Name, values!);
             }

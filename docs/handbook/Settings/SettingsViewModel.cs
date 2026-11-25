@@ -26,15 +26,22 @@ internal sealed class SettingsViewModel : ObservableObject
     }
 
     public UiText Ui { get; private set; }
-    public string SaveProblem => _problemKey is null ? "" : Ui[_problemKey];
+    public string SaveProblem => _problemKey is { } key ? Ui[key] : "";
 
     public string Language
     {
         get => _settings.Language;
         set
         {
-            if (value == Language) return;
-            if (!HandbookSettings.SupportsLanguage(value)) throw new ArgumentOutOfRangeException(nameof(value));
+            if (value == Language)
+            {
+                return;
+            }
+
+            if (!HandbookSettings.SupportsLanguage(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
 
             _settings = _settings with { Language = value };
             Ui = new UiText(value);
@@ -49,8 +56,15 @@ internal sealed class SettingsViewModel : ObservableObject
         get => _settings.Theme;
         set
         {
-            if (value == Theme) return;
-            if (!HandbookSettings.SupportsTheme(value)) throw new ArgumentOutOfRangeException(nameof(value));
+            if (value == Theme)
+            {
+                return;
+            }
+
+            if (!HandbookSettings.SupportsTheme(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
 
             _settings = _settings with { Theme = value };
             Save();

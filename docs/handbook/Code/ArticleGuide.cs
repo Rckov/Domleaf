@@ -6,8 +6,8 @@ namespace Domleaf.Handbook;
 [BindableModel]
 internal sealed class ArticleGuide : ObservableObject
 {
-    private static readonly SourceFile CSharpFrame = new("Program.cs", "Chrome = WindowChrome.Custom,", "cs");
-    private static readonly SourceFile CppFrame = new("main.cpp", """
+    private static readonly SourceFile s_cSharpFrame = new("Program.cs", "Chrome = WindowChrome.Custom,", "cs");
+    private static readonly SourceFile s_cppFrame = new("main.cpp", """
         domleaf::WindowOptions options;
         options.title = "Domleaf App";
         options.width = 720;
@@ -33,13 +33,17 @@ internal sealed class ArticleGuide : ObservableObject
     private bool ShowCSharp => _sources.Language == "cs";
 
     public SourceFile FrameHtml { get; private set; }
-    public SourceFile FrameHost => ShowCSharp ? CSharpFrame : CppFrame;
+    public SourceFile FrameHost => ShowCSharp ? s_cSharpFrame : s_cppFrame;
 
     public string Registration
     {
         get
         {
-            if (_topic is not { HasDemo: true } topic) return "";
+            if (_topic is not { HasDemo: true } topic)
+            {
+                return "";
+            }
+
             if (ShowCSharp)
             {
                 string arguments = topic.Key == "Dispatch" ? "application" : "";
@@ -93,7 +97,10 @@ internal sealed class ArticleGuide : ObservableObject
 
     private void OnPreferencesChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(SettingsViewModel.Language)) return;
+        if (e.PropertyName != nameof(SettingsViewModel.Language))
+        {
+            return;
+        }
 
         FrameHtml = BuildFrameHtml();
         OnPropertyChanged(nameof(FrameHtml));
@@ -103,7 +110,10 @@ internal sealed class ArticleGuide : ObservableObject
 
     private void OnSourceChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(SourceWorkspaceViewModel.Language)) return;
+        if (e.PropertyName != nameof(SourceWorkspaceViewModel.Language))
+        {
+            return;
+        }
 
         OnPropertyChanged(nameof(Registration));
         OnPropertyChanged(nameof(Setup));

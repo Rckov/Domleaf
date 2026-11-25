@@ -82,13 +82,10 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         {
             object model = host.Objects.Get(target);
             string property = ValueMarshaller.Decode(name);
-            if (!ModelAccessors.For(model).TrySet(property, host._values.FromNative(value)))
-            {
-                throw new InvalidOperationException(
+            return ModelAccessors.For(model).TrySet(property, host._values.FromNative(value))
+                ? Success
+                : throw new InvalidOperationException(
                     $"'{model.GetType()}' has no writable property '{property}' that accepts the value.");
-            }
-
-            return Success;
         }
         catch (Exception exception)
         {

@@ -45,13 +45,17 @@ internal sealed class Topic(TopicDefinition definition, SettingsViewModel settin
         string[] lines = html.ReplaceLineEndings("\n").Split('\n');
         int start = Array.FindIndex(lines, line => line.TrimStart().StartsWith(marker, StringComparison.Ordinal));
         if (start < 0)
+        {
             throw new InvalidDataException($"Missing '{marker}' in {Key}/Demo.html.");
+        }
 
         string tag = marker[1..].Split(' ')[0];
         string terminator = tag == "input" ? ">" : $"</{tag}>";
         int end = Array.FindIndex(lines, start, line => line.Contains(terminator, StringComparison.Ordinal));
         if (end < 0)
+        {
             throw new InvalidDataException($"Incomplete <{tag}> in {Key}/Demo.html.");
+        }
 
         int indent = lines[start].Length - lines[start].TrimStart().Length;
         return string.Join("\n", lines[start..(end + 1)].Select(line => line.Length >= indent ? line[indent..] : ""));

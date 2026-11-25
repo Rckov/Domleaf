@@ -2,7 +2,7 @@
 
 internal sealed class TopicSources
 {
-    private static readonly Lazy<SourceFile> SharedStylesheet = new(() =>
+    private static readonly Lazy<SourceFile> s_sharedStylesheet = new(() =>
         Read("Demos.css", "Views/Demos.css", "css"));
 
     private readonly Topic _topic;
@@ -55,9 +55,9 @@ internal sealed class TopicSources
         }
 
         string path = $"Examples/{topic.Key}/";
-        var stylesheet = topic.Key is "Palette" or "Moire"
+        SourceFile stylesheet = topic.Key is "Palette" or "Moire"
             ? Read("Demos.css", path + "Demos.css", "css")
-            : SharedStylesheet.Value;
+            : s_sharedStylesheet.Value;
 
         return new TopicSources(topic,
             Read("Model.cs", path + "Model.cs", "cs"),

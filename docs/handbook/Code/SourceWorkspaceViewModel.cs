@@ -67,7 +67,7 @@ internal sealed class SourceWorkspaceViewModel : ObservableObject
 
     internal void Open(Topic topic)
     {
-        if (!_sources.TryGetValue(topic, out var sources))
+        if (!_sources.TryGetValue(topic, out TopicSources? sources))
         {
             sources = TopicSources.Load(topic);
             _sources.Add(topic, sources);

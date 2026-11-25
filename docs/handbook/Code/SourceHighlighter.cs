@@ -4,11 +4,11 @@ namespace Domleaf.Handbook;
 
 internal static class SourceHighlighter
 {
-    private static readonly Regex HtmlTags = new(
+    private static readonly Regex s_htmlTags = new(
         """<!--[\s\S]*?(?:-->|\z)|</?[!\p{L}][\w:.\-]*(?:"[^"]*(?:"|\z)|'[^']*(?:'|\z)|[^'"<>])*>?""",
         RegexOptions.NonBacktracking);
 
-    private static readonly Regex TagTokens = new(
+    private static readonly Regex s_tagTokens = new(
         """
           (?<string>"[^"]*(?:"|\z)|'[^']*(?:'|\z))
         | (?<word>[\w:.\-]+)
@@ -17,7 +17,7 @@ internal static class SourceHighlighter
         """,
         RegexOptions.IgnorePatternWhitespace);
 
-    private static readonly Regex HostTokens = new(
+    private static readonly Regex s_hostTokens = new(
         """
           (?<comment>//[^\r\n]*|/\*[\s\S]*?(?:\*/|\z))
         | (?<string>@"(?:""|[^"])*(?:"|\z)|"(?:\\[^\r\n]|[^"\\\r\n])*"?|'(?:\\[^\r\n]|[^'\\\r\n])*'?)
@@ -28,7 +28,7 @@ internal static class SourceHighlighter
         """,
         RegexOptions.IgnorePatternWhitespace | RegexOptions.NonBacktracking);
 
-    private static readonly Regex CssTokens = new(
+    private static readonly Regex s_cssTokens = new(
         """
           (?<comment>/\*[\s\S]*?(?:\*/|\z))
         | (?<string>"(?:\\.|[^"\\])*"?|'(?:\\.|[^'\\])*'?)
@@ -42,7 +42,7 @@ internal static class SourceHighlighter
         """,
         RegexOptions.IgnorePatternWhitespace);
 
-    private static readonly HashSet<string> Keywords =
+    private static readonly HashSet<string> s_keywords =
     [
         with(comparer: StringComparer.Ordinal),
         "abstract", "as", "auto", "break", "case", "catch", "class", "closed", "const", "constexpr",
@@ -55,7 +55,7 @@ internal static class SourceHighlighter
         "void", "while", "with"
     ];
 
-    private static readonly HashSet<string> Types =
+    private static readonly HashSet<string> s_types =
     [
         with(comparer: StringComparer.Ordinal),
         "bool", "byte", "char", "decimal", "double", "float", "int", "long", "object", "short", "string",
@@ -66,16 +66,16 @@ internal static class SourceHighlighter
     internal static SourceLine[] Highlight(string text, string language)
     {
         string source = text.Replace("\r\n", "\n").Replace('\r', '\n');
-        var tokens = language switch
+        IEnumerable<SourceToken> tokens = language switch
         {
             "html" => TokenizeHtml(source),
-            "css" => Tokenize(source, CssTokens),
-            _ => Tokenize(source, HostTokens)
+            "css" => Tokenize(source, s_cssTokens),
+            _ => Tokenize(source, s_hostTokens)
         };
 
         List<SourceLine> lines = [];
         List<SourceToken> line = [];
-        foreach (var token in tokens)
+        foreach (SourceToken token in tokens)
         {
             int start = 0;
             int newline;
@@ -86,7 +86,7 @@ internal static class SourceHighlighter
                     line.Add(new SourceToken(token.Kind, token.Text[start..newline]));
                 }
 
-                lines.Add(new SourceLine(lines.Count + 1, line.ToArray()));
+                lines.Add(new SourceLine(lines.Count + 1, [.. line]));
                 line.Clear();
                 start = newline + 1;
             }
@@ -97,14 +97,14 @@ internal static class SourceHighlighter
             }
         }
 
-        lines.Add(new SourceLine(lines.Count + 1, line.ToArray()));
-        return lines.ToArray();
+        lines.Add(new SourceLine(lines.Count + 1, [.. line]));
+        return [.. lines];
     }
 
     private static IEnumerable<SourceToken> TokenizeHtml(string source)
     {
         int position = 0;
-        foreach (Match tag in HtmlTags.Matches(source))
+        foreach (Match tag in s_htmlTags.Matches(source))
         {
             if (tag.Index > position)
             {
@@ -117,7 +117,7 @@ internal static class SourceHighlighter
             }
             else
             {
-                foreach (var token in Tokenize(tag.Value, TagTokens))
+                foreach (SourceToken token in Tokenize(tag.Value, s_tagTokens))
                 {
                     yield return token;
                 }
@@ -148,21 +148,19 @@ internal static class SourceHighlighter
             string kind = GroupName(match);
             if (kind == "word")
             {
-                if (pattern == TagTokens)
+                if (pattern == s_tagTokens)
                 {
                     kind = firstTagWord ? "tag" : "attribute";
                     firstTagWord = false;
                 }
-                else if (pattern == CssTokens)
-                {
-                    kind = cssDepth == 0 ? "tag" : "plain";
-                }
                 else
                 {
-                    kind = ClassifyIdentifier(match.Value);
+                    kind = pattern == s_cssTokens
+                        ? (cssDepth == 0 ? "tag" : "plain")
+                        : ClassifyIdentifier(match.Value);
                 }
             }
-            else if (pattern == CssTokens && kind == "punctuation")
+            else if (pattern == s_cssTokens && kind == "punctuation")
             {
                 cssDepth += match.Value switch { "{" => 1, "}" => -1, _ => 0 };
             }
@@ -181,7 +179,7 @@ internal static class SourceHighlighter
     {
         for (int i = 1; i < match.Groups.Count; i++)
         {
-            var group = match.Groups[i];
+            Group group = match.Groups[i];
             if (group.Success)
             {
                 return group.Name;
@@ -193,11 +191,12 @@ internal static class SourceHighlighter
 
     private static string ClassifyIdentifier(string word)
     {
-        if (Keywords.Contains(word))
+        if (s_keywords.Contains(word))
         {
             return "keyword";
         }
 
-        return Types.Contains(word) || char.IsUpper(word[0]) ? "type" : "plain";
+        bool isType = s_types.Contains(word) || char.IsUpper(word[0]);
+        return isType ? "type" : "plain";
     }
 }

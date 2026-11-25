@@ -6,10 +6,7 @@ namespace Domleaf.Handbook;
 [BindableModel]
 internal sealed partial class CommandModel : ObservableObject
 {
-    public CommandModel()
-    {
-        Increment = new RelayCommand(() => Count++);
-    }
+    public CommandModel() => Increment = new RelayCommand(() => Count++);
 
     public IRelayCommand Increment { get; }
 

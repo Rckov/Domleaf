@@ -62,7 +62,10 @@ internal sealed partial class HandbookViewModel : ObservableObject
         get => _query;
         set
         {
-            if (_query == value) return;
+            if (_query == value)
+            {
+                return;
+            }
 
             _query = value;
             Results = _catalog.Search(value);
@@ -87,7 +90,10 @@ internal sealed partial class HandbookViewModel : ObservableObject
 
     private void OnButtonKeyDown(DomEvent e)
     {
-        if (!Keyboard.Activate(e)) return;
+        if (!Keyboard.Activate(e))
+        {
+            return;
+        }
 
         switch (e.Parameter)
         {
@@ -102,7 +108,10 @@ internal sealed partial class HandbookViewModel : ObservableObject
 
     private void OpenTopic(Topic? topic)
     {
-        if (topic is null) return;
+        if (topic is null)
+        {
+            return;
+        }
 
         Sources.Open(topic);
         Guide.Open(topic);
@@ -123,7 +132,10 @@ internal sealed partial class HandbookViewModel : ObservableObject
 
     private void ShowSettings()
     {
-        if (IsSettingsOpen) return;
+        if (IsSettingsOpen)
+        {
+            return;
+        }
 
         IsSettingsOpen = true;
         NotifyPageChanged();
@@ -132,16 +144,23 @@ internal sealed partial class HandbookViewModel : ObservableObject
     private void GoBack()
     {
         if (IsSettingsOpen)
+        {
             IsSettingsOpen = false;
+        }
         else
+        {
             _article = null;
+        }
 
         NotifyPageChanged();
     }
 
     private void OnPreferencesChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(SettingsViewModel.Language)) return;
+        if (e.PropertyName != nameof(SettingsViewModel.Language))
+        {
+            return;
+        }
 
         _catalog.RefreshLanguage();
         Sources.RefreshLanguage();

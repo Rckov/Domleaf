@@ -12,7 +12,7 @@ namespace Domleaf.Binding;
 public static class ModelAccessors
 {
     private static readonly ConcurrentDictionary<Type, Func<object, IModelAccessor>> s_factories = new();
-    private static readonly ConditionalWeakTable<object, IModelAccessor> s_cache = new();
+    private static readonly ConditionalWeakTable<object, IModelAccessor> s_cache = [];
 
     /// <summary>
     /// Registers the accessor factory of a model type; a type registers once.
@@ -42,12 +42,9 @@ public static class ModelAccessors
             }
         }
 
-        if (model is ICollection collection)
-        {
-            return new CollectionAccessor(collection, accessor);
-        }
-
-        return accessor ?? throw new InvalidOperationException(
-            $"Type '{model.GetType()}' has no generated model accessor. Add [BindableModel].");
+        return model is ICollection collection
+            ? new CollectionAccessor(collection, accessor)
+            : accessor ?? throw new InvalidOperationException(
+                $"Type '{model.GetType()}' has no generated model accessor. Add [BindableModel].");
     }
 }

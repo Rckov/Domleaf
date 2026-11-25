@@ -6,10 +6,7 @@
 public sealed class DomleafException : Exception
 {
     internal DomleafException(DomleafStatus status, string message)
-        : base(message)
-    {
-        Status = status;
-    }
+        : base(message) => Status = status;
 
     public DomleafStatus Status { get; }
 }

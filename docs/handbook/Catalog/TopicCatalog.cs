@@ -44,11 +44,13 @@ internal sealed class TopicCatalog
                 "IResourceProvider EmbeddedResourceProvider ResourceLoader RCDATA csproj rc css link stylesheet memory"),
         ];
 
-        Topics = definitions.Select(definition => new Topic(definition, settings)).ToArray();
+        Topics = [.. definitions.Select(definition => new Topic(definition, settings))];
         _byKey = Topics.ToDictionary(topic => topic.Key, StringComparer.Ordinal);
-        Groups = Topics.GroupBy(topic => topic.Definition.GroupKey)
-            .Select(group => new TopicGroup(settings, group.Key, group.Key, group.ToArray()))
-            .ToArray();
+        Groups =
+        [
+            .. Topics.GroupBy(topic => topic.Definition.GroupKey)
+                .Select(group => new TopicGroup(settings, group.Key, group.Key, [.. group]))
+        ];
         GalleryGroups =
         [
             Gallery("selection", "SelectionGroup", "Tree", "Tabs", "Selection"),
@@ -57,7 +59,7 @@ internal sealed class TopicCatalog
         ];
 
         TopicGroup Gallery(string key, string title, params string[] entries) =>
-            new(settings, key, title, entries.Select(name => _byKey[name]).ToArray());
+            new(settings, key, title, [.. entries.Select(name => _byKey[name])]);
     }
 
     internal Topic[] Topics { get; }
@@ -68,15 +70,19 @@ internal sealed class TopicCatalog
     internal Topic[] Search(string query)
     {
         string term = query.Trim();
-        return term.Length == 0 ? Topics : Topics.Where(topic => topic.Matches(term)).ToArray();
+        return term.Length == 0 ? Topics : [.. Topics.Where(topic => topic.Matches(term))];
     }
 
     internal void RefreshLanguage()
     {
         foreach (Topic topic in Topics)
+        {
             topic.RefreshLanguage();
+        }
 
         foreach (TopicGroup group in Groups.Concat(GalleryGroups))
+        {
             group.RefreshLanguage();
+        }
     }
 }

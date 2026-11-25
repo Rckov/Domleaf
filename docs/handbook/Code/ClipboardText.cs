@@ -10,16 +10,26 @@ internal static partial class ClipboardText
     internal static unsafe bool TryCopy(string text)
     {
         nint owner = GetActiveWindow();
-        if (owner == 0) return false;
+        if (owner == 0)
+        {
+            return false;
+        }
 
         nuint bytes = ((nuint)text.Length + 1) * sizeof(char);
         nint memory = GlobalAlloc(Moveable, bytes);
-        if (memory == 0) return false;
+        if (memory == 0)
+        {
+            return false;
+        }
 
         try
         {
             char* buffer = (char*)GlobalLock(memory);
-            if (buffer == null) return false;
+            if (buffer == null)
+            {
+                return false;
+            }
+
             try
             {
                 text.AsSpan().CopyTo(new Span<char>(buffer, text.Length));
@@ -30,11 +40,17 @@ internal static partial class ClipboardText
                 GlobalUnlock(memory);
             }
 
-            if (OpenClipboard(owner) == 0) return false;
+            if (OpenClipboard(owner) == 0)
+            {
+                return false;
+            }
+
             try
             {
                 if (EmptyClipboard() == 0 || SetClipboardData(UnicodeText, memory) == 0)
+                {
                     return false;
+                }
 
                 memory = 0;
                 return true;
@@ -46,7 +62,10 @@ internal static partial class ClipboardText
         }
         finally
         {
-            if (memory != 0) GlobalFree(memory);
+            if (memory != 0)
+            {
+                GlobalFree(memory);
+            }
         }
     }
 

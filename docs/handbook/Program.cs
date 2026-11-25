@@ -7,13 +7,13 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
-        using var application = new Application(new HandbookViewResources());
-        var settings = new SettingsViewModel(new SettingsFile(Path.Combine(AppContext.BaseDirectory, "settings.json")));
-        var catalog = new TopicCatalog(application, settings);
-        var handbook = new HandbookViewModel(catalog, settings);
+        using Application application = new(new HandbookViewResources());
+        SettingsViewModel settings = new(new SettingsFile(Path.Combine(AppContext.BaseDirectory, "settings.json")));
+        TopicCatalog catalog = new(application, settings);
+        HandbookViewModel handbook = new(catalog, settings);
         RegisterComponents(application, catalog, handbook);
 
-        var window = new Window("Views/Handbook.html")
+        Window window = new("Views/Handbook.html")
         {
             Title = "Domleaf",
             Chrome = WindowChrome.Custom,
@@ -40,11 +40,16 @@ internal static class Program
     {
         foreach (Topic topic in catalog.Topics)
         {
-            if (topic.Definition.CreateModel is not { } create) continue;
+            if (topic.Definition.CreateModel is not { } create)
+            {
+                continue;
+            }
 
             object model = create();
             foreach (string language in HandbookLocalization.Languages)
+            {
                 application.AddComponent(HandbookLocalization.Tag(topic.Tag, language), _ => model);
+            }
         }
 
         application.AddComponent("example-preview", _ => new ExamplePreview());

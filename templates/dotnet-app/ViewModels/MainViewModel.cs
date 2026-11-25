@@ -8,10 +8,7 @@ namespace StarterApp._1;
 [BindableModel]
 internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChanged, ICommand
 {
-    private string _folder = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-    private string _status = "Enter a folder and choose Load files.";
     private bool _loading;
-    private string? _selectedFile;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -19,30 +16,30 @@ internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChan
 
     public string Folder
     {
-        get => _folder;
+        get;
         set
         {
-            _folder = value;
+            field = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Folder)));
         }
-    }
+    } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
     public string Status
     {
-        get => _status;
+        get;
         set
         {
-            _status = value;
+            field = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Status)));
         }
-    }
+    } = "Enter a folder and choose Load files.";
 
     public string? SelectedFile
     {
-        get => _selectedFile;
+        get;
         set
         {
-            _selectedFile = value;
+            field = value;
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SelectedFile)));
         }
     }

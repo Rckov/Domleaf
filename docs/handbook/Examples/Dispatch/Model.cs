@@ -6,14 +6,12 @@ namespace Domleaf.Handbook;
 [BindableModel]
 internal sealed partial class DispatchModel : ObservableObject
 {
-    public DispatchModel(Application app)
-    {
+    public DispatchModel(Application app) =>
         Enqueue = new RelayCommand(() =>
         {
             string message = Draft;
             app.Dispatcher.Post(() => Delivered = message);
         });
-    }
 
     public IRelayCommand Enqueue { get; }
 

@@ -85,7 +85,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         string namespaceName = type.ContainingNamespace.IsGlobalNamespace
             ? string.Empty
             : type.ContainingNamespace.ToDisplayString();
-        return new ModelInfo(namespaceName, type.Name, displayName, new EquatableArray<PropertyInfo>(properties.ToImmutableArray()), null);
+        return new ModelInfo(namespaceName, type.Name, displayName, new EquatableArray<PropertyInfo>([.. properties]), null);
     }
 
     private static bool IsObsoleteError(ISymbol symbol, INamedTypeSymbol? obsoleteAttribute)
@@ -197,7 +197,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
     private readonly struct EquatableArray<T>(ImmutableArray<T> items) : IEquatable<EquatableArray<T>>
         where T : IEquatable<T>
     {
-        public ImmutableArray<T> Items => items.IsDefault ? ImmutableArray<T>.Empty : items;
+        public ImmutableArray<T> Items => items.IsDefault ? [] : items;
 
         public bool Equals(EquatableArray<T> other) => Items.AsSpan().SequenceEqual(other.Items.AsSpan());
 

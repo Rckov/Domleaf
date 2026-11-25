@@ -13,10 +13,7 @@ public sealed class Dispatcher
     private readonly int _threadId = Environment.CurrentManagedThreadId;
     private NativeCore? _core;
 
-    internal Dispatcher()
-    {
-        Context = new DispatcherContext(this);
-    }
+    internal Dispatcher() => Context = new DispatcherContext(this);
 
     internal SynchronizationContext Context { get; }
 

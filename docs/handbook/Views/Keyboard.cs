@@ -7,7 +7,11 @@ internal static class Keyboard
 
     internal static bool Activate(DomEvent e)
     {
-        if (e.Key is not ("Enter" or " ") || !Unmodified(e) || e.Repeat) return false;
+        if (e.Key is not ("Enter" or " ") || !Unmodified(e) || e.Repeat)
+        {
+            return false;
+        }
+
         e.PreventDefault();
         return true;
     }

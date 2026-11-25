@@ -8,10 +8,7 @@ public sealed class ComponentContext
 {
     private readonly IReadOnlyDictionary<string, string> _attributes;
 
-    internal ComponentContext(IReadOnlyDictionary<string, string> attributes)
-    {
-        _attributes = attributes;
-    }
+    internal ComponentContext(IReadOnlyDictionary<string, string> attributes) => _attributes = attributes;
 
     /// <summary>
     /// Returns the value of an attribute, or null when the element has none; names ignore case.

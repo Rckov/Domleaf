@@ -4,9 +4,9 @@ internal static class HandbookResources
 {
     internal static string Source(string path)
     {
-        using var stream = typeof(HandbookResources).Assembly.GetManifestResourceStream(path)
+        using Stream stream = typeof(HandbookResources).Assembly.GetManifestResourceStream(path)
             ?? throw new FileNotFoundException("Отсутствует встроенный ресурс справочника.", path);
-        using var reader = new StreamReader(stream);
+        using StreamReader reader = new(stream);
         return reader.ReadToEnd();
     }
 }

@@ -76,7 +76,7 @@ internal sealed class CodePaneViewModel : ObservableObject
             return;
         }
 
-        var (x, y) = pane.ScrollPosition;
+        (double x, double y) = pane.ScrollPosition;
         switch (e.Key)
         {
             case "ArrowLeft":

@@ -11,9 +11,8 @@ namespace Domleaf;
 public sealed unsafe class Document
 {
     private readonly int _threadId = Environment.CurrentManagedThreadId;
-    private nint _handle;
 
-    internal Document(nint handle) => _handle = handle;
+    internal Document(nint handle) => Handle = handle;
 
     internal nint Handle
     {
@@ -24,16 +23,13 @@ public sealed unsafe class Document
                 throw new InvalidOperationException("The document must be used on its UI thread.");
             }
 
-            if (_handle == 0)
-            {
-                throw new InvalidOperationException("The document callback has ended.");
-            }
-
-            return _handle;
+            return field != 0 ? field : throw new InvalidOperationException("The document callback has ended.");
         }
+
+        private set;
     }
 
-    internal void End() => _handle = 0;
+    internal void End() => Handle = 0;
 
     public Node? QuerySelector(string selector) => Query(0, selector, true).FirstOrDefault();
 

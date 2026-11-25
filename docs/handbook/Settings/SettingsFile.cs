@@ -14,15 +14,17 @@ internal sealed class SettingsFile(string path)
     {
         try
         {
-            using var file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            using var document = JsonDocument.Parse(file);
-            var root = document.RootElement;
+            using FileStream file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using JsonDocument document = JsonDocument.Parse(file);
+            JsonElement root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
+            {
                 return new HandbookSettings();
+            }
 
             string? language = ReadString(root, "language");
             string? theme = ReadString(root, "theme");
-            var defaults = new HandbookSettings();
+            HandbookSettings defaults = new();
             return new HandbookSettings(
                 HandbookSettings.SupportsLanguage(language) ? language! : defaults.Language,
                 HandbookSettings.SupportsTheme(theme) ? theme! : defaults.Theme);
@@ -38,11 +40,13 @@ internal sealed class SettingsFile(string path)
         string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Directory.CreateDirectory(directory);
         string temporary = Path.Combine(directory, Path.GetRandomFileName());
-        var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        FileStream stream = new(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
         {
             using (stream)
+            {
                 JsonSerializer.Serialize(stream, settings, HandbookJsonContext.Default.HandbookSettings);
+            }
 
             File.Move(temporary, path, overwrite: true);
         }
@@ -53,5 +57,5 @@ internal sealed class SettingsFile(string path)
     }
 
     private static string? ReadString(JsonElement root, string key) =>
-        root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        root.TryGetProperty(key, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 }

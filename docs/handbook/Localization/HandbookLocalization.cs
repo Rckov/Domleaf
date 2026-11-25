@@ -11,14 +11,14 @@ internal static class HandbookLocalization
 
     internal sealed record DisplayValues(string[] Paths, Dictionary<string, Dictionary<string, string>> Values);
 
-    private static readonly DemoCatalog Catalog = JsonSerializer.Deserialize(
+    private static readonly DemoCatalog s_catalog = JsonSerializer.Deserialize(
         HandbookResources.Source("Localization/Demos.json"), HandbookJsonContext.Default.DemoCatalog)
         ?? throw new InvalidDataException("The demo translation catalog is empty.");
 
-    private static readonly Regex ComponentTag = new("""(?<=<component name=")demo-[a-z]+(?=")""");
-    private static readonly Regex Caption = new("""(?<=aria-label=")[^"]+(?=")|(?<=>)[^<>]+(?=<)""");
-    private static readonly Regex QuotedLiteral = new("'([^']*)'");
-    private static readonly Regex Cyrillic = new(@"\p{IsCyrillic}");
+    private static readonly Regex s_componentTag = new("""(?<=<component name=")demo-[a-z]+(?=")""");
+    private static readonly Regex s_caption = new("""(?<=aria-label=")[^"]+(?=")|(?<=>)[^<>]+(?=<)""");
+    private static readonly Regex s_quotedLiteral = new("'([^']*)'");
+    private static readonly Regex s_cyrillic = new(@"\p{IsCyrillic}");
 
     internal static IReadOnlyList<string> Languages { get; } = ["ru", "en", "zh-Hans"];
 
@@ -37,9 +37,9 @@ internal static class HandbookLocalization
             return originalHtml;
         }
 
-        string tag = ComponentTag.Match(originalHtml).Value;
-        Catalog.DisplayValues.TryGetValue(tag, out DisplayValues? display);
-        return Caption.Replace(originalHtml, match =>
+        string tag = s_componentTag.Match(originalHtml).Value;
+        s_catalog.DisplayValues.TryGetValue(tag, out DisplayValues? display);
+        return s_caption.Replace(originalHtml, match =>
         {
             string label = match.Value.Trim();
             if (label.Length == 0)
@@ -55,20 +55,20 @@ internal static class HandbookLocalization
     }
 
     internal static string ComponentHtml(string originalHtml, string language) =>
-        ComponentTag.Replace(DemoHtml(originalHtml, language), match => Tag(match.Value, language), 1);
+        s_componentTag.Replace(DemoHtml(originalHtml, language), match => Tag(match.Value, language), 1);
 
     private static string TranslateExpression(string label, DisplayValues? display, string language)
     {
         string path = label[1..^1];
         if (display is not null && display.Paths.Contains(path))
         {
-            var choices = display.Values.Select(option => $"{path} == '{option.Key}' ? '{option.Value[language]}' : ");
+            IEnumerable<string> choices = display.Values.Select(option => $"{path} == '{option.Key}' ? '{option.Value[language]}' : ");
             return "{" + string.Concat(choices) + path + "}";
         }
 
-        return QuotedLiteral.Replace(label, match => $"'{TranslateCaption(match.Groups[1].Value, language)}'");
+        return s_quotedLiteral.Replace(label, match => $"'{TranslateCaption(match.Groups[1].Value, language)}'");
     }
 
     private static string TranslateCaption(string text, string language) =>
-        Cyrillic.IsMatch(text) ? Catalog.Captions[text][language] : text;
+        s_cyrillic.IsMatch(text) ? s_catalog.Captions[text][language] : text;
 }

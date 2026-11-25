@@ -13,9 +13,17 @@ internal static class WindowKeys
 
     internal static void Activate(DomEvent e)
     {
-        if (!Keyboard.Activate(e)) return;
+        if (!Keyboard.Activate(e))
+        {
+            return;
+        }
+
         nint window = GetActiveWindow();
-        if (window == 0) return;
+        if (window == 0)
+        {
+            return;
+        }
+
         nuint command = e.CurrentTarget?.GetAttribute("data-window-action") switch
         {
             "minimize" => Minimize,
@@ -24,7 +32,9 @@ internal static class WindowKeys
             _ => throw new InvalidOperationException("Unknown title bar action.")
         };
         if (PostMessageW(window, SystemCommand, command, 0) == 0)
+        {
             throw new Win32Exception(Marshal.GetLastWin32Error());
+        }
     }
 
     [DllImport("user32.dll")]
