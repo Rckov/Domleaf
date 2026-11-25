@@ -41,12 +41,12 @@ demo-tree {
 }
 
 .property {
-    font-family: Consolas, monospace;
+    font-family: Consolas, "Microsoft YaHei", monospace;
 }
 
 .demo-readout strong {
     color: #483750;
-    font: 500 20px "Segoe UI", sans-serif;
+    font: 500 20px "Segoe UI", "Microsoft YaHei", sans-serif;
     overflow-wrap: anywhere;
 }
 
@@ -67,7 +67,7 @@ demo-tree {
 .demo input[type=text] {
     width: 100%;
     min-width: 0;
-    font: 15px "Segoe UI", sans-serif;
+    font: 15px "Segoe UI", "Microsoft YaHei", sans-serif;
     background: #fff;
     border: 1px solid #968d9e;
 }

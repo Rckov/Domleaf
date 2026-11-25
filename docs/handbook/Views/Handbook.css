@@ -292,7 +292,7 @@ main {
 
 .langs,
 .api-tag {
-    font: 13px Consolas, monospace;
+    font: 13px Consolas, "Microsoft YaHei", monospace;
     color: var(--muted-color);
 }
 
@@ -408,7 +408,7 @@ pre {
     background: var(--well-color);
     padding: 10px 14px;
     margin: 8px 0;
-    font: 13px/1.5 Consolas, monospace;
+    font: 13px/1.5 Consolas, "Microsoft YaHei", monospace;
 }
 
 /* API index and search results */
@@ -439,7 +439,7 @@ pre {
 .entry strong {
     flex: 0 0 32%;
     color: var(--link-ink);
-    font: 14px Consolas, monospace;
+    font: 14px Consolas, "Microsoft YaHei", monospace;
 }
 
 .entry:hover {

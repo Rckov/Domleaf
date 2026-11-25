@@ -37,7 +37,7 @@ code-pane {
 
 .file-group tab-item {
     padding: 5px 10px;
-    font: 14px "Segoe UI", sans-serif;
+    font: 14px "Segoe UI", "Microsoft YaHei", sans-serif;
     color: #c9c0d1;
     cursor: pointer;
 }
@@ -71,7 +71,7 @@ code-pane {
 
 .file-name {
     color: #e7deee;
-    font: 13px Consolas, monospace;
+    font: 13px Consolas, "Microsoft YaHei", monospace;
 }
 
 .copy-code {
@@ -103,7 +103,7 @@ code-pane {
 
 .code-line code,
 .line-number {
-    font: 14px/21px Consolas, "Courier New", monospace;
+    font: 14px/21px Consolas, "Courier New", "Microsoft YaHei", monospace;
     white-space: pre;
 }
 

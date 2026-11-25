@@ -7,7 +7,7 @@ demo-palette {
     color: #f5f3ee;
     background: #25242a;
     border-radius: 5px;
-    font-family: "Segoe UI", sans-serif;
+    font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
 }
 
 /* Printed poster */
@@ -295,7 +295,7 @@ demo-palette {
 }
 
 .setting-label {
-    font: 12px/13px "Segoe UI", sans-serif;
+    font: 12px/13px "Segoe UI", "Microsoft YaHei", sans-serif;
     color: #d2cfd4;
 }
 
@@ -335,7 +335,7 @@ demo-palette {
 
 .palette-value {
     margin-left: auto;
-    font: 12px Consolas, monospace;
+    font: 12px Consolas, "Microsoft YaHei", monospace;
     color: #d3cbdc;
 }
 
@@ -383,7 +383,7 @@ demo-palette {
     padding: 0 4px;
     color: #dedade;
     cursor: pointer;
-    font: 13px/1 "Segoe UI", sans-serif;
+    font: 13px/1 "Segoe UI", "Microsoft YaHei", sans-serif;
     transition: background-color 140ms ease-out;
 }
 
@@ -401,7 +401,7 @@ demo-palette {
     flex: 0 0 132px;
     border: 1px solid transparent;
     cursor: pointer;
-    font: 600 13px/1 "Segoe UI", sans-serif;
+    font: 600 13px/1 "Segoe UI", "Microsoft YaHei", sans-serif;
 }
 
 .transport:hover {

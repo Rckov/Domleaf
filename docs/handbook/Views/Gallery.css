@@ -139,7 +139,7 @@
 
 .catalog-card header code,
 .catalog-open {
-    font: 12px Consolas, monospace;
+    font: 12px Consolas, "Microsoft YaHei", monospace;
     color: var(--link-ink);
 }
 
@@ -168,12 +168,12 @@
 }
 
 .catalog-stage .demo-readout strong {
-    font: 600 13px/1.2 "Segoe UI", sans-serif;
+    font: 600 13px/1.2 "Segoe UI", "Microsoft YaHei", sans-serif;
     color: var(--text-color);
 }
 
 .catalog-stage .property {
-    font: 12px Consolas, monospace;
+    font: 12px Consolas, "Microsoft YaHei", monospace;
     color: var(--muted-color);
 }
 
