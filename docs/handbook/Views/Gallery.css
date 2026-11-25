@@ -126,16 +126,16 @@
     border-bottom: 2px solid transparent;
 }
 
+.catalog-filters > tab-item:hover {
+    background: var(--well-color);
+    color: var(--text-color);
+}
+
 .catalog-filters > tab-item[aria-selected=true] {
     border-bottom-color: var(--link-ink);
     background: var(--selected-color);
     color: var(--selected-ink);
     font-weight: 600;
-}
-
-.catalog-filters > tab-item:hover {
-    background: var(--well-color);
-    color: var(--text-color);
 }
 
 .catalog-open:hover {

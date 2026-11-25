@@ -37,7 +37,8 @@ internal sealed partial class PaletteModel : ObservableObject
 
     private void TogglePlayback(DomEvent e)
     {
-        if (e.Code != "Space" && e.Key != "Enter")
+        const EventModifiers locks = EventModifiers.CapsLock | EventModifiers.NumLock;
+        if (e.IsComposing || (e.Modifiers & ~locks) != 0 || e.Key is not ("Enter" or " "))
         {
             return;
         }

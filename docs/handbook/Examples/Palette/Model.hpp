@@ -53,7 +53,9 @@ public:
         bind("Mode", mode_);
         bind("Playing", playing_);
         bind_command("HandlePlaybackKey", [this](const domleaf::Value&, domleaf::DomEvent& event) {
-            if (event.code != "Space" && event.key != "Enter") {
+            constexpr std::uint32_t lock_modifiers = 16 | 32;
+            if (event.is_composing || (event.modifiers & ~lock_modifiers) != 0
+                || (event.key != "Enter" && event.key != " ")) {
                 return;
             }
 
