@@ -1,13 +1,13 @@
-﻿namespace Domleaf.Handbook;
+﻿namespace Domleaf.Handbook.Models;
 
 [BindableModel]
-internal sealed record SourceToken(string Kind, string Text);
+internal record SourceToken(string Kind, string Text);
 
 [BindableModel]
-internal sealed record SourceLine(int Number, SourceToken[] Tokens);
+internal record SourceLine(int Number, SourceToken[] Tokens);
 
 [BindableModel]
-internal sealed class SourceFile(string name, string text, string language)
+internal class SourceFile(string name, string text, string language)
 {
     public string Name { get; } = name;
     public string Text { get; } = text;

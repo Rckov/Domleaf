@@ -3,16 +3,16 @@
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class ProjectEntry(string path, string kind, params ProjectEntry[] children)
+internal class ProjectEntry(string path, string kind, params ProjectEntry[] children)
 {
     public string Path { get; } = path;
-    public string Name => Path[(Path.LastIndexOf('/') + 1)..];
+    public string Name { get; } = path[(path.LastIndexOf('/') + 1)..];
     public string Kind { get; } = kind;
     public ProjectEntry[] Children { get; } = children;
 }
 
 [BindableModel]
-internal sealed partial class TreeModel : ObservableObject
+internal partial class TreeModel : ObservableObject
 {
     public ProjectEntry[] Roots { get; } =
     [

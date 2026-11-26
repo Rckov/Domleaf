@@ -1,7 +1,7 @@
 ﻿using System.Text.Encodings.Web;
 using System.Text.Json;
 
-namespace Domleaf.Handbook;
+namespace Domleaf.Handbook.Localization;
 
 internal static class DemoCaptions
 {
@@ -9,14 +9,10 @@ internal static class DemoCaptions
         HandbookResources.Source("Localization/Demos.json"), HandbookJsonContext.Default.DemoTranslations)
         ?? throw new InvalidDataException("The demo translation catalog is empty.");
 
-    internal static void Register(Application application, string topic, SettingsViewModel settings)
-    {
-        Dictionary<string, string[]> captions = s_topics[topic];
-        application.AddConverter(ConverterName(topic), value =>
-            value is string text && captions.TryGetValue(text, out string[]? translations)
-                ? Translate(text, translations, settings.Language)
-                : value);
-    }
+    internal static object? TranslateCaption(string topic, object? value, string language) =>
+        value is string text && s_topics[topic].TryGetValue(text, out string[]? translations)
+            ? Translate(text, translations, language)
+            : value;
 
     internal static string Registration(string topic, string language, bool csharp)
     {
@@ -59,7 +55,7 @@ internal static class DemoCaptions
             """;
     }
 
-    private static string ConverterName(string topic) => topic.ToLowerInvariant() + "Text";
+    internal static string ConverterName(string topic) => topic.ToLowerInvariant() + "Text";
 
     private static string Translate(string original, string[] translations, string language) => language switch
     {

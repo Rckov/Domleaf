@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{Preferences.Language}">
+<html lang="{Settings.Language}">
 <head>
     <meta charset="utf-8">
     <title>Domleaf</title>
@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="Appearance.css">
     <link rel="component" href="ExamplePreview.html">
     <link rel="component" href="FileManager.html">
+    <link rel="component" href="FileTool.html">
     <link rel="component" href="SourceWorkspace.html">
     <link rel="component" href="CodePane.html">
     <link rel="component" href="../Examples/Palette/Demo.html">
@@ -26,74 +27,74 @@
     <link rel="component" href="../Examples/Focus/Demo.html">
     <link rel="component" href="../Examples/Dispatch/Demo.html">
 </head>
-<body data-theme="{Preferences.Theme}" data-reduced-motion="{ReducedMotion}" on:keydown="ScrollPage">
+<body data-theme="{Settings.Theme}" data-reduced-motion="{ReducedMotion}" on:keydown="ScrollPage">
     <header class="mast">
         <button
             class="brand"
-            aria-label="{Preferences.Ui.GalleryHome}"
-            on:click="ShowGalleryCommand"
-            on:keydown="ActivateButton(ShowGalleryCommand)"><span class="mark" aria-hidden="true"></span>Domleaf</button>
-        <nav aria-label="{Preferences.Ui.Sections}">
-            <button data-current="{IsGallery}" on:click="ShowGalleryCommand" on:keydown="ActivateButton(ShowGalleryCommand)">{Preferences.Ui.Gallery}</button>
-            <button data-current="{IsIndex}" on:click="ShowIndexCommand" on:keydown="ActivateButton(ShowIndexCommand)">{Preferences.Ui.ApiIndex}</button>
-            <button data-current="{IsSettingsOpen}" on:click="ShowSettingsCommand" on:keydown="ActivateButton(ShowSettingsCommand)">{Preferences.Ui.Settings}</button>
+            aria-label="{Settings.Ui.GalleryHome}"
+            on:click="Model.ShowGalleryCommand"
+            on:keydown="ActivateButton(Model.ShowGalleryCommand)"><span class="mark" aria-hidden="true"></span>Domleaf</button>
+        <nav aria-label="{Settings.Ui.Sections}">
+            <button data-current="{Model.Page == 'gallery'}" on:click="Model.ShowGalleryCommand" on:keydown="ActivateButton(Model.ShowGalleryCommand)">{Settings.Ui.Gallery}</button>
+            <button data-current="{Model.Page == 'index'}" on:click="Model.ShowIndexCommand" on:keydown="ActivateButton(Model.ShowIndexCommand)">{Settings.Ui.ApiIndex}</button>
+            <button data-current="{Model.Page == 'settings'}" on:click="Model.ShowSettingsCommand" on:keydown="ActivateButton(Model.ShowSettingsCommand)">{Settings.Ui.Settings}</button>
         </nav>
-        <div class="window-grip" data-window-drag title="{Preferences.Ui.DragWindow}"></div>
+        <div class="window-grip" data-window-drag title="{Settings.Ui.DragWindow}"></div>
         <div class="lookup">
             <span class="lens" aria-hidden="true"></span>
             <input
                 id="lookup"
-                aria-label="{Preferences.Ui.Lookup}"
+                aria-label="{Settings.Ui.Lookup}"
                 type="text"
-                bind:value="Query">
-            <template if="Query == ''">
-                <label for="lookup" class="lookup-prompt">{Preferences.Ui.Search}</label>
+                bind:value="Model.Query">
+            <template if="Model.Query == ''">
+                <label for="lookup" class="lookup-prompt">{Settings.Ui.Search}</label>
             </template>
         </div>
-        <div class="window-buttons" role="group" aria-label="{Preferences.Ui.WindowControls}">
+        <div class="window-buttons" role="group" aria-label="{Settings.Ui.WindowControls}">
             <button
                 data-window-action="minimize"
                 on:keydown="ActivateWindowButton"
-                aria-label="{Preferences.Ui.Minimize}"
-                title="{Preferences.Ui.Minimize}">
+                aria-label="{Settings.Ui.Minimize}"
+                title="{Settings.Ui.Minimize}">
                 <i class="window-minus" aria-hidden="true"></i>
             </button>
             <button
                 data-window-action="maximize"
                 on:keydown="ActivateWindowButton"
-                aria-label="{Preferences.Ui.Maximize}"
-                title="{Preferences.Ui.Maximize}">
+                aria-label="{Settings.Ui.Maximize}"
+                title="{Settings.Ui.Maximize}">
                 <i class="window-size" aria-hidden="true"></i>
             </button>
             <button
                 data-window-action="close"
                 on:keydown="ActivateWindowButton"
-                aria-label="{Preferences.Ui.Close}"
-                title="{Preferences.Ui.Close}">
+                aria-label="{Settings.Ui.Close}"
+                title="{Settings.Ui.Close}">
                 <i class="window-cross" aria-hidden="true"></i>
             </button>
         </div>
     </header>
-    <main id="reading" tabindex="0" aria-label="{Preferences.Ui.Handbook}" on:focusin="RevealFocus">
+    <main id="reading" tabindex="0" aria-label="{Settings.Ui.Handbook}" on:focusin="RevealFocus">
         <div class="page">
-            <template if="Problem != ''">
-                <p class="problem" role="alert">{Problem}</p>
+            <template if="Model.Problem != ''">
+                <p class="problem" role="alert">{Model.Problem}</p>
             </template>
-            <template if="IsSettingsOpen">
+            <template if="Model.Page == 'settings'">
                 <section class="preferences">
-                    <button class="prefs-back" on:click="BackCommand" on:keydown="ActivateButton(BackCommand)">← &nbsp; {Preferences.Ui.Back}</button>
-                    <h1>{Preferences.Ui.Settings}</h1>
-                    <p class="lead">{Preferences.Ui.PreferencesHint}</p>
+                    <button class="prefs-back" on:click="Model.BackCommand" on:keydown="ActivateButton(Model.BackCommand)">← &nbsp; {Settings.Ui.Back}</button>
+                    <h1>{Settings.Ui.Settings}</h1>
+                    <p class="lead">{Settings.Ui.PreferencesHint}</p>
                     <div class="pref-section">
                         <div class="pref-description">
-                            <h2>{Preferences.Ui.Language}</h2>
-                            <p>{Preferences.Ui.LanguageHint}</p>
+                            <h2>{Settings.Ui.Language}</h2>
+                            <p>{Settings.Ui.LanguageHint}</p>
                         </div>
                         <list-box
                             id="setting-language"
                             class="preference-options"
-                            bind:value="Preferences.Language"
-                            aria-label="{Preferences.Ui.Language}">
+                            bind:value="Settings.Language"
+                            aria-label="{Settings.Ui.Language}">
                             <list-item value="ru" lang="ru">Русский</list-item>
                             <list-item value="en" lang="en">English</list-item>
                             <list-item value="zh-Hans" lang="zh-Hans">简体中文</list-item>
@@ -101,21 +102,21 @@
                     </div>
                     <div class="pref-section">
                         <div class="pref-description">
-                            <h2>{Preferences.Ui.Appearance}</h2>
-                            <p>{Preferences.Ui.ThemeHint}</p>
+                            <h2>{Settings.Ui.Appearance}</h2>
+                            <p>{Settings.Ui.ThemeHint}</p>
                         </div>
                         <list-box
                             id="setting-theme"
                             class="preference-options theme-picker"
-                            bind:value="Preferences.Theme"
-                            aria-label="{Preferences.Ui.Appearance}">
+                            bind:value="Settings.Theme"
+                            aria-label="{Settings.Ui.Appearance}">
                             <list-item value="light">
                                 <div class="scheme-sample day-sample" aria-hidden="true">
                                     <i></i>
                                     <b></b>
                                     <span></span>
                                 </div>
-                                <span class="theme-name">{Preferences.Ui.Light}</span>
+                                <span class="theme-name">{Settings.Ui.Light}</span>
                             </list-item>
                             <list-item value="dark">
                                 <div class="scheme-sample night-sample" aria-hidden="true">
@@ -123,45 +124,45 @@
                                     <b></b>
                                     <span></span>
                                 </div>
-                                <span class="theme-name">{Preferences.Ui.Dark}</span>
+                                <span class="theme-name">{Settings.Ui.Dark}</span>
                             </list-item>
                         </list-box>
                     </div>
-                    <template if="Preferences.SaveProblem != ''">
-                        <p class="problem" role="alert">{Preferences.SaveProblem}</p>
+                    <template if="Settings.SaveProblem != ''">
+                        <p class="problem" role="alert">{Settings.SaveProblem}</p>
                     </template>
                 </section>
             </template>
-            <template if="IsGallery">
+            <template if="Model.Page == 'gallery'">
                 <div class="cover-spread">
                     <div class="gallery-intro">
-                        <h1>{Preferences.Ui.GalleryTitle}</h1>
-                        <p class="lead">{Preferences.Ui.GalleryIntro}</p>
+                        <h1>{Settings.Ui.GalleryTitle}</h1>
+                        <p class="lead">{Settings.Ui.GalleryIntro}</p>
                         <div class="gallery-actions">
-                            <button class="primary" on:click="OpenTopicCommand(Palette)" on:keydown="ActivateButton(Palette)">{Preferences.Ui.PosterArticle} <span aria-hidden="true">↗</span></button>
-                            <button class="text-button" on:click="ShowIndexCommand" on:keydown="ActivateButton(ShowIndexCommand)">{Preferences.Ui.FullIndex} <span aria-hidden="true">→</span></button>
+                            <button class="primary" on:click="Model.OpenTopicCommand(Model.Palette)" on:keydown="ActivateButton(Model.Palette)">{Settings.Ui.PosterArticle} <span aria-hidden="true">↗</span></button>
+                            <button class="text-button" on:click="Model.ShowIndexCommand" on:keydown="ActivateButton(Model.ShowIndexCommand)">{Settings.Ui.FullIndex} <span aria-hidden="true">→</span></button>
                         </div>
                     </div>
                     <demo-palette class="cover"></demo-palette>
                 </div>
                 <div class="gallery-desk">
                     <section class="optic-column">
-                        <h2>{Moire.Title}</h2>
+                        <h2>{Model.Moire.Title}</h2>
                         <demo-moire></demo-moire>
-                        <p>{Moire.Instruction}</p>
-                        <button class="print-link" on:click="OpenTopicCommand(Moire)" on:keydown="ActivateButton(Moire)">{Preferences.Ui.MoireSource} <span aria-hidden="true">↗</span></button>
+                        <p>{Model.Moire.Instruction}</p>
+                        <button class="print-link" on:click="Model.OpenTopicCommand(Model.Moire)" on:keydown="ActivateButton(Model.Moire)">{Settings.Ui.MoireSource} <span aria-hidden="true">↗</span></button>
                     </section>
                     <section class="control-catalog">
                         <div class="section-head">
-                            <h2>{Preferences.Ui.Controls}</h2>
+                            <h2>{Settings.Ui.Controls}</h2>
                         </div>
-                        <tab-control bind:value="GallerySection">
-                            <tab-list class="catalog-filters" aria-label="{Preferences.Ui.ExampleGroups}">
-                                <template each="group in GalleryGroups">
+                        <tab-control bind:value="Model.GallerySection">
+                            <tab-list class="catalog-filters" aria-label="{Settings.Ui.ExampleGroups}">
+                                <template each="group in Model.GalleryGroups">
                                     <tab-item value="{group.Key}">{group.Title}</tab-item>
                                 </template>
                             </tab-list>
-                            <template each="group in GalleryGroups">
+                            <template each="group in Model.GalleryGroups">
                                 <tab-panel value="{group.Key}">
                                     <div class="catalog-cards">
                                         <template each="entry in group.Entries">
@@ -173,14 +174,14 @@
                                                 <div class="catalog-stage demo">
                                                     <example-preview key="{entry.Key}"></example-preview>
                                                     <template if="entry.Key == 'Focus'">
-                                                        <p class="catalog-hint">{Preferences.Ui.FocusHint}</p>
+                                                        <p class="catalog-hint">{Settings.Ui.FocusHint}</p>
                                                     </template>
                                                 </div>
                                                 <button
                                                     class="catalog-open"
-                                                    aria-label="{Preferences.Ui.ReadExample}: {entry.Title}"
-                                                    on:click="OpenTopicCommand(entry)"
-                                                    on:keydown="ActivateButton(entry)">{Preferences.Ui.ReadExample} <span aria-hidden="true">↗</span></button>
+                                                    aria-label="{Settings.Ui.ReadExample}: {entry.Title}"
+                                                    on:click="Model.OpenTopicCommand(entry)"
+                                                    on:keydown="ActivateButton(entry)">{Settings.Ui.ReadExample} <span aria-hidden="true">↗</span></button>
                                             </article>
                                         </template>
                                     </div>
@@ -191,34 +192,34 @@
                 </div>
                 <file-manager></file-manager>
             </template>
-            <template if="IsIndex || IsSearching">
+            <template if="Model.Page == 'index' || Model.Page == 'search'">
                 <div class="headline">
-                    <h1>{IsSearching ? Preferences.Ui.Results : Preferences.Ui.ApiIndex}</h1>
+                    <h1>{Model.Page == 'search' ? Settings.Ui.Results : Settings.Ui.ApiIndex}</h1>
                     <span class="langs">C# &nbsp;/&nbsp; C++</span>
                 </div>
-                <p class="lead">{IsSearching ? Query : Preferences.Ui.IndexIntro}</p>
-                <template if="IsSearching">
-                    <template if="NoResults">
-                        <p>{Preferences.Ui.NoResults}</p>
-                        <button class="secondary" on:click="ShowIndexCommand" on:keydown="ActivateButton(ShowIndexCommand)">{Preferences.Ui.OpenIndex}</button>
+                <p class="lead">{Model.Page == 'search' ? Model.Query : Settings.Ui.IndexIntro}</p>
+                <template if="Model.Page == 'search'">
+                    <template if="Model.Results.Count == 0">
+                        <p>{Settings.Ui.NoResults}</p>
+                        <button class="secondary" on:click="Model.ShowIndexCommand" on:keydown="ActivateButton(Model.ShowIndexCommand)">{Settings.Ui.OpenIndex}</button>
                     </template>
-                    <template each="entry in Results">
-                        <button class="entry" on:click="OpenTopicCommand(entry)" on:keydown="ActivateButton(entry)">
+                    <template each="entry in Model.Results">
+                        <button class="entry" on:click="Model.OpenTopicCommand(entry)" on:keydown="ActivateButton(entry)">
                             <strong>{entry.Api}</strong>
                             <span>{entry.Title}</span>
                             <span class="arrow">↗</span>
                         </button>
                     </template>
                 </template>
-                <template if="IsIndex">
-                    <template each="group in Groups">
+                <template if="Model.Page == 'index'">
+                    <template each="group in Model.Groups">
                         <section class="index-group">
                             <h2>{group.Title}</h2>
                             <div class="index-list">
                                 <template each="entry in group.Entries">
                                     <button
                                         class="entry"
-                                        on:click="OpenTopicCommand(entry)"
+                                        on:click="Model.OpenTopicCommand(entry)"
                                         on:keydown="ActivateButton(entry)">
                                         <strong>{entry.Api}</strong>
                                         <span>{entry.Title}</span>
@@ -230,66 +231,66 @@
                     </template>
                 </template>
             </template>
-            <template if="CurrentTopic != null">
+            <template if="Model.Page == 'article'">
                 <header class="article-head">
                     <div class="trail">
-                        <button on:click="BackCommand" on:keydown="ActivateButton(BackCommand)">← &nbsp; {BackLabel}</button>
-                        <span aria-hidden="true">/</span>{CurrentTopic.Group}
+                        <button on:click="Model.BackCommand" on:keydown="ActivateButton(Model.BackCommand)">← &nbsp; {Model.BackLabel}</button>
+                        <span aria-hidden="true">/</span>{Model.CurrentTopic.Group}
                     </div>
                     <div class="headline article-title">
-                        <h1>{CurrentTopic.Title}</h1>
-                        <code class="api-tag">{CurrentTopic.Api}</code>
+                        <h1>{Model.CurrentTopic.Title}</h1>
+                        <code class="api-tag">{Model.CurrentTopic.Api}</code>
                     </div>
-                    <p class="lead">{CurrentTopic.Instruction}</p>
+                    <p class="lead">{Model.CurrentTopic.Instruction}</p>
                 </header>
-                <template if="CurrentTopic.HasDemo">
-                    <tab-control bind:value="ArticleSection">
-                        <tab-list class="article-nav" aria-label="{Preferences.Ui.ArticleSections}">
-                            <tab-item value="example">{Preferences.Ui.LiveExample}</tab-item>
-                            <tab-item value="code">{Preferences.Ui.SourceCode}</tab-item>
-                            <tab-item value="setup">{Preferences.Ui.Integration}</tab-item>
+                <template if="Model.CurrentTopic.HasDemo">
+                    <tab-control bind:value="Model.ArticleSection">
+                        <tab-list class="article-nav" aria-label="{Settings.Ui.ArticleSections}">
+                            <tab-item value="example">{Settings.Ui.LiveExample}</tab-item>
+                            <tab-item value="code">{Settings.Ui.SourceCode}</tab-item>
+                            <tab-item value="setup">{Settings.Ui.Integration}</tab-item>
                         </tab-list>
                         <tab-panel value="example">
-                            <template if="ArticleSection == 'example'">
-                                <section class="workbench" data-studio="{CurrentTopic.Key == 'Palette'}">
+                            <template if="Model.ArticleSection == 'example'">
+                                <section class="workbench" data-studio="{Model.CurrentTopic.Key == 'Palette'}">
                                     <div class="live demo">
-                                        <example-preview key="{CurrentTopic.Key}"></example-preview>
+                                        <example-preview key="{Model.CurrentTopic.Key}"></example-preview>
                                     </div>
                                     <div class="binding-notes">
-                                        <h2>{Preferences.Ui.HowItWorks}</h2>
-                                        <p>{CurrentTopic.Contract}</p>
+                                        <h2>{Settings.Ui.HowItWorks}</h2>
+                                        <p>{Model.CurrentTopic.Contract}</p>
                                     </div>
                                 </section>
-                                <h2 class="subhead">{Preferences.Ui.SourceCode}</h2>
+                                <h2 class="subhead">{Settings.Ui.SourceCode}</h2>
                                 <source-workspace></source-workspace>
                             </template>
                         </tab-panel>
                         <tab-panel value="code">
-                            <template if="ArticleSection == 'code'">
+                            <template if="Model.ArticleSection == 'code'">
                                 <div class="article-section">
                                     <source-workspace></source-workspace>
                                 </div>
                             </template>
                         </tab-panel>
                         <tab-panel value="setup">
-                            <template if="ArticleSection == 'setup'">
+                            <template if="Model.ArticleSection == 'setup'">
                                 <section class="article-section">
-                                    <tab-control bind:value="Sources.Language">
-                                        <tab-list class="host-picker" aria-label="{Preferences.Ui.ModelLanguage}">
-                                            <template each="host in Sources.HostTabs">
+                                    <tab-control bind:value="Model.Sources.Language">
+                                        <tab-list class="host-picker" aria-label="{Settings.Ui.ModelLanguage}">
+                                            <template each="host in Model.Sources.HostTabs">
                                                 <tab-item value="{host.Value}">{host.Label}</tab-item>
                                             </template>
                                         </tab-list>
-                                        <template each="host in Sources.HostTabs">
+                                        <template each="host in Model.Sources.HostTabs">
                                             <tab-panel value="{host.Value}">
-                                                <template if="Sources.Language == host.Value">
-                                                    <p class="prose setup-instructions">{Sources.Guide.Setup}</p>
+                                                <template if="Model.Sources.Language == host.Value">
+                                                    <p class="prose setup-instructions">{Model.Sources.Guide.Setup}</p>
                                                     <div class="code-workspace">
                                                         <section class="file-group setup-file">
-                                                            <code-pane ui="{Preferences.Ui}" file="{Sources.Guide.Markup}"></code-pane>
+                                                            <code-pane ui="{Settings.Ui}" file="{Model.Sources.Guide.Markup}"></code-pane>
                                                         </section>
                                                         <section class="file-group setup-file">
-                                                            <code-pane ui="{Preferences.Ui}" file="{Sources.Guide.Registration}"></code-pane>
+                                                            <code-pane ui="{Settings.Ui}" file="{Model.Sources.Guide.Registration}"></code-pane>
                                                         </section>
                                                     </div>
                                                 </template>
@@ -301,27 +302,27 @@
                         </tab-panel>
                     </tab-control>
                 </template>
-                <template if="!CurrentTopic.HasDemo">
-                    <p class="prose">{CurrentTopic.Contract}</p>
-                    <h2 class="subhead">{Preferences.Ui.SourceCode}</h2>
+                <template if="!Model.CurrentTopic.HasDemo">
+                    <p class="prose">{Model.CurrentTopic.Contract}</p>
+                    <h2 class="subhead">{Settings.Ui.SourceCode}</h2>
                     <source-workspace></source-workspace>
                 </template>
-                <h2 class="subhead">{Preferences.Ui.HostNotes}</h2>
-                <p class="prose">{CurrentTopic.Difference}</p>
-                <template if="CurrentTopic.Key == 'Window'">
-                    <h2 class="subhead">{Preferences.Ui.FrameTitle}</h2>
-                    <p class="prose">{Preferences.Ui.FrameGuide}</p>
+                <h2 class="subhead">{Settings.Ui.HostNotes}</h2>
+                <p class="prose">{Model.CurrentTopic.Difference}</p>
+                <template if="Model.CurrentTopic.Key == 'Window'">
+                    <h2 class="subhead">{Settings.Ui.FrameTitle}</h2>
+                    <p class="prose">{Settings.Ui.FrameGuide}</p>
                     <section class="file-group">
                         <tab-control>
-                            <tab-list aria-label="{Preferences.Ui.FrameTitle}">
+                            <tab-list aria-label="{Settings.Ui.FrameTitle}">
                                 <tab-item value="html">HTML</tab-item>
-                                <tab-item value="host">{Sources.Guide.FrameHost.Language == 'cs' ? 'C#' : 'C++'}</tab-item>
+                                <tab-item value="host">{Model.Sources.Guide.FrameHost.Language == 'cs' ? 'C#' : 'C++'}</tab-item>
                             </tab-list>
                             <tab-panel value="html">
-                                <code-pane ui="{Preferences.Ui}" file="{Sources.Guide.FrameHtml}"></code-pane>
+                                <code-pane ui="{Settings.Ui}" file="{Model.Sources.Guide.FrameHtml}"></code-pane>
                             </tab-panel>
                             <tab-panel value="host">
-                                <code-pane ui="{Preferences.Ui}" file="{Sources.Guide.FrameHost}"></code-pane>
+                                <code-pane ui="{Settings.Ui}" file="{Model.Sources.Guide.FrameHost}"></code-pane>
                             </tab-panel>
                         </tab-control>
                     </section>

@@ -4,16 +4,10 @@ using CommunityToolkit.Mvvm.Input;
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed partial class CommandModel : ObservableObject
+internal partial class CommandModel : ObservableObject
 {
-    public CommandModel()
-    {
-        Increment = new RelayCommand(() => Count++);
-        IncrementOnKey = HandleKey;
-    }
-
-    public IRelayCommand Increment { get; }
-    public Action<DomEvent> IncrementOnKey { get; }
+    public IRelayCommand Increment => field ??= new RelayCommand(() => Count++);
+    public Action<DomEvent> IncrementOnKey => HandleKey;
 
     [ObservableProperty]
     public partial int Count { get; private set; }

@@ -1,9 +1,10 @@
 ﻿using System.Windows.Input;
+using Domleaf.Handbook.ViewModels;
 
-namespace Domleaf.Handbook;
+namespace Domleaf.Handbook.Views;
 
 [BindableModel]
-internal sealed class FileManagerView(FileManagerViewModel files)
+internal class FileManagerView(FileManagerViewModel files)
 {
     public FileManagerViewModel Files { get; } = files;
     public Action<DomEvent> ActivateButton { get; } = Keyboard.ActivateButton;
@@ -12,7 +13,7 @@ internal sealed class FileManagerView(FileManagerViewModel files)
     public Action<DomEvent> SortKey { get; } = e => Keyboard.ActivateCommand(e, files.SortBy, e.Parameter);
     public Action<DomEvent> EntryKey { get; } = e =>
     {
-        if (e.Key == "Enter" && files.Listing.Selected is { } entry)
+        if (e.Key == "Enter" && files.Selected is { } entry)
         {
             Keyboard.ActivateCommand(e, files.OpenEntry, entry);
         }

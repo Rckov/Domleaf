@@ -3,7 +3,7 @@
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed partial class SelectionModel : ObservableObject
+internal partial class SelectionModel : ObservableObject
 {
     public string[] Items { get; } = ["Разметка", "Модель", "Окно"];
 

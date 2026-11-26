@@ -1,13 +1,14 @@
 ﻿using System.Runtime.InteropServices;
+using Domleaf.Handbook.Services.Interfaces;
 
-namespace Domleaf.Handbook;
+namespace Domleaf.Handbook.Services;
 
-internal static partial class ClipboardText
+internal partial class ClipboardService : IClipboardService
 {
     private const uint Moveable = 0x0002;
     private const uint UnicodeText = 13;
 
-    internal static bool TryCopy(string text)
+    public bool TryCopy(string text)
     {
         nint owner = GetActiveWindow();
         if (owner == 0)

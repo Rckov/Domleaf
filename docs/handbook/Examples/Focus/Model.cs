@@ -3,7 +3,7 @@
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed class FocusModel
+internal class FocusModel
 {
     public Action<DomEvent> HandleKey { get; } = FocusFilterOnEscape;
 

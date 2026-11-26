@@ -1,10 +1,10 @@
 <component name="source-workspace">
     <template>
         <div class="code-workspace">
-            <template if="IsDemo">
+            <template if="HasMarkup">
                 <section class="file-group">
                     <tab-control bind:value="MarkupTab">
-                        <tab-list aria-label="{Preferences.Ui.ViewSource}">
+                        <tab-list aria-label="{Ui.ViewSource}">
                             <template each="tab in MarkupTabs">
                                 <tab-item value="{tab.Value}">{tab.Label}</tab-item>
                             </template>
@@ -12,7 +12,7 @@
                         <template each="tab in MarkupTabs">
                             <tab-panel value="{tab.Value}">
                                 <template if="MarkupTab == tab.Value">
-                                    <code-pane ui="{Preferences.Ui}" file="{MarkupFile}"></code-pane>
+                                    <code-pane ui="{Ui}" file="{tab.File}"></code-pane>
                                 </template>
                             </tab-panel>
                         </template>
@@ -21,7 +21,7 @@
             </template>
             <section class="file-group">
                 <tab-control bind:value="Language">
-                    <tab-list aria-label="{Preferences.Ui.ModelLanguage}">
+                    <tab-list aria-label="{Ui.ModelLanguage}">
                         <template each="tab in HostTabs">
                             <tab-item value="{tab.Value}">{tab.Label}</tab-item>
                         </template>
@@ -29,7 +29,7 @@
                     <template each="tab in HostTabs">
                         <tab-panel value="{tab.Value}">
                             <template if="Language == tab.Value">
-                                <code-pane ui="{Preferences.Ui}" file="{HostFile}"></code-pane>
+                                <code-pane ui="{Ui}" file="{tab.File}"></code-pane>
                             </template>
                         </tab-panel>
                     </template>

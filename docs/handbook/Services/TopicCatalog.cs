@@ -1,46 +1,49 @@
-﻿namespace Domleaf.Handbook;
+﻿using Domleaf.Handbook.Localization;
+using Domleaf.Handbook.Models;
 
-internal sealed class TopicCatalog
+namespace Domleaf.Handbook.Services;
+
+internal class TopicCatalog
 {
     private readonly Dictionary<string, Topic> _byKey;
 
-    internal TopicCatalog(Application app, SettingsViewModel settings)
+    internal TopicCatalog(UiText ui)
     {
         Topics =
         [
-            new(settings, "Palette", "Graphics", "combo-box",
+            new(ui, "Palette", "Graphics", "combo-box",
                 "combo-box PaletteModel on:input list-box list-item Selected выбор цвета выпадающий список F4 @keyframes animation transform анимация постер афиша движение пауза CSS",
-                "<combo-box", () => new PaletteModel()),
-            new(settings, "Moire", "Graphics", "repeating-linear-gradient",
+                "<combo-box"),
+            new(ui, "Moire", "Graphics", "repeating-linear-gradient",
                 "moire moiré муар печать оптика полосы штриховка transform rotate angle overlay CSS 条纹",
-                "<section class=\"moire-press\"", () => new MoireModel()),
-            new(settings, "Tree", "ControlsGroup", "tree-view",
+                "<section class=\"moire-press\""),
+            new(ui, "Tree", "ControlsGroup", "tree-view",
                 "tree-view tree-item tree-toggle aria-expanded ProjectEntry children Roots дерево иерархия файлы",
-                "<tree-view", () => new TreeModel()),
-            new(settings, "Input", "Data", "bind:value",
+                "<tree-view"),
+            new(ui, "Input", "Data", "bind:value",
                 "input text ввод редактирование two-way двусторонняя привязка INotifyPropertyChanged PropertyModel",
-                "<input", () => new InputModel()),
-            new(settings, "Condition", "Data", "template if",
+                "<input"),
+            new(ui, "Condition", "Data", "template if",
                 "bind:checked checkbox boolean template if видимость условие флаг",
-                "<template if=", () => new ConditionModel()),
-            new(settings, "Selection", "ControlsGroup", "list-box",
+                "<template if="),
+            new(ui, "Selection", "ControlsGroup", "list-box",
                 "template each Items IList ObservableCollection size at выбор коллекции список",
-                "<list-box", () => new SelectionModel()),
-            new(settings, "Command", "Interaction", "on:click",
+                "<list-box"),
+            new(ui, "Command", "Interaction", "on:click",
                 "RelayCommand Action ICommand CanExecute bind_command command кнопка событие",
-                "<button", () => new CommandModel()),
-            new(settings, "Tabs", "ControlsGroup", "tab-control",
+                "<button"),
+            new(ui, "Tabs", "ControlsGroup", "tab-control",
                 "tab-item tab-panel tab-list bind:value вкладки навигация клавиатура",
-                "<tab-control", () => new TabsModel()),
-            new(settings, "Focus", "Interaction", "on:keydown",
+                "<tab-control"),
+            new(ui, "Focus", "Interaction", "on:keydown",
                 "QuerySelector query_selector Focus PreventDefault prevent_default DOM клавиатура Escape DomEvent",
-                "<input id=\"editor\"", () => new FocusModel()),
-            new(settings, "Dispatch", "ApplicationGroup", "Dispatcher.Post",
+                "<input id=\"editor\""),
+            new(ui, "Dispatch", "ApplicationGroup", "Dispatcher.Post",
                 "async dispatcher post поток очередь фоновые операции",
-                "<button", () => new DispatchModel(app)),
-            new(settings, "Window", "ApplicationGroup", "Application",
+                "<button"),
+            new(ui, "Window", "ApplicationGroup", "Application",
                 "show Run Quit Close close quit WindowOptions DataContext ресурсы жизненный цикл ошибки диагностика ProblemReported on_problem WindowChrome.Custom WindowChrome::custom data-window-drag data-window-action minimize maximize close рамка окна заголовок chrome title bar 窗框 标题栏"),
-            new(settings, "Resources", "ApplicationGroup", "memory:/",
+            new(ui, "Resources", "ApplicationGroup", "memory:/",
                 "IResourceProvider EmbeddedResourceProvider ResourceLoader RCDATA csproj rc css link stylesheet memory"),
         ];
 
@@ -48,7 +51,7 @@ internal sealed class TopicCatalog
         Groups =
         [
             .. Topics.GroupBy(topic => topic.GroupKey)
-                .Select(group => new TopicGroup(settings, group.Key, group.Key, [.. group]))
+                .Select(group => new TopicGroup(ui, group.Key, group.Key, [.. group]))
         ];
         GalleryGroups =
         [
@@ -58,7 +61,7 @@ internal sealed class TopicCatalog
         ];
 
         TopicGroup Gallery(string key, string title, params string[] entries) =>
-            new(settings, key, title, [.. entries.Select(name => _byKey[name])]);
+            new(ui, key, title, [.. entries.Select(name => _byKey[name])]);
     }
 
     internal Topic[] Topics { get; }
@@ -72,16 +75,16 @@ internal sealed class TopicCatalog
         return term.Length == 0 ? Topics : [.. Topics.Where(topic => topic.Matches(term))];
     }
 
-    internal void RefreshLanguage()
+    internal void RefreshLanguage(UiText ui)
     {
         foreach (Topic topic in Topics)
         {
-            topic.RefreshLanguage();
+            topic.RefreshLanguage(ui);
         }
 
         foreach (TopicGroup group in Groups.Concat(GalleryGroups))
         {
-            group.RefreshLanguage();
+            group.RefreshLanguage(ui);
         }
     }
 }

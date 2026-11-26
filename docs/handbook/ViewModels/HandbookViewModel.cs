@@ -1,40 +1,34 @@
 ﻿using System.ComponentModel;
-using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Domleaf.Handbook.Models;
+using Domleaf.Handbook.Services;
 
-namespace Domleaf.Handbook;
+namespace Domleaf.Handbook.ViewModels;
 
 [BindableModel]
-internal sealed partial class HandbookViewModel : ObservableObject
+internal partial class HandbookViewModel : ObservableObject
 {
     private readonly TopicCatalog _catalog;
-    private Topic? _article;
-    private bool _returnToIndex;
+    private bool _settingsOpen;
+    private string _catalogPage = "gallery";
     private string _query = "";
 
-    internal HandbookViewModel(TopicCatalog catalog, SettingsViewModel preferences)
+    internal HandbookViewModel(TopicCatalog catalog, SettingsViewModel settings, SourceWorkspaceViewModel sources)
     {
         _catalog = catalog;
-        Preferences = preferences;
-        Sources = new SourceWorkspaceViewModel(preferences);
-        Files = new FileManagerViewModel(preferences);
+        Settings = settings;
+        Sources = sources;
         Results = catalog.Topics;
         GallerySection = catalog.GalleryGroups[0].Key;
 
-        OpenTopicCommand = new RelayCommand<Topic>(OpenTopic);
-        ShowGalleryCommand = new RelayCommand(() => ShowCatalog(index: false));
-        ShowIndexCommand = new RelayCommand(() => ShowCatalog(index: true));
-        ShowSettingsCommand = new RelayCommand(ShowSettings);
-        BackCommand = new RelayCommand(GoBack);
-        Preferences.PropertyChanged += OnPreferencesChanged;
+        Settings.PropertyChanged += OnSettingsChanged;
     }
 
     internal event Action? PageChanged;
 
-    internal FileManagerViewModel Files { get; }
     public SourceWorkspaceViewModel Sources { get; }
-    public SettingsViewModel Preferences { get; }
+    internal SettingsViewModel Settings { get; }
     public Topic Palette => _catalog["Palette"];
     public Topic Moire => _catalog["Moire"];
     public TopicGroup[] Groups => _catalog.Groups;
@@ -47,18 +41,29 @@ internal sealed partial class HandbookViewModel : ObservableObject
     [ObservableProperty]
     public partial string ArticleSection { get; set; } = "example";
 
-    public bool ReducedMotion { get; } = WindowAppearance.ReducedMotion;
+    public Topic? CurrentTopic { get; private set; }
 
-    public bool IsSettingsOpen { get; private set; }
-    public Topic? CurrentTopic => IsSettingsOpen ? null : _article;
-    public bool IsSearching => !IsSettingsOpen && _article is null && HasQuery;
-    public bool NoResults => Results.Length == 0;
-    public bool IsIndex => AtCatalog && _returnToIndex;
-    public bool IsGallery => AtCatalog && !_returnToIndex;
-    private bool AtCatalog => !IsSettingsOpen && _article is null && !HasQuery;
-    private bool HasQuery => !string.IsNullOrWhiteSpace(Query);
+    public string Page
+    {
+        get
+        {
+            if (_settingsOpen)
+            {
+                return "settings";
+            }
 
-    public string BackLabel => Preferences.Ui[HasQuery ? "BackToResults" : _returnToIndex ? "BackToIndex" : "BackToGallery"];
+            return CurrentTopic is null ? ReturnPage : "article";
+        }
+    }
+
+    private string ReturnPage => string.IsNullOrWhiteSpace(Query) ? _catalogPage : "search";
+
+    public string BackLabel => ReturnPage switch
+    {
+        "search" => Settings.Ui["BackToResults"],
+        "index" => Settings.Ui["BackToIndex"],
+        _ => Settings.Ui["BackToGallery"]
+    };
 
     public string Query
     {
@@ -67,43 +72,20 @@ internal sealed partial class HandbookViewModel : ObservableObject
         {
             if (_query != value)
             {
-                ShowCatalog(_returnToIndex, value);
+                ShowCatalog(_catalogPage, value);
             }
         }
     }
 
     public string Problem { get; private set => SetProperty(ref field, value); } = "";
 
-    public IRelayCommand<Topic> OpenTopicCommand { get; }
-    public IRelayCommand ShowGalleryCommand { get; }
-    public IRelayCommand ShowIndexCommand { get; }
-    public IRelayCommand ShowSettingsCommand { get; }
-    public IRelayCommand BackCommand { get; }
-    public Action<DomEvent> ActivateButton => OnButtonKeyDown;
-    public Action<DomEvent> RevealFocus => ReadingPane.RevealFocus;
-    public Action<DomEvent> ScrollPage => ReadingPane.ScrollPage;
-    public Action<DomEvent> ActivateWindowButton => WindowKeys.Activate;
+    public IRelayCommand<Topic> OpenTopicCommand => field ??= new RelayCommand<Topic>(OpenTopic);
+    public IRelayCommand ShowGalleryCommand => field ??= new RelayCommand(() => ShowCatalog("gallery"));
+    public IRelayCommand ShowIndexCommand => field ??= new RelayCommand(() => ShowCatalog("index"));
+    public IRelayCommand ShowSettingsCommand => field ??= new RelayCommand(ShowSettings);
+    public IRelayCommand BackCommand => field ??= new RelayCommand(GoBack);
 
     internal void ReportProblem(string message) => Problem = message;
-
-    private void OnButtonKeyDown(DomEvent e)
-    {
-        if (!Keyboard.Activate(e))
-        {
-            ReadingPane.ScrollPage(e);
-            return;
-        }
-
-        switch (e.Parameter)
-        {
-            case Topic topic:
-                OpenTopic(topic);
-                break;
-            case ICommand command when command.CanExecute(null):
-                command.Execute(null);
-                break;
-        }
-    }
 
     private void OpenTopic(Topic? topic)
     {
@@ -114,54 +96,54 @@ internal sealed partial class HandbookViewModel : ObservableObject
 
         ArticleSection = "example";
         Sources.Open(topic);
-        _article = topic;
-        IsSettingsOpen = false;
+        CurrentTopic = topic;
+        _settingsOpen = false;
         NotifyPageChanged();
     }
 
-    private void ShowCatalog(bool index, string query = "")
+    private void ShowCatalog(string page, string query = "")
     {
-        _returnToIndex = index;
+        _catalogPage = page;
         _query = query;
         Results = _catalog.Search(query);
-        _article = null;
-        IsSettingsOpen = false;
+        CurrentTopic = null;
+        _settingsOpen = false;
         NotifyPageChanged();
     }
 
     private void ShowSettings()
     {
-        if (IsSettingsOpen)
+        if (_settingsOpen)
         {
             return;
         }
 
-        IsSettingsOpen = true;
+        _settingsOpen = true;
         NotifyPageChanged();
     }
 
     private void GoBack()
     {
-        if (IsSettingsOpen)
+        if (_settingsOpen)
         {
-            IsSettingsOpen = false;
+            _settingsOpen = false;
         }
         else
         {
-            _article = null;
+            CurrentTopic = null;
         }
 
         NotifyPageChanged();
     }
 
-    private void OnPreferencesChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName != nameof(SettingsViewModel.Language))
         {
             return;
         }
 
-        _catalog.RefreshLanguage();
+        _catalog.RefreshLanguage(Settings.Ui);
         Sources.RefreshLanguage();
         OnPropertyChanged(nameof(BackLabel));
     }

@@ -70,6 +70,11 @@ file-manager {
     border-radius: 3px;
 }
 
+file-tool {
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
 .fm-tool svg {
     display: block;
     flex: 0 0 auto;
@@ -467,11 +472,7 @@ file-manager {
     color: var(--selected-ink);
 }
 
-.fm-entries[data-has-selection="false"]:focus {
-    outline: 2px solid var(--focus-color);
-    outline-offset: -2px;
-}
-
+.fm-entries[data-has-selection="false"]:focus,
 .fm-entries:focus > list-item[aria-selected="true"] {
     outline: 2px solid var(--focus-color);
     outline-offset: -2px;

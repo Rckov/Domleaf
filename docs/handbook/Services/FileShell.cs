@@ -2,7 +2,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 
-namespace Domleaf.Handbook;
+namespace Domleaf.Handbook.Services;
 
 internal static unsafe partial class FileShell
 {

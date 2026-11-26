@@ -1,6 +1,6 @@
 ﻿using System.Windows.Input;
 
-namespace Domleaf.Handbook;
+namespace Domleaf.Handbook.Views;
 
 internal static class Keyboard
 {

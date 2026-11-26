@@ -3,11 +3,9 @@
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed partial class ConditionModel : ObservableObject
+internal partial class ConditionModel : ObservableObject
 {
-    public ConditionModel() => ToggleOnSpace = HandleKey;
-
-    public Action<DomEvent> ToggleOnSpace { get; }
+    public Action<DomEvent> ToggleOnSpace => HandleKey;
 
     [ObservableProperty]
     public partial bool Expanded { get; set; }

@@ -1,9 +1,9 @@
-﻿using System.Globalization;
+﻿using Domleaf.Handbook.Localization;
 
-namespace Domleaf.Handbook;
+namespace Domleaf.Handbook.Models;
 
 [BindableModel]
-internal sealed class FileEntry(FileInfoSnapshot info, UiText ui, CultureInfo culture)
+internal class FileEntry(FileInfoSnapshot info, UiText ui)
 {
     private static readonly string[] s_units = ["FileBytes", "FileKB", "FileMB", "FileGB", "FileTB", "FilePB", "FileEB"];
 
@@ -11,15 +11,21 @@ internal sealed class FileEntry(FileInfoSnapshot info, UiText ui, CultureInfo cu
     public string Path => Info.Path;
     public string Name => Info.Name;
     public bool IsDirectory => Info.Directory;
-    public string Kind => Info.Link ? "link" : IsDirectory ? "folder" : TypeKey is "FileTypeCSharp" or "FileTypeCpp" or "FileTypeCSharpProject" or "FileTypeCppProject" ? "code" : "file";
-    public string Type => TypeKey is { } key ? ui[key] : string.Format(culture, ui["FileTypeExtension"], Extension.TrimStart('.').ToUpperInvariant());
-    public string Size => Info.Bytes is { } bytes ? FormatSize(bytes, ui, culture) : "—";
-    public string Modified => Info.ModifiedUtc.ToLocalTime().ToString("g", culture);
-
-    internal static FileEntry[] Order(FileInfoSnapshot[] entries, UiText ui, CultureInfo culture, string column, bool descending)
+    public string Kind => TypeKey switch
     {
-        StringComparer comparer = StringComparer.Create(culture, ignoreCase: true);
-        var rows = entries.Select(info => new FileEntry(info, ui, culture)).OrderByDescending(entry => entry.IsDirectory);
+        "FileTypeLink" => "link",
+        "FileTypeFolder" => "folder",
+        "FileTypeCSharp" or "FileTypeCpp" or "FileTypeCSharpProject" or "FileTypeCppProject" => "code",
+        _ => "file"
+    };
+    public string Type => TypeKey is { } key ? ui[key] : string.Format(ui.Culture, ui["FileTypeExtension"], Extension.TrimStart('.').ToUpperInvariant());
+    public string Size => Info.Bytes is { } bytes ? FormatSize(bytes, ui) : "—";
+    public string Modified => Info.ModifiedUtc.ToLocalTime().ToString("g", ui.Culture);
+
+    internal static FileEntry[] Order(FileInfoSnapshot[] entries, UiText ui, string column, bool descending)
+    {
+        StringComparer comparer = StringComparer.Create(ui.Culture, ignoreCase: true);
+        var rows = entries.Select(info => new FileEntry(info, ui)).OrderByDescending(entry => entry.IsDirectory);
         rows = (column, descending) switch
         {
             ("type", true) => rows.ThenByDescending(entry => entry.Type, comparer),
@@ -46,7 +52,7 @@ internal sealed class FileEntry(FileInfoSnapshot info, UiText ui, CultureInfo cu
         _ => null
     };
 
-    private static string FormatSize(long bytes, UiText ui, CultureInfo culture)
+    private static string FormatSize(long bytes, UiText ui)
     {
         double value = bytes;
         int unit = 0;
@@ -56,12 +62,12 @@ internal sealed class FileEntry(FileInfoSnapshot info, UiText ui, CultureInfo cu
             unit++;
         }
 
-        return $"{value.ToString("0.#", culture)} {ui[s_units[unit]]}";
+        return $"{value.ToString("0.#", ui.Culture)} {ui[s_units[unit]]}";
     }
 }
 
 [BindableModel]
-internal sealed record FileCrumb(string Path, string Name, bool IsCurrent);
+internal record FileCrumb(string Path, string Name, bool IsCurrent);
 
 [BindableModel]
-internal sealed record FileTreeRow(string Path, string Name, string Indent, bool Expanded, bool CanExpand, bool IsCurrent);
+internal record FileTreeRow(string Path, string Name, string Indent, bool Expanded, bool CanExpand, bool IsCurrent);

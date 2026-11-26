@@ -1,4 +1,8 @@
 ﻿using System.Diagnostics;
+using Domleaf.Handbook.Localization;
+using Domleaf.Handbook.Services;
+using Domleaf.Handbook.ViewModels;
+using Domleaf.Handbook.Views;
 
 namespace Domleaf.Handbook;
 
@@ -8,9 +12,13 @@ internal static class Program
     private static void Main()
     {
         using Application application = new();
-        SettingsViewModel settings = new(new SettingsFile(Path.Combine(AppContext.BaseDirectory, "settings.json")));
-        TopicCatalog catalog = new(application, settings);
-        HandbookViewModel handbook = new(catalog, settings);
+        SettingsService settingsService = new(Path.Combine(AppContext.BaseDirectory, "settings.json"));
+        SettingsViewModel settings = new(settingsService);
+        TopicCatalog catalog = new(settings.Ui);
+        SourceWorkspaceViewModel sources = new(settings, new TopicSourceService());
+        FileManagerViewModel files = new(settings, new FileManagerService());
+        HandbookViewModel handbook = new(catalog, settings, sources);
+
         Window window = new("Views/Handbook.html")
         {
             Title = "Domleaf",
@@ -19,41 +27,49 @@ internal static class Program
             Height = 820,
             MinWidth = 720,
             MinHeight = 480,
-            DataContext = handbook
+            DataContext = new HandbookView(handbook)
         };
-        RegisterComponents(application, catalog, handbook, window);
 
+        RegisterExamples(application, catalog, settings);
+        ClipboardService clipboard = new();
+        FileManagerView fileManager = new(files);
+        application.AddComponent("example-preview", _ => new ExamplePreview());
+        application.AddComponent("source-workspace", _ => sources);
+        application.AddComponent("code-pane", _ => new CodePane(clipboard));
+        application.AddComponent("file-manager", _ => fileManager);
+        application.AddComponent("file-tool", _ => new FileTool());
+
+        files.FocusRequested += () => window.UpdateDom(fileManager.Focus);
+        handbook.PageChanged += () => window.UpdateDom(document => document.QuerySelector("#reading")?.ScrollTo(0, 0));
         application.ProblemReported += (_, message) =>
         {
             Trace.WriteLine(message);
             Console.Error.WriteLine(message);
             handbook.ReportProblem(message);
         };
-        handbook.PageChanged += () => window.UpdateDom(document => document.QuerySelector("#reading")?.ScrollTo(0, 0));
 
         application.Show(window);
         application.Run();
     }
 
-    private static void RegisterComponents(Application application, TopicCatalog catalog, HandbookViewModel handbook, Window window)
+    private static void RegisterExamples(Application application, TopicCatalog catalog, SettingsViewModel settings)
     {
-        foreach (Topic topic in catalog.Topics)
+        Register("Palette", new PaletteModel());
+        Register("Moire", new MoireModel());
+        Register("Tree", new TreeModel());
+        Register("Input", new InputModel());
+        Register("Condition", new ConditionModel());
+        Register("Selection", new SelectionModel());
+        Register("Command", new CommandModel());
+        Register("Tabs", new TabsModel());
+        Register("Focus", new FocusModel());
+        Register("Dispatch", new DispatchModel(application));
+
+        void Register(string key, object model)
         {
-            if (topic.CreateModel is not { } create)
-            {
-                continue;
-            }
-
-            object model = create();
-            application.AddComponent(topic.Tag, _ => model);
-            DemoCaptions.Register(application, topic.Key, handbook.Preferences);
+            application.AddComponent(catalog[key].Tag, _ => model);
+            application.AddConverter(DemoCaptions.ConverterName(key), value =>
+                DemoCaptions.TranslateCaption(key, value, settings.Language));
         }
-
-        application.AddComponent("example-preview", _ => new ExamplePreview());
-        application.AddComponent("source-workspace", _ => handbook.Sources);
-        application.AddComponent("code-pane", _ => new CodePaneViewModel());
-        FileManagerView fileManager = new(handbook.Files);
-        application.AddComponent("file-manager", _ => fileManager);
-        handbook.Files.FocusRequested += () => window.UpdateDom(fileManager.Focus);
     }
 }

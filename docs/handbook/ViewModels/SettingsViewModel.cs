@@ -1,0 +1,70 @@
+﻿using System.Runtime.CompilerServices;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Domleaf.Handbook.Localization;
+using Domleaf.Handbook.Models;
+using Domleaf.Handbook.Services.Interfaces;
+
+namespace Domleaf.Handbook.ViewModels;
+
+[BindableModel]
+internal class SettingsViewModel : ObservableObject
+{
+    private readonly ISettingsService _settingsService;
+    private HandbookSettings _settings;
+    private string? _problemKey;
+
+    internal SettingsViewModel(ISettingsService settingsService)
+    {
+        _settingsService = settingsService;
+        if (!settingsService.TryLoad(out _settings))
+        {
+            _problemKey = "ReadFailed";
+        }
+
+        Ui = new UiText(_settings.Language);
+    }
+
+    public UiText Ui { get; private set; }
+    public string SaveProblem => _problemKey is { } key ? Ui[key] : "";
+
+    public string Language
+    {
+        get => _settings.Language;
+        set
+        {
+            if (value == Language)
+            {
+                return;
+            }
+
+            Ui = new UiText(value);
+            Save(_settings with { Language = value });
+            OnPropertyChanged(nameof(Ui));
+        }
+    }
+
+    public string Theme
+    {
+        get => _settings.Theme;
+        set
+        {
+            if (!HandbookSettings.SupportsTheme(value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+
+            if (value != Theme)
+            {
+                Save(_settings with { Theme = value });
+            }
+        }
+    }
+
+    private void Save(HandbookSettings settings, [CallerMemberName] string? property = null)
+    {
+        _settings = settings;
+        _problemKey = _settingsService.TrySave(settings) ? null : "SaveFailed";
+        OnPropertyChanged(property);
+        OnPropertyChanged(nameof(SaveProblem));
+    }
+}

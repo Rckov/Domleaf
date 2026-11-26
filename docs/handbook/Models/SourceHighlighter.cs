@@ -1,6 +1,6 @@
 ﻿using System.Text.RegularExpressions;
 
-namespace Domleaf.Handbook;
+namespace Domleaf.Handbook.Models;
 
 internal static class SourceHighlighter
 {
@@ -72,8 +72,9 @@ internal static class SourceHighlighter
         IEnumerable<SourceToken> tokens = language switch
         {
             "html" => TokenizeHtml(source),
-            "css" => Tokenize(source, s_cssTokens),
-            _ => Tokenize(source, s_hostTokens)
+            "css" => TokenizeCss(source),
+            _ => Scan(source, s_hostTokens).Select(token =>
+                new SourceToken(token.Kind == "word" ? ClassifyIdentifier(token.Text) : token.Kind, token.Text))
         };
 
         List<SourceLine> lines = [];
@@ -114,39 +115,33 @@ internal static class SourceHighlighter
                 continue;
             }
 
-            foreach (SourceToken part in Tokenize(text, s_tagTokens))
+            bool firstWord = true;
+            foreach ((string part, string value) in Scan(text, s_tagTokens))
             {
-                yield return part;
+                if (part == "word")
+                {
+                    yield return new SourceToken(firstWord ? "tag" : "attribute", value);
+                    firstWord = false;
+                }
+                else
+                {
+                    yield return new SourceToken(part, value);
+                }
             }
         }
     }
 
-    private static IEnumerable<SourceToken> Tokenize(string source, Regex pattern)
+    private static IEnumerable<SourceToken> TokenizeCss(string source)
     {
-        int cssDepth = 0;
-        bool firstTagWord = true;
-        foreach ((string kind, string text) in Scan(source, pattern))
+        int depth = 0;
+        foreach ((string kind, string text) in Scan(source, s_cssTokens))
         {
-            string style = kind;
-            if (kind == "word")
+            if (kind == "punctuation")
             {
-                if (pattern == s_tagTokens)
-                {
-                    style = firstTagWord ? "tag" : "attribute";
-                    firstTagWord = false;
-                }
-                else
-                {
-                    style = pattern == s_cssTokens
-                        ? (cssDepth == 0 ? "tag" : "plain")
-                        : ClassifyIdentifier(text);
-                }
-            }
-            else if (pattern == s_cssTokens && kind == "punctuation")
-            {
-                cssDepth += text switch { "{" => 1, "}" => -1, _ => 0 };
+                depth += text switch { "{" => 1, "}" => -1, _ => 0 };
             }
 
+            string style = kind == "word" ? (depth == 0 ? "tag" : "plain") : kind;
             yield return new SourceToken(style, text);
         }
     }

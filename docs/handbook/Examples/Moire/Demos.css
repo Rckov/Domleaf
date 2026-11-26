@@ -6,6 +6,7 @@
     );
     display: block;
     position: absolute;
+    pointer-events: none;
     width: 87%;
     height: 150%;
     border-radius: 50%;

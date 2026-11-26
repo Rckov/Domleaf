@@ -1,7 +1,7 @@
-﻿namespace Domleaf.Handbook;
+﻿namespace Domleaf.Handbook.Views;
 
 [BindableModel]
-internal sealed class ExamplePreview
+internal class ExamplePreview
 {
     public string Key { get; set; } = "";
 }

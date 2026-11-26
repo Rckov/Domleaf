@@ -1,6 +1,6 @@
 ﻿using System.Runtime.InteropServices;
 
-namespace Domleaf.Handbook;
+namespace Domleaf.Handbook.Views;
 
 internal static partial class WindowAppearance
 {

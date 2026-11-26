@@ -1,12 +1,13 @@
-﻿namespace Domleaf.Handbook;
+﻿using Domleaf.Handbook.Localization;
+
+namespace Domleaf.Handbook.Models;
 
 [BindableModel]
-internal sealed class ArticleGuide(Topic topic, UiText ui, string language, bool csharp)
+internal class ArticleGuide(Topic topic, UiText ui, string language, bool csharp)
 {
-    private static readonly SourceFile s_cSharpFrame = new("Program.cs", "Chrome = WindowChrome.Custom,", "cs");
-    private static readonly SourceFile s_cppFrame = new("main.cpp", ".chrome = domleaf::WindowChrome::custom,", "cpp");
-
-    public SourceFile FrameHost => csharp ? s_cSharpFrame : s_cppFrame;
+    public SourceFile FrameHost => field ??= csharp
+        ? new("Program.cs", "Chrome = WindowChrome.Custom,", "cs")
+        : new("main.cpp", ".chrome = domleaf::WindowChrome::custom,", "cpp");
     public SourceFile FrameHtml => field ??= new("MainView.html", $"""
         <header style="display: flex; align-items: center">
             <span data-window-drag style="flex: 1; padding: 8px">Domleaf</span>

@@ -3,7 +3,7 @@
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed partial class MoireModel : ObservableObject
+internal partial class MoireModel : ObservableObject
 {
     [ObservableProperty]
     public partial string Angle { get; set; } = "6deg";

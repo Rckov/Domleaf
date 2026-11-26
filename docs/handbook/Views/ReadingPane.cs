@@ -1,4 +1,4 @@
-﻿namespace Domleaf.Handbook;
+﻿namespace Domleaf.Handbook.Views;
 
 internal static class ReadingPane
 {

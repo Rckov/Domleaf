@@ -4,26 +4,22 @@ using CommunityToolkit.Mvvm.Input;
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed partial class DispatchModel : ObservableObject
+internal partial class DispatchModel(Application app) : ObservableObject
 {
-    public DispatchModel(Application app)
-    {
-        Enqueue = new RelayCommand(() =>
-        {
-            string message = Draft;
-            app.Dispatcher.Post(() => Delivered = message);
-        });
-        EnqueueOnKey = HandleKey;
-    }
-
-    public IRelayCommand Enqueue { get; }
-    public Action<DomEvent> EnqueueOnKey { get; }
+    public IRelayCommand Enqueue => field ??= new RelayCommand(EnqueueDraft);
+    public Action<DomEvent> EnqueueOnKey => HandleKey;
 
     [ObservableProperty]
     public partial string Draft { get; set; } = "build-042";
 
     [ObservableProperty]
     public partial string Delivered { get; private set; } = "—";
+
+    private void EnqueueDraft()
+    {
+        string message = Draft;
+        app.Dispatcher.Post(() => Delivered = message);
+    }
 
     private void HandleKey(DomEvent e)
     {

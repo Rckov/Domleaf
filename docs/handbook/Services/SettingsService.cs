@@ -1,17 +1,14 @@
 ﻿using System.Text.Json;
+using Domleaf.Handbook.Models;
+using Domleaf.Handbook.Services.Interfaces;
 
-namespace Domleaf.Handbook;
+namespace Domleaf.Handbook.Services;
 
-internal sealed record HandbookSettings(string Language = "en", string Theme = "light")
+internal class SettingsService(string path) : ISettingsService
 {
-    internal static bool SupportsLanguage(string? value) => value is "en" or "ru" or "zh-Hans";
-    internal static bool SupportsTheme(string? value) => value is "light" or "dark";
-}
-
-internal sealed class SettingsFile(string path)
-{
-    internal HandbookSettings Load()
+    public bool TryLoad(out HandbookSettings settings)
     {
+        settings = new HandbookSettings();
         try
         {
             using FileStream file = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -19,23 +16,40 @@ internal sealed class SettingsFile(string path)
             JsonElement root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return new HandbookSettings();
+                return true;
             }
 
             string? language = ReadString(root, "language");
             string? theme = ReadString(root, "theme");
-            HandbookSettings defaults = new();
-            return new HandbookSettings(
-                HandbookSettings.SupportsLanguage(language) ? language! : defaults.Language,
-                HandbookSettings.SupportsTheme(theme) ? theme! : defaults.Theme);
+            settings = new HandbookSettings(
+                HandbookSettings.SupportsLanguage(language) ? language! : settings.Language,
+                HandbookSettings.SupportsTheme(theme) ? theme! : settings.Theme);
+            return true;
         }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException or JsonException)
         {
-            return new HandbookSettings();
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 
-    internal void Save(HandbookSettings settings)
+    public bool TrySave(HandbookSettings settings)
+    {
+        try
+        {
+            Write(settings);
+            return true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private void Write(HandbookSettings settings)
     {
         string directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
         Directory.CreateDirectory(directory);

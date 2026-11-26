@@ -3,16 +3,12 @@
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal sealed record Palette(string Name, string Paper, string Ink, string Accent);
+internal record Palette(string Name, string Paper, string Ink, string Accent);
 
 [BindableModel]
-internal sealed partial class PaletteModel : ObservableObject
+internal partial class PaletteModel : ObservableObject
 {
-    public PaletteModel()
-    {
-        Selected = Items[0];
-        HandlePlaybackKey = TogglePlayback;
-    }
+    public PaletteModel() => Selected = Items[0];
 
     public Palette[] Items { get; } =
     [
@@ -24,7 +20,7 @@ internal sealed partial class PaletteModel : ObservableObject
     public IReadOnlyList<string> Angles { get; } =
         Enumerable.Range(0, 18).Select(step => $"{step * 10}deg").ToArray();
 
-    public Action<DomEvent> HandlePlaybackKey { get; }
+    public Action<DomEvent> HandlePlaybackKey => TogglePlayback;
 
     [ObservableProperty]
     public partial Palette Selected { get; set; }

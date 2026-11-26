@@ -9,6 +9,8 @@
 #include "../Examples/Tabs/Model.hpp"
 #include "../Examples/Tree/Model.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <format>
 #include <iostream>
 
@@ -22,27 +24,28 @@ domleaf::ModelPtr create_model(domleaf::Application& app) {
 }
 
 struct Example {
-    std::string name;
-    std::string id;
+    std::string_view name;
     domleaf::ModelPtr (*create)(domleaf::Application&);
-    std::string stylesheet = "Views/Demos.css";
+    std::string_view stylesheet = "Views/Demos.css";
 };
 
-const Example examples[] = {
-    {"Palette", "palette", create_model<PaletteModel>, "Examples/Palette/Demos.css"},
-    {"Moire", "moire", create_model<MoireModel>, "Examples/Moire/Demos.css"},
-    {"Input", "input", create_model<InputModel>},
-    {"Condition", "condition", create_model<ConditionModel>},
-    {"Command", "command", create_model<CommandModel>},
-    {"Selection", "selection", create_model<SelectionModel>},
-    {"Tabs", "tabs", create_model<TabsModel>},
-    {"Focus", "focus", create_model<FocusModel>},
-    {"Dispatch", "dispatch", create_model<DispatchModel>},
-    {"Tree", "tree", create_model<TreeModel>},
+constexpr Example examples[] = {
+    {"Palette", create_model<PaletteModel>, "Examples/Palette/Demos.css"},
+    {"Moire", create_model<MoireModel>, "Examples/Moire/Demos.css"},
+    {"Input", create_model<InputModel>},
+    {"Condition", create_model<ConditionModel>},
+    {"Command", create_model<CommandModel>},
+    {"Selection", create_model<SelectionModel>},
+    {"Tabs", create_model<TabsModel>},
+    {"Focus", create_model<FocusModel>},
+    {"Dispatch", create_model<DispatchModel>},
+    {"Tree", create_model<TreeModel>},
 };
 
 int run(const Example& example) {
-    const std::string tag = "demo-" + example.id;
+    std::string id(example.name);
+    std::ranges::transform(id, id.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    const std::string tag = "demo-" + id;
     const auto page = std::format(R"(<!doctype html>
 <html lang="ru">
 <head>
@@ -72,11 +75,11 @@ int run(const Example& example) {
         std::cerr << message << '\n';
         reported = true;
     });
-    app.add_converter(example.id + "Text", [](const domleaf::Value& caption) { return caption; });
+    app.add_converter(id + "Text", [](const domleaf::Value& caption) { return caption; });
     auto model = example.create(app);
     app.add_component(tag, [model](const domleaf::Application::Attributes&) { return model; });
     app.show(preview_uri, model, {
-        .title = "Domleaf | " + example.name,
+        .title = std::format("Domleaf | {}", example.name),
         .width = 760,
         .height = 480,
     });
@@ -89,12 +92,9 @@ int run(const Example& example) {
 int main(int argc, char** argv) {
     try {
         const std::string_view name = argc == 1 ? "Palette" : argv[1];
-        if (argc <= 2) {
-            for (const auto& example : examples) {
-                if (example.name == name) {
-                    return run(example);
-                }
-            }
+        const auto selected = std::ranges::find(examples, name, &Example::name);
+        if (argc <= 2 && selected != std::end(examples)) {
+            return run(*selected);
         }
         std::cerr << "Choose an example:";
         for (const auto& example : examples) {
