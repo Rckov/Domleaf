@@ -2,7 +2,7 @@
 
 namespace Domleaf;
 
-internal class WindowClipboard(Window window) : IClipboard
+internal sealed class WindowClipboard(Window window) : IClipboard
 {
     private readonly Dictionary<ulong, TaskCompletionSource<string?>> _pending = [];
     private ulong _lastRequest;
