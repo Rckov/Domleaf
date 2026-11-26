@@ -37,3 +37,61 @@ jobs:
         run: cargo xtask build
       - name: Test Rust workspace
         run: cargo xtask test
+  desktop-host:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            library: libDomleaf.so
+          - os: macos-15
+            library: libDomleaf.dylib
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_PROFILE_DEV_DEBUG: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Install Linux display dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libegl-dev libfontconfig1-dev libwayland-dev libx11-dev libxkbcommon-x11-0 xauth xvfb
+      - name: Build native engine
+        run: cargo build --locked -p domleaf-native
+      - name: Build C# host for .NET 10 and 11
+        run: dotnet build hosts/dotnet/src/Domleaf -c Release
+      - name: Run managed dispatcher through the native event loop
+        shell: bash
+        env:
+          ENGINE_LIBRARY: ${{ matrix.library }}
+        run: |
+          cd "$RUNNER_TEMP"
+          dotnet new console --output HostSmoke --framework net11.0 --no-restore
+          cd HostSmoke
+          dotnet add reference "$GITHUB_WORKSPACE/hosts/dotnet/src/Domleaf/Domleaf.csproj"
+          cat > Program.cs <<'CS'
+          using Domleaf;
+
+          using var app = new Application();
+          int uiThread = Environment.CurrentManagedThreadId;
+          var invocation = app.Dispatcher.InvokeAsync(() => Environment.CurrentManagedThreadId);
+          app.Run();
+          if (!invocation.IsCompletedSuccessfully || invocation.Result != uiThread)
+              throw new InvalidOperationException("Native event loop did not dispatch on the UI thread.");
+          CS
+          dotnet build -c Release
+          output=bin/Release/net11.0
+          cp "$GITHUB_WORKSPACE/target/debug/$ENGINE_LIBRARY" "$output/"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a dotnet "$output/HostSmoke.dll"
+          else
+            dotnet "$output/HostSmoke.dll"
+          fi
