@@ -52,18 +52,7 @@ public:
         bind("Selected", selected_);
         bind("Mode", mode_);
         bind("Playing", playing_);
-        bind_command("HandlePlaybackKey", [this](const domleaf::Value&, domleaf::DomEvent& event) {
-            constexpr std::uint32_t lock_modifiers = 16 | 32;
-            if (event.is_composing || (event.modifiers & ~lock_modifiers) != 0
-                || (event.key != "Enter" && event.key != " ")) {
-                return;
-            }
-
-            event.prevent_default();
-            if (!event.repeat) {
-                set("Playing", !playing_);
-            }
-        });
+        bind_command("TogglePlayback", [this](const domleaf::Value&) { set("Playing", !playing_); });
     }
 
 private:

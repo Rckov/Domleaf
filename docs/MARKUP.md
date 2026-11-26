@@ -29,6 +29,7 @@ In text, ordinary HTML attributes and component inputs, braces read a value from
 - `bind:checked="Enabled"` on a checkbox shows the property and writes the user's choice back.
 - These attributes take a writable property path, such as `bind:value="item.Name"`, without braces. The existing `value="{Query, mode=twoway}"` and `checked="{Enabled, mode=twoway}"` syntax remains supported. Use one form per attribute; combining `value` with `bind:value`, or `checked` with `bind:checked`, reports a conflict and ignores the `bind:` attribute. Invalid paths or unsupported `bind:` targets report a problem and create no binding.
 - `on:click="Save"` runs a command on click if the command allows it.
+- A focused button (including button, submit and reset inputs) receives a click on Enter or Space. Space activates a focused checkbox or radio through its normal click and input behavior. Handled keydown events can call `PreventDefault()` to cancel activation. Disabled controls, modified shortcuts, composition and key repeats do not activate the control.
 - `on:click="Remove(item)"` runs a command with an argument.
 - A click goes to the nearest element with `on:click`, starting from the clicked one.
 - `on:dblclick="Open(item)"` runs a command on double-click, using the same nearest-handler rule. It runs before the tree's default expand/collapse action; it does not replace the click events.

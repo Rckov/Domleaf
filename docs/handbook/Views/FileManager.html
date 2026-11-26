@@ -10,8 +10,7 @@
                             aria-label="{Files.Ui.FileFolders}"
                             title="{Files.Ui.FileFolders}"
                             aria-expanded="{Files.TreeOpen}"
-                            on:click="Files.ToggleTree"
-                            on:keydown="ActivateButton(Files.ToggleTree)">
+                            on:click="Files.ToggleTree">
                             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
                                  fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                 <path d="M3 4h18v16H3zM9 4v16"/>
@@ -32,7 +31,7 @@
                                 <template each="crumb in Files.Breadcrumbs">
                                     <span class="fm-crumb">
                                         <template if="!crumb.IsCurrent">
-                                            <button title="{crumb.Path}" on:click="Files.NavigateTo(crumb.Path)" on:keydown="NavigateKey(crumb.Path)">{crumb.Name}</button>
+                                            <button title="{crumb.Path}" on:click="Files.NavigateTo(crumb.Path)">{crumb.Name}</button>
                                             <span class="fm-separator" aria-hidden="true">/</span>
                                         </template>
                                         <template if="crumb.IsCurrent"><span class="fm-current" title="{crumb.Path}">{crumb.Name}</span></template>
@@ -54,8 +53,7 @@
                                 aria-label="{Files.Ui.FileListView}"
                                 title="{Files.Ui.FileListView}"
                                 aria-pressed="{Files.ViewMode == 'list'}"
-                                on:click="Files.ListView"
-                                on:keydown="ActivateButton(Files.ListView)">
+                                on:click="Files.ListView">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
                                      fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M8 5h13M8 12h13M8 19h13M3 5h1M3 12h1M3 19h1"/>
@@ -66,8 +64,7 @@
                                 aria-label="{Files.Ui.FileGridView}"
                                 title="{Files.Ui.FileGridView}"
                                 aria-pressed="{Files.ViewMode == 'grid'}"
-                                on:click="Files.GridView"
-                                on:keydown="ActivateButton(Files.GridView)">
+                                on:click="Files.GridView">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
                                      fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>
@@ -78,8 +75,7 @@
                                 aria-label="{Files.Ui.FileMore}"
                                 title="{Files.Ui.FileMore}"
                                 aria-expanded="{Files.MenuOpen}"
-                                on:click="Files.ToggleMenu"
-                                on:keydown="ActivateButton(Files.ToggleMenu)">
+                                on:click="Files.ToggleMenu">
                                 <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24"
                                      fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                                     <path d="m6 9 6 6 6-6"/>
@@ -88,9 +84,9 @@
                         </div>
                         <template if="Files.MenuOpen">
                             <div class="fm-menu" role="group" aria-label="{Files.Ui.FileMore}">
-                                <button on:click="Files.Refresh" on:keydown="ActivateButton(Files.Refresh)">{Files.Ui.FileRefresh}</button>
-                                <button on:click="Files.ChooseRoot" on:keydown="ActivateButton(Files.ChooseRoot)">{Files.Ui.FileChooseFolder}</button>
-                                <button on:click="Files.EditRoot" on:keydown="ActivateButton(Files.EditRoot)">{Files.Ui.FileOpenPath}</button>
+                                <button on:click="Files.Refresh">{Files.Ui.FileRefresh}</button>
+                                <button on:click="Files.ChooseRoot">{Files.Ui.FileChooseFolder}</button>
+                                <button on:click="Files.EditRoot">{Files.Ui.FileOpenPath}</button>
                             </div>
                         </template>
                     </div>
@@ -102,15 +98,15 @@
                             <div class="fm-welcome">
                                 <i class="fm-entry-icon" data-kind="folder" aria-hidden="true"></i>
                                 <p>{Files.Ui.FileChooseHint}</p>
-                                <button class="fm-primary" on:click="Files.ChooseRoot" on:keydown="ActivateButton(Files.ChooseRoot)">{Files.Ui.FileChooseFolder}</button>
+                                <button class="fm-primary" on:click="Files.ChooseRoot">{Files.Ui.FileChooseFolder}</button>
                             </div>
                         </template>
                         <div class="fm-input-row">
                             <label for="file-manager-path">{Files.Ui.FilePath}</label>
                             <input id="file-manager-path" type="text" bind:value="Files.RootInput" on:keydown="InputKey(Files.OpenRoot)">
-                            <button class="fm-action" on:click="Files.OpenRoot" on:keydown="ActivateButton(Files.OpenRoot)">{Files.Ui.FileOpen}</button>
+                            <button class="fm-action" on:click="Files.OpenRoot">{Files.Ui.FileOpen}</button>
                             <template if="Files.HasRoot">
-                                <button class="fm-action" on:click="Files.Cancel" on:keydown="ActivateButton(Files.Cancel)">{Files.Ui.FileCancel}</button>
+                                <button class="fm-action" on:click="Files.Cancel">{Files.Ui.FileCancel}</button>
                             </template>
                         </div>
                     </div>
@@ -126,13 +122,11 @@
                         <button
                             class="fm-primary"
                             data-destructive="{Files.ConfirmingDelete}"
-                            on:click="Files.Confirm"
-                            on:keydown="ActivateButton(Files.Confirm)">{Files.ConfirmingDelete ? Files.Ui.FileConfirmDelete : Files.Ui.FileCreate}</button>
+                            on:click="Files.Confirm">{Files.ConfirmingDelete ? Files.Ui.FileConfirmDelete : Files.Ui.FileCreate}</button>
                         <button
                             class="fm-action"
                             id="file-manager-cancel"
-                            on:click="Files.Cancel"
-                            on:keydown="ActivateButton(Files.Cancel)">{Files.Ui.FileCancel}</button>
+                            on:click="Files.Cancel">{Files.Ui.FileCancel}</button>
                     </div>
                 </template>
                 <template if="Files.Error != ''"><p class="fm-error" role="alert">{Files.Error}</p></template>
@@ -148,11 +142,10 @@
                                             title="{folder.Expanded ? Files.Ui.FileCollapseFolder : Files.Ui.FileExpandFolder}"
                                             aria-label="{folder.Expanded ? Files.Ui.FileCollapseFolder : Files.Ui.FileExpandFolder} {folder.Name}"
                                             aria-expanded="{folder.Expanded}"
-                                            on:click="Files.ToggleFolder(folder)"
-                                            on:keydown="ToggleKey(folder)"><i aria-hidden="true"></i></button>
+                                            on:click="Files.ToggleFolder(folder)"><i aria-hidden="true"></i></button>
                                     </template>
                                     <template if="!folder.CanExpand"><span class="fm-spacer" aria-hidden="true"></span></template>
-                                    <button class="fm-folder" title="{folder.Path}" on:click="Files.NavigateTo(folder.Path)" on:keydown="NavigateKey(folder.Path)">
+                                    <button class="fm-folder" title="{folder.Path}" on:click="Files.NavigateTo(folder.Path)">
                                         <i class="fm-entry-icon" data-kind="folder" aria-hidden="true"></i>
                                         <span>{folder.Name}</span>
                                     </button>
@@ -161,10 +154,10 @@
                         </div>
                         <div class="fm-directory" data-alternate="{Files.AlternateListing}">
                             <div class="fm-columns" data-descending="{Files.Descending}" role="group" aria-label="{Files.Ui.FileItems}">
-                                <button class="fm-sort fm-name" aria-pressed="{Files.SortColumn == 'name'}" on:click="Files.SortBy('name')" on:keydown="SortKey('name')">{Files.Ui.FileName}<i aria-hidden="true"></i></button>
-                                <button class="fm-sort fm-type" aria-pressed="{Files.SortColumn == 'type'}" on:click="Files.SortBy('type')" on:keydown="SortKey('type')">{Files.Ui.FileType}<i aria-hidden="true"></i></button>
-                                <button class="fm-sort fm-size" aria-pressed="{Files.SortColumn == 'size'}" on:click="Files.SortBy('size')" on:keydown="SortKey('size')">{Files.Ui.FileSize}<i aria-hidden="true"></i></button>
-                                <button class="fm-sort fm-modified" aria-pressed="{Files.SortColumn == 'modified'}" on:click="Files.SortBy('modified')" on:keydown="SortKey('modified')">{Files.Ui.FileModified}<i aria-hidden="true"></i></button>
+                                <button class="fm-sort fm-name" aria-pressed="{Files.SortColumn == 'name'}" on:click="Files.SortBy('name')">{Files.Ui.FileName}<i aria-hidden="true"></i></button>
+                                <button class="fm-sort fm-type" aria-pressed="{Files.SortColumn == 'type'}" on:click="Files.SortBy('type')">{Files.Ui.FileType}<i aria-hidden="true"></i></button>
+                                <button class="fm-sort fm-size" aria-pressed="{Files.SortColumn == 'size'}" on:click="Files.SortBy('size')">{Files.Ui.FileSize}<i aria-hidden="true"></i></button>
+                                <button class="fm-sort fm-modified" aria-pressed="{Files.SortColumn == 'modified'}" on:click="Files.SortBy('modified')">{Files.Ui.FileModified}<i aria-hidden="true"></i></button>
                             </div>
                             <list-box
                                 id="file-manager-entries"

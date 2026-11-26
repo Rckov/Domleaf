@@ -32,12 +32,11 @@
         <button
             class="brand"
             aria-label="{Settings.Ui.GalleryHome}"
-            on:click="Model.ShowGalleryCommand"
-            on:keydown="ActivateButton(Model.ShowGalleryCommand)"><span class="mark" aria-hidden="true"></span>Domleaf</button>
+            on:click="Model.ShowGalleryCommand"><span class="mark" aria-hidden="true"></span>Domleaf</button>
         <nav aria-label="{Settings.Ui.Sections}">
-            <button data-current="{Model.Page == 'gallery'}" on:click="Model.ShowGalleryCommand" on:keydown="ActivateButton(Model.ShowGalleryCommand)">{Settings.Ui.Gallery}</button>
-            <button data-current="{Model.Page == 'index'}" on:click="Model.ShowIndexCommand" on:keydown="ActivateButton(Model.ShowIndexCommand)">{Settings.Ui.ApiIndex}</button>
-            <button data-current="{Model.Page == 'settings'}" on:click="Model.ShowSettingsCommand" on:keydown="ActivateButton(Model.ShowSettingsCommand)">{Settings.Ui.Settings}</button>
+            <button data-current="{Model.Page == 'gallery'}" on:click="Model.ShowGalleryCommand">{Settings.Ui.Gallery}</button>
+            <button data-current="{Model.Page == 'index'}" on:click="Model.ShowIndexCommand">{Settings.Ui.ApiIndex}</button>
+            <button data-current="{Model.Page == 'settings'}" on:click="Model.ShowSettingsCommand">{Settings.Ui.Settings}</button>
         </nav>
         <div class="window-grip" data-window-drag title="{Settings.Ui.DragWindow}"></div>
         <div class="lookup">
@@ -54,21 +53,18 @@
         <div class="window-buttons" role="group" aria-label="{Settings.Ui.WindowControls}">
             <button
                 data-window-action="minimize"
-                on:keydown="ActivateWindowButton"
                 aria-label="{Settings.Ui.Minimize}"
                 title="{Settings.Ui.Minimize}">
                 <i class="window-minus" aria-hidden="true"></i>
             </button>
             <button
                 data-window-action="maximize"
-                on:keydown="ActivateWindowButton"
                 aria-label="{Settings.Ui.Maximize}"
                 title="{Settings.Ui.Maximize}">
                 <i class="window-size" aria-hidden="true"></i>
             </button>
             <button
                 data-window-action="close"
-                on:keydown="ActivateWindowButton"
                 aria-label="{Settings.Ui.Close}"
                 title="{Settings.Ui.Close}">
                 <i class="window-cross" aria-hidden="true"></i>
@@ -82,7 +78,7 @@
             </template>
             <template if="Model.Page == 'settings'">
                 <section class="preferences">
-                    <button class="prefs-back" on:click="Model.BackCommand" on:keydown="ActivateButton(Model.BackCommand)">← &nbsp; {Settings.Ui.Back}</button>
+                    <button class="prefs-back" on:click="Model.BackCommand">← &nbsp; {Settings.Ui.Back}</button>
                     <h1>{Settings.Ui.Settings}</h1>
                     <p class="lead">{Settings.Ui.PreferencesHint}</p>
                     <div class="pref-section">
@@ -139,8 +135,8 @@
                         <h1>{Settings.Ui.GalleryTitle}</h1>
                         <p class="lead">{Settings.Ui.GalleryIntro}</p>
                         <div class="gallery-actions">
-                            <button class="primary" on:click="Model.OpenTopicCommand(Model.Palette)" on:keydown="ActivateButton(Model.Palette)">{Settings.Ui.PosterArticle} <span aria-hidden="true">↗</span></button>
-                            <button class="text-button" on:click="Model.ShowIndexCommand" on:keydown="ActivateButton(Model.ShowIndexCommand)">{Settings.Ui.FullIndex} <span aria-hidden="true">→</span></button>
+                            <button class="primary" on:click="Model.OpenTopicCommand(Model.Palette)">{Settings.Ui.PosterArticle} <span aria-hidden="true">↗</span></button>
+                            <button class="text-button" on:click="Model.ShowIndexCommand">{Settings.Ui.FullIndex} <span aria-hidden="true">→</span></button>
                         </div>
                     </div>
                     <demo-palette class="cover"></demo-palette>
@@ -150,7 +146,7 @@
                         <h2>{Model.Moire.Title}</h2>
                         <demo-moire></demo-moire>
                         <p>{Model.Moire.Instruction}</p>
-                        <button class="print-link" on:click="Model.OpenTopicCommand(Model.Moire)" on:keydown="ActivateButton(Model.Moire)">{Settings.Ui.MoireSource} <span aria-hidden="true">↗</span></button>
+                        <button class="print-link" on:click="Model.OpenTopicCommand(Model.Moire)">{Settings.Ui.MoireSource} <span aria-hidden="true">↗</span></button>
                     </section>
                     <section class="control-catalog">
                         <div class="section-head">
@@ -180,8 +176,7 @@
                                                 <button
                                                     class="catalog-open"
                                                     aria-label="{Settings.Ui.ReadExample}: {entry.Title}"
-                                                    on:click="Model.OpenTopicCommand(entry)"
-                                                    on:keydown="ActivateButton(entry)">{Settings.Ui.ReadExample} <span aria-hidden="true">↗</span></button>
+                                                    on:click="Model.OpenTopicCommand(entry)">{Settings.Ui.ReadExample} <span aria-hidden="true">↗</span></button>
                                             </article>
                                         </template>
                                     </div>
@@ -201,10 +196,10 @@
                 <template if="Model.Page == 'search'">
                     <template if="Model.Results.Count == 0">
                         <p>{Settings.Ui.NoResults}</p>
-                        <button class="secondary" on:click="Model.ShowIndexCommand" on:keydown="ActivateButton(Model.ShowIndexCommand)">{Settings.Ui.OpenIndex}</button>
+                        <button class="secondary" on:click="Model.ShowIndexCommand">{Settings.Ui.OpenIndex}</button>
                     </template>
                     <template each="entry in Model.Results">
-                        <button class="entry" on:click="Model.OpenTopicCommand(entry)" on:keydown="ActivateButton(entry)">
+                        <button class="entry" on:click="Model.OpenTopicCommand(entry)">
                             <strong>{entry.Api}</strong>
                             <span>{entry.Title}</span>
                             <span class="arrow">↗</span>
@@ -219,8 +214,7 @@
                                 <template each="entry in group.Entries">
                                     <button
                                         class="entry"
-                                        on:click="Model.OpenTopicCommand(entry)"
-                                        on:keydown="ActivateButton(entry)">
+                                        on:click="Model.OpenTopicCommand(entry)">
                                         <strong>{entry.Api}</strong>
                                         <span>{entry.Title}</span>
                                         <span class="arrow">↗</span>
@@ -234,7 +228,7 @@
             <template if="Model.Page == 'article'">
                 <header class="article-head">
                     <div class="trail">
-                        <button on:click="Model.BackCommand" on:keydown="ActivateButton(Model.BackCommand)">← &nbsp; {Model.BackLabel}</button>
+                        <button on:click="Model.BackCommand">← &nbsp; {Model.BackLabel}</button>
                         <span aria-hidden="true">/</span>{Model.CurrentTopic.Group}
                     </div>
                     <div class="headline article-title">

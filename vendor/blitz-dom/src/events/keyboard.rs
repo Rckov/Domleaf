@@ -20,14 +20,31 @@ pub(crate) fn handle_key_or_input_event<F: FnMut(DomEvent)>(
     mut dispatch_event: F,
 ) {
     if let KeyboardOrTextInputEvent::KeyPress(event) = &event {
-        if event.key == Key::Character(" ".into()) && event.state.is_pressed()
-            && !event.is_auto_repeating && doc.focus_node_id == Some(target)
+        if event.state.is_pressed()
+            && !event.is_auto_repeating
+            && !event.is_composing
+            && (event.modifiers - (Modifiers::CAPS_LOCK | Modifiers::NUM_LOCK)).is_empty()
+            && doc.focus_node_id == Some(target)
             && let Some(element) = doc.nodes[target].element_data()
-            && element.checkable_input_type() == Some("radio")
             && element.attr(local_name!("disabled")).is_none()
         {
-            dispatch_event(DomEvent::new(target, doc.nodes[target].synthetic_click_event(event.modifiers)));
-            return;
+            let space = matches!(&event.key, Key::Character(key) if key.as_str() == " ");
+            let button = element.name.local == local_name!("button")
+                || (element.name.local == local_name!("input")
+                    && element.attr(local_name!("type")).is_some_and(|kind| {
+                        ["button", "submit", "reset"]
+                            .iter()
+                            .any(|name| kind.eq_ignore_ascii_case(name))
+                    }));
+            if (button && (space || event.key == Key::Named(NamedKey::Enter)))
+                || (space && element.checkable_input_type().is_some())
+            {
+                dispatch_event(DomEvent::new(
+                    target,
+                    doc.nodes[target].synthetic_click_event(event.modifiers),
+                ));
+                return;
+            }
         }
         if event.key == Key::Named(NamedKey::Tab) {
             let backwards = event.modifiers.contains(Modifiers::SHIFT);

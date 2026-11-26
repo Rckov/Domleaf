@@ -2,7 +2,7 @@
     <template>
         <div class="demo-pair">
             <label class="demo-field" for="show-details">
-                <input id="show-details" type="checkbox" bind:checked="Expanded" on:keydown="ToggleOnSpace">
+                <input id="show-details" type="checkbox" bind:checked="Expanded">
                 {'Показать подробности' | conditionText}
             </label>
             <div class="demo-readout">

@@ -407,12 +407,12 @@ demo-palette {
     border-radius: 2px;
 }
 
-.transport {
-    position: relative;
+.palette-studio .transport {
     align-items: center;
     justify-content: center;
     gap: 7px;
     flex: 0 0 132px;
+    padding: 0;
     border: 1px solid transparent;
     cursor: pointer;
     font: 600 13px/1 "Segoe UI", "Microsoft YaHei", sans-serif;
@@ -422,20 +422,9 @@ demo-palette {
     border-color: currentColor;
 }
 
-.transport:focus-within {
+.palette-studio .transport:focus {
     outline: 2px solid #f1e6ff;
     outline-offset: 2px;
-}
-
-.transport input {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    margin: 0;
-    width: 100%;
-    height: 100%;
-    opacity: 0;
-    cursor: pointer;
 }
 
 .transport-glyph {

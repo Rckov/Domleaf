@@ -20,7 +20,7 @@ internal partial class PaletteModel : ObservableObject
     public IReadOnlyList<string> Angles { get; } =
         Enumerable.Range(0, 18).Select(step => $"{step * 10}deg").ToArray();
 
-    public Action<DomEvent> HandlePlaybackKey => TogglePlayback;
+    public Action TogglePlayback => () => Playing = !Playing;
 
     [ObservableProperty]
     public partial Palette Selected { get; set; }
@@ -30,19 +30,4 @@ internal partial class PaletteModel : ObservableObject
 
     [ObservableProperty]
     public partial bool Playing { get; set; }
-
-    private void TogglePlayback(DomEvent e)
-    {
-        const EventModifiers locks = EventModifiers.CapsLock | EventModifiers.NumLock;
-        if (e.IsComposing || (e.Modifiers & ~locks) != 0 || e.Key is not ("Enter" or " "))
-        {
-            return;
-        }
-
-        e.PreventDefault();
-        if (!e.Repeat)
-        {
-            Playing = !Playing;
-        }
-    }
 }

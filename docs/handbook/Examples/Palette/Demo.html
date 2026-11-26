@@ -46,11 +46,10 @@
                         <list-item value="fan">{'Веер' | paletteText}</list-item>
                     </list-box>
                 </div>
-                <label class="transport" style="background-color: {Selected.Paper}; color: {Selected.Ink}">
-                    <input type="checkbox" bind:checked="Playing" on:keydown="HandlePlaybackKey" aria-label="{'Воспроизведение анимации' | paletteText}">
+                <button class="transport" on:click="TogglePlayback" aria-pressed="{Playing}" style="background-color: {Selected.Paper}; color: {Selected.Ink}" aria-label="{'Воспроизведение анимации' | paletteText}">
                     <span class="transport-glyph" aria-hidden="true"></span>
                     <span>{Playing ? 'Пауза' : 'Воспроизвести' | paletteText}</span>
-                </label>
+                </button>
             </div>
         </div>
     </template>
