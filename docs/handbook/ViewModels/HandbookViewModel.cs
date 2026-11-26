@@ -79,14 +79,15 @@ internal partial class HandbookViewModel : ObservableObject
 
     public string Problem { get; private set => SetProperty(ref field, value); } = "";
 
-    public IRelayCommand<Topic> OpenTopicCommand => field ??= new RelayCommand<Topic>(OpenTopic);
-    public IRelayCommand ShowGalleryCommand => field ??= new RelayCommand(() => ShowCatalog("gallery"));
-    public IRelayCommand ShowIndexCommand => field ??= new RelayCommand(() => ShowCatalog("index"));
-    public IRelayCommand ShowSettingsCommand => field ??= new RelayCommand(ShowSettings);
-    public IRelayCommand BackCommand => field ??= new RelayCommand(GoBack);
-
     internal void ReportProblem(string message) => Problem = message;
 
+    [RelayCommand]
+    private void ShowGallery() => ShowCatalog("gallery");
+
+    [RelayCommand]
+    private void ShowIndex() => ShowCatalog("index");
+
+    [RelayCommand]
     private void OpenTopic(Topic? topic)
     {
         if (topic is null)
@@ -111,6 +112,7 @@ internal partial class HandbookViewModel : ObservableObject
         NotifyPageChanged();
     }
 
+    [RelayCommand]
     private void ShowSettings()
     {
         if (_settingsOpen)
@@ -122,7 +124,8 @@ internal partial class HandbookViewModel : ObservableObject
         NotifyPageChanged();
     }
 
-    private void GoBack()
+    [RelayCommand]
+    private void Back()
     {
         if (_settingsOpen)
         {
