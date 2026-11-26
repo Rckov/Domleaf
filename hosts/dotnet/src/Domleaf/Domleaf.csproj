@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net10.0-windows;net11.0-windows</TargetFrameworks>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <LangVersion>15.0</LangVersion>
     <AssemblyName>Domleaf.Host</AssemblyName>
     <RootNamespace>Domleaf</RootNamespace>
@@ -12,6 +12,10 @@
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/Rckov/Domleaf</RepositoryUrl>
     <NativeReleaseDirectory>$(MSBuildThisFileDirectory)../../../../target/release</NativeReleaseDirectory>
+    <DomleafNativeRuntimeIdentifier Condition="'$(DomleafNativeRuntimeIdentifier)' == ''">$(NETCoreSdkPortableRuntimeIdentifier)</DomleafNativeRuntimeIdentifier>
+    <DomleafNativeLibrary Condition="$(DomleafNativeRuntimeIdentifier.StartsWith('win-'))">Domleaf.dll</DomleafNativeLibrary>
+    <DomleafNativeLibrary Condition="$(DomleafNativeRuntimeIdentifier.StartsWith('linux-'))">libDomleaf.so</DomleafNativeLibrary>
+    <DomleafNativeLibrary Condition="$(DomleafNativeRuntimeIdentifier.StartsWith('osx-'))">libDomleaf.dylib</DomleafNativeLibrary>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Domleaf.Generators/Domleaf.Generators.csproj"
@@ -20,8 +24,8 @@
     <None Include="../Domleaf.Generators/bin/$(Configuration)/netstandard2.0/Domleaf.Generators.dll"
           Pack="true" PackagePath="analyzers/dotnet/cs/" />
     <None Include="../../buildTransitive/Domleaf.targets" Pack="true" PackagePath="buildTransitive/" />
-    <None Include="$(NativeReleaseDirectory)/Domleaf.dll"
-          Pack="true" PackagePath="runtimes/win-x64/native/" />
+    <None Include="$(NativeReleaseDirectory)/$(DomleafNativeLibrary)" Condition="'$(DomleafNativeLibrary)' != ''"
+          Pack="true" PackagePath="runtimes/$(DomleafNativeRuntimeIdentifier)/native/" />
     <None Include="$(NativeReleaseDirectory)/THIRD-PARTY-LICENSES.txt"
           Pack="true" PackagePath="/" />
     <None Include="../../../../LICENSE;../../../../NOTICE" Pack="true" PackagePath="/" />

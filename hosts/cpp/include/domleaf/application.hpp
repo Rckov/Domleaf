@@ -107,6 +107,8 @@ public:
     using Converter = std::function<Value(const Value&)>;
     using ProblemHandler = std::function<void(std::string_view)>;
     using ClosedHandler = std::function<void(WindowId)>;
+    using ClipboardResult = std::variant<std::optional<std::string>, Error>;
+    using ClipboardHandler = std::function<void(ClipboardResult)>;
 
     explicit DOMLEAF_HOST_API Application(ResourceLoader resources = load_embedded_resource);
     DOMLEAF_HOST_API ~Application();
@@ -125,6 +127,13 @@ public:
     // The engine retains the root until it closes the page or discards the pending open.
     DOMLEAF_HOST_API WindowId show(std::string_view uri, ModelPtr root = {}, const WindowOptions& options = {});
     DOMLEAF_HOST_API void close(WindowId window);
+    // Both operations complete on the UI thread. A read returns UTF-8, nullopt when no
+    // plain text is offered, or Error. A successful write returns nullopt. The window
+    // closing or the loop ending discards outstanding handlers, as for update_dom().
+    DOMLEAF_HOST_API void get_clipboard_text(WindowId window, ClipboardHandler complete);
+    // Copies UTF-8 text before returning. Embedded NUL is invalid. Without a completion
+    // handler, clipboard write failures go to the application's problem handler.
+    DOMLEAF_HOST_API void set_clipboard_text(WindowId window, std::string_view text, ClipboardHandler complete = {});
     // Always queued on the UI thread. Closed windows discard the callback. Document and
     // node access expire when it returns; exceptions end run() like other posted actions.
     DOMLEAF_HOST_API void update_dom(WindowId window, std::function<void(Document&)> action);

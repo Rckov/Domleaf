@@ -12,9 +12,11 @@ use std::thread::{self, ThreadId};
 
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy, ControlFlow, EventLoop};
 use domleaf_core::ModelHost;
+#[cfg(windows)]
 use winit::platform::windows::EventLoopBuilderExtWindows;
 
 mod app;
+mod clipboard;
 mod dom;
 mod model;
 
@@ -79,6 +81,7 @@ pub struct EngineWindowOptions {
 }
 
 pub(crate) enum Request {
+    Clipboard(clipboard::ClipboardRequest, Option<String>),
     Open {
         id: u64,
         html: String,
@@ -286,6 +289,7 @@ pub unsafe extern "C" fn domleaf_new(
             return Err(CallError::invalid("callbacks and output must not be null"));
         }
         let mut builder = EventLoop::builder();
+        #[cfg(windows)]
         builder.with_any_thread(true);
         let event_loop = builder
             .build()

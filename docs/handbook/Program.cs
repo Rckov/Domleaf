@@ -31,11 +31,10 @@ internal static class Program
         };
 
         RegisterExamples(application, catalog, settings);
-        ClipboardService clipboard = new();
         FileManagerView fileManager = new(files);
         application.AddComponent("example-preview", _ => new ExamplePreview());
         application.AddComponent("source-workspace", _ => sources);
-        application.AddComponent("code-pane", _ => new CodePane(clipboard));
+        application.AddComponent("code-pane", _ => new CodePane(window.Clipboard));
         application.AddComponent("file-manager", _ => fileManager);
         application.AddComponent("file-tool", _ => new FileTool());
 

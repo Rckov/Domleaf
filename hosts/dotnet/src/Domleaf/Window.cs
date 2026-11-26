@@ -8,6 +8,14 @@
 public sealed class Window(string page)
 {
     private Application? _application;
+    private WindowClipboard? _clipboard;
+
+    /// <summary>Access to the system's text clipboard on this window's UI thread.</summary>
+    public IClipboard Clipboard => _clipboard ??= new WindowClipboard(this);
+
+    internal Application OpenApplication => _application ?? throw new InvalidOperationException("The window is not open.");
+
+    internal void CompleteClipboard(ulong request, DomleafStatus status, string? text) => _clipboard?.Complete(request, status, text);
 
     /// <summary>
     /// Raised after the window closed.
@@ -72,8 +80,7 @@ public sealed class Window(string page)
     public void UpdateDom(Action<Document> update)
     {
         ArgumentNullException.ThrowIfNull(update);
-        Application application = _application ?? throw new InvalidOperationException("The window is not open.");
-        application.UpdateDom(this, update);
+        OpenApplication.UpdateDom(this, update);
     }
 
     internal void Open(Application application, ulong id)
@@ -85,6 +92,7 @@ public sealed class Window(string page)
     internal void OnClosed()
     {
         _application = null;
+        _clipboard?.Close();
         Closed?.Invoke(this, EventArgs.Empty);
     }
 }

@@ -173,6 +173,18 @@ DomleafStatus domleaf_window_open(
     const DomleafWindowOptions *options,
     uint64_t *output);
 DomleafStatus domleaf_window_close(Domleaf *engine, uint64_t window);
+
+/* Queued text clipboard operations on an open window. Each callback runs on the engine thread,
+ * using the host's user_data and the supplied request id. On success, value is borrowed UTF-8
+ * (null data for no text or a completed write). On failure it is a borrowed UTF-8 diagnostic.
+ * Requests still pending when the window closes or the event loop ends are discarded.
+ * Set copies its input before returning. Keep the callback valid until completion or shutdown. */
+typedef void (*DomleafClipboardResult)(void *user_data, uint64_t window, uint64_t request,
+                                       DomleafStatus status, DomleafStringView value);
+DomleafStatus domleaf_clipboard_get_text(Domleaf *engine, uint64_t window, uint64_t request,
+                                         DomleafClipboardResult complete);
+DomleafStatus domleaf_clipboard_set_text(Domleaf *engine, uint64_t window, uint64_t request,
+                                         DomleafStringView text, DomleafClipboardResult complete);
 /* Runs once until every window is closed and queued requests are processed, or domleaf_quit
  * is called. Returns if no windows or requests remain, including on an empty start. */
 DomleafStatus domleaf_run(Domleaf *engine);

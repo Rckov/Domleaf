@@ -335,6 +335,21 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
+    internal static void ClipboardResult(nint userData, ulong window, ulong request, uint status, NativeStringView value)
+    {
+        HostCallbacks host = From(userData);
+        try
+        {
+            host._application.OnClipboardResult(window, request, (DomleafStatus)status,
+                value.Data == null ? null : ValueMarshaller.Decode(value));
+        }
+        catch (Exception exception)
+        {
+            host._application.Fail(exception);
+        }
+    }
+
+    [UnmanagedCallersOnly]
     private static void WindowClosed(nint userData, ulong window)
     {
         HostCallbacks host = From(userData);

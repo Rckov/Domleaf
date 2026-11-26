@@ -18,6 +18,9 @@ domleaf-core = { path = ".." }
 vello_gpu = { version = "0.3", default-features = false }
 winit = "=0.31.0-beta.4"
 
+[target.'cfg(not(windows))'.dependencies]
+image = { version = "0.25", default-features = false, features = ["ico"] }
+
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 warnings = "deny"

@@ -66,6 +66,26 @@ internal sealed unsafe class NativeCore : IDisposable
 
     public void UpdateDom(ulong window, ulong request) => Check(NativeMethods.UpdateDom(_handle, window, request));
 
+    internal void RequestClipboard(ulong window, ulong request, string? text)
+    {
+        try
+        {
+            if (text is null)
+            {
+                Check(NativeMethods.ClipboardGetText(_handle, window, request, &HostCallbacks.ClipboardResult));
+            }
+            else
+            {
+                using Utf8String value = new(text);
+                Check(NativeMethods.ClipboardSetText(_handle, window, request, value.View, &HostCallbacks.ClipboardResult));
+            }
+        }
+        catch (EntryPointNotFoundException error)
+        {
+            throw new NotSupportedException("This native Domleaf engine does not provide text clipboard access.", error);
+        }
+    }
+
     public void CloseWindow(ulong window) => Check(NativeMethods.CloseWindow(_handle, window));
 
     public void Run() => Check(NativeMethods.Run(_handle));

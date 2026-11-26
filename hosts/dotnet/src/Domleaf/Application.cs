@@ -28,10 +28,10 @@ public sealed class Application : IDisposable
     private bool _disposed;
 
     /// <summary>
-    /// Creates an application on the calling STA thread, reading embedded resources from the entry assembly.
+    /// Creates an application on the main UI thread (STA on Windows), reading embedded resources from the entry assembly.
     /// Resource names must match their paths, such as <c>Views/Main.html</c>.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The thread is not STA, or there is no managed entry assembly. An unmanaged host must supply an <see cref="IResourceProvider"/>.</exception>
+    /// <exception cref="InvalidOperationException">The Windows thread is not STA, or there is no managed entry assembly. An unmanaged host must supply an <see cref="IResourceProvider"/>.</exception>
     /// <exception cref="DomleafException">The process already created an application.</exception>
     public Application()
         : this(new EmbeddedResourceProvider(Assembly.GetEntryAssembly()
@@ -42,12 +42,12 @@ public sealed class Application : IDisposable
     /// <summary>
     /// Creates the application on the calling thread, which becomes its UI thread.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The thread is not a single-threaded apartment.</exception>
+    /// <exception cref="InvalidOperationException">On Windows the calling thread must be a single-threaded apartment. On other desktop platforms create the application on the process main thread.</exception>
     /// <exception cref="DomleafException">The process already created an application.</exception>
     public Application(IResourceProvider resources)
     {
         ArgumentNullException.ThrowIfNull(resources);
-        if (Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
+        if (OperatingSystem.IsWindows() && Thread.CurrentThread.GetApartmentState() != ApartmentState.STA)
         {
             throw new InvalidOperationException(
                 "The application needs a single-threaded apartment; mark Main with [STAThread].");
@@ -221,7 +221,7 @@ public sealed class Application : IDisposable
             return;
         }
 
-        VerifyThread();
+        Dispatcher.VerifyAccess();
         VerifyNotRunning();
         _disposing = true;
         try
@@ -239,9 +239,23 @@ public sealed class Application : IDisposable
         }
     }
 
+    internal NativeCore GetClipboardCore()
+    {
+        VerifyActive();
+        return _core;
+    }
+
+    internal void OnClipboardResult(ulong window, ulong request, DomleafStatus status, string? text)
+    {
+        if (_windows.TryGetValue(window, out Window? owner))
+        {
+            owner.CompleteClipboard(request, status, text);
+        }
+    }
+
     internal void Close(Window window)
     {
-        VerifyThread();
+        Dispatcher.VerifyAccess();
         _core.CloseWindow(window.Id);
     }
 
@@ -313,18 +327,10 @@ public sealed class Application : IDisposable
     private void VerifyActive()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        VerifyThread();
+        Dispatcher.VerifyAccess();
         if (_ended)
         {
             throw new InvalidOperationException("The message loop has ended.");
-        }
-    }
-
-    private void VerifyThread()
-    {
-        if (!Dispatcher.CheckAccess())
-        {
-            throw new InvalidOperationException("The call must come from the UI thread.");
         }
     }
 

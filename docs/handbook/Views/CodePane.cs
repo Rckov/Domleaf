@@ -2,17 +2,14 @@
 using CommunityToolkit.Mvvm.Input;
 using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;
-using Domleaf.Handbook.Services.Interfaces;
 
 namespace Domleaf.Handbook.Views;
 
 [BindableModel]
-internal partial class CodePane(IClipboardService clipboard) : ObservableObject
+internal partial class CodePane(IClipboard clipboard) : ObservableObject
 {
     private string _copyLabelKey = "Copy";
 
-    public IRelayCommand CopyCommand => field ??= new RelayCommand(CopySource);
-    public Action<DomEvent> ActivateButton { get; } = Keyboard.ActivateButton;
     public Action<DomEvent> ScrollCode { get; } = ReadingPane.ScrollCode;
     public string CopyLabel => Ui?[_copyLabelKey] ?? string.Empty;
 
@@ -25,7 +22,8 @@ internal partial class CodePane(IClipboardService clipboard) : ObservableObject
 
     partial void OnFileChanged(SourceFile? value) => SetCopyLabel("Copy");
 
-    private void CopySource()
+    [RelayCommand]
+    private async Task CopyAsync()
     {
         if (File is not { } file)
         {
@@ -38,7 +36,25 @@ internal partial class CodePane(IClipboardService clipboard) : ObservableObject
             return;
         }
 
-        SetCopyLabel(clipboard.TryCopy(file.Text) ? "Copied" : "ClipboardBusy");
+        string label;
+        try
+        {
+            await clipboard.SetTextAsync(file.Text);
+            label = "Copied";
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (DomleafException error) when (error.Status == DomleafStatus.Failure)
+        {
+            label = "ClipboardBusy";
+        }
+
+        if (ReferenceEquals(file, File))
+        {
+            SetCopyLabel(label);
+        }
     }
 
     private void SetCopyLabel(string key) => SetProperty(ref _copyLabelKey, key, nameof(CopyLabel));

@@ -155,8 +155,9 @@ struct Application::State {
     std::unordered_map<std::uint64_t, Reference> models;
     std::unordered_map<const Model*, std::uint64_t> ids;
     std::uint64_t next_id = 0;
-    std::uint64_t next_dom_request = 0;
+    std::uint64_t next_request = 0;
     std::unordered_map<std::uint64_t, std::function<void(Document&)>> dom_requests;
+    std::unordered_map<WindowId, std::unordered_map<std::uint64_t, ClipboardHandler>> clipboard_requests;
     std::map<std::string, Component, std::less<>> components;
     std::map<std::string, Converter, std::less<>> converters;
     std::shared_ptr<const ProblemHandler> problem;
@@ -343,6 +344,52 @@ struct Application::State {
         }
     }
 
+    static void clipboard_complete(void* context, WindowId window, std::uint64_t request,
+                                   DomleafStatus status, DomleafStringView value) noexcept {
+        dispatch(context, [&](State& host) {
+            auto open = host.clipboard_requests.find(window);
+            if (open == host.clipboard_requests.end()) {
+                return;
+            }
+            auto pending = open->second.extract(request);
+            if (pending.empty()) {
+                return;
+            }
+            auto& complete = pending.mapped();
+            if (status != DOMLEAF_STATUS_OK) {
+                if (complete) {
+                    complete(Error(status, std::string(text(value))));
+                } else if (auto handler = host.problem) {
+                    (*handler)(text(value));
+                }
+            } else if (complete) {
+                std::optional<std::string> result;
+                if (value.data) {
+                    result.emplace(text(value));
+                }
+                complete(std::move(result));
+            }
+        });
+    }
+
+    void clipboard(WindowId window, std::optional<std::string_view> value, ClipboardHandler complete) {
+        verify_active();
+        auto open = clipboard_requests.find(window);
+        if (open == clipboard_requests.end()) {
+            throw std::invalid_argument("Clipboard access requires an open window.");
+        }
+        const auto request = ++next_request;
+        auto& pending = open->second;
+        pending.emplace(request, std::move(complete));
+        const auto status = value
+            ? domleaf_clipboard_set_text(engine, window, request, bytes(*value), clipboard_complete)
+            : domleaf_clipboard_get_text(engine, window, request, clipboard_complete);
+        if (status != DOMLEAF_STATUS_OK) {
+            pending.erase(request);
+            check(status);
+        }
+    }
+
     DomleafHostCallbacks table() noexcept {
         return {
             .user_data = this,
@@ -423,6 +470,7 @@ struct Application::State {
             },
             .window_closed = [](void* ctx, auto id) noexcept {
                 dispatch(ctx, [&](State& h) {
+                    h.clipboard_requests.erase(id);
                     if (auto handler = h.closed) {
                         (*handler)(id);
                     }
@@ -503,12 +551,24 @@ WindowId Application::show(std::string_view uri, ModelPtr root, const WindowOpti
         host.release(model_id);
     }
     check(status);
+    host.clipboard_requests.try_emplace(id);
     return id;
 }
 
 void Application::close(WindowId window) {
     state_->verify_thread();
     check(domleaf_window_close(state_->engine, window));
+}
+
+void Application::get_clipboard_text(WindowId window, ClipboardHandler complete) {
+    if (!complete) {
+        throw std::invalid_argument("A clipboard read requires a completion handler.");
+    }
+    state_->clipboard(window, std::nullopt, std::move(complete));
+}
+
+void Application::set_clipboard_text(WindowId window, std::string_view value, ClipboardHandler complete) {
+    state_->clipboard(window, value, std::move(complete));
 }
 
 void Application::quit() {
@@ -522,7 +582,7 @@ void Application::update_dom(WindowId window, std::function<void(Document&)> act
     if (!action) {
         throw std::invalid_argument("A DOM update requires an action.");
     }
-    const auto request = ++host.next_dom_request;
+    const auto request = ++host.next_request;
     host.dom_requests.emplace(request, std::move(action));
     const auto status = domleaf_window_update_dom(host.engine, window, request);
     if (status != DOMLEAF_STATUS_OK) {
@@ -549,6 +609,7 @@ void Application::run() {
         abandoned.swap(host.queue);
     }
     host.dom_requests.clear();
+    host.clipboard_requests.clear();
     if (host.failure) {
         std::rethrow_exception(host.failure);
     }

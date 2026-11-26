@@ -7,7 +7,7 @@ namespace Domleaf.Interop;
 
 internal static unsafe partial class NativeMethods
 {
-    internal const string Library = "Domleaf.dll";
+    internal const string Library = "Domleaf";
 
     [LibraryImport(Library, EntryPoint = "domleaf_abi_version")]
     internal static partial uint AbiVersion();
@@ -35,6 +35,14 @@ internal static unsafe partial class NativeMethods
 
     [LibraryImport(Library, EntryPoint = "domleaf_window_close")]
     internal static partial uint CloseWindow(nint engine, ulong window);
+
+    [LibraryImport(Library, EntryPoint = "domleaf_clipboard_get_text")]
+    internal static partial uint ClipboardGetText(nint engine, ulong window, ulong request,
+        delegate* unmanaged<nint, ulong, ulong, uint, NativeStringView, void> complete);
+
+    [LibraryImport(Library, EntryPoint = "domleaf_clipboard_set_text")]
+    internal static partial uint ClipboardSetText(nint engine, ulong window, ulong request, NativeStringView text,
+        delegate* unmanaged<nint, ulong, ulong, uint, NativeStringView, void> complete);
 
     [LibraryImport(Library, EntryPoint = "domleaf_run")]
     internal static partial uint Run(nint engine);

@@ -787,6 +787,7 @@ dependencies = [
  "blitz-paint",
  "blitz-shell",
  "domleaf-core",
+ "image",
  "vello_gpu",
  "winit",
 ]

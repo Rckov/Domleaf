@@ -9,13 +9,18 @@ use domleaf_core::{ModelHost, Page};
 use vello_gpu::{AtlasConfig, MemorySettings, RenderSettings};
 use winit::application::ApplicationHandler;
 use winit::cursor::{Cursor, CursorIcon};
+use winit::data_transfer::{DataTransferSendBuilder, TypeHint};
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ButtonSource, ElementState, MouseButton, WindowEvent};
-use winit::event_loop::ActiveEventLoop;
+use winit::event_loop::{ActiveEventLoop, AsyncRequestSerial};
 use winit::icon::Icon;
+#[cfg(target_os = "macos")]
+use winit::platform::macos::ApplicationHandlerExtMacOS;
+#[cfg(windows)]
 use winit::platform::windows::{WinIcon, WindowAttributesWindows};
 use winit::window::{ResizeDirection, Window, WindowAttributes, WindowId};
 
+use crate::clipboard::ClipboardRequest;
 use crate::{
     CallError, DOMLEAF_CHROME_CUSTOM, DOMLEAF_CHROME_NATIVE, EngineWindowOptions, NativeLoader,
     NativeModelHost, PendingRequests, Request, Shared, read_text,
@@ -60,23 +65,37 @@ impl WindowOptions {
         let icon = if self.icon_path.is_empty() {
             None
         } else {
+            #[cfg(windows)]
             let icon = WinIcon::from_path(&self.icon_path, None)
                 .map_err(|error| format!("icon '{}' failed to load: {error}", self.icon_path))?;
-            Some(Icon::from(icon))
+            #[cfg(windows)]
+            let icon = Icon::from(icon);
+            #[cfg(not(windows))]
+            let icon = {
+                let image = image::open(&self.icon_path)
+                    .map_err(|error| format!("icon '{}' failed to load: {error}", self.icon_path))?
+                    .into_rgba8();
+                let (width, height) = image.dimensions();
+                Icon::from_rgba(image.into_raw(), width, height)
+                    .map_err(|error| error.to_string())?
+            };
+            Some(icon)
         };
-        Ok(WindowAttributes::default()
+        let attributes = WindowAttributes::default()
             .with_title(self.title.clone())
             .with_surface_size(self.size)
             .with_min_surface_size(self.min_size)
             .with_decorations(!self.custom_chrome)
             .with_resizable(self.resizable)
             .with_maximized(self.maximized)
-            .with_window_icon(icon.clone())
-            .with_platform_attributes(Box::new(
-                WindowAttributesWindows::default()
-                    .with_undecorated_shadow(self.custom_chrome)
-                    .with_taskbar_icon(icon),
-            )))
+            .with_window_icon(icon.clone());
+        #[cfg(windows)]
+        let attributes = attributes.with_platform_attributes(Box::new(
+            WindowAttributesWindows::default()
+                .with_undecorated_shadow(self.custom_chrome)
+                .with_taskbar_icon(icon),
+        ));
+        Ok(attributes)
     }
 }
 
@@ -85,6 +104,7 @@ pub(crate) struct App {
     host: Rc<NativeModelHost>,
     shared: Arc<Shared>,
     windows: HashMap<WindowId, OpenWindow>,
+    clipboard_reads: HashMap<AsyncRequestSerial, ClipboardRequest>,
     ready: bool,
 }
 
@@ -106,6 +126,7 @@ impl App {
             host,
             shared,
             windows: HashMap::new(),
+            clipboard_reads: HashMap::new(),
             ready: false,
         }
     }
@@ -119,6 +140,7 @@ impl App {
         let release = |root| host.release(root);
         for request in PendingRequests::new(self.shared.take(), &release) {
             match request {
+                Request::Clipboard(request, text) => self.clipboard(event_loop, request, text),
                 Request::Open {
                     id,
                     html,
@@ -168,6 +190,53 @@ impl App {
         }
         if self.windows.is_empty() && !self.shared.has_pending() {
             event_loop.exit();
+        }
+    }
+
+    fn clipboard(
+        &mut self,
+        event_loop: &dyn ActiveEventLoop,
+        request: ClipboardRequest,
+        text: Option<String>,
+    ) {
+        if !self
+            .windows
+            .values()
+            .any(|window| window.id == request.window)
+        {
+            return;
+        }
+        let host = self.host.callbacks.user_data;
+        if let Some(text) = text {
+            let data = DataTransferSendBuilder::new(text)
+                .with_type(TypeHint::Plaintext, |text, _| Some(text.clone()))
+                .build();
+            request.finish(
+                host,
+                event_loop
+                    .set_clipboard(data)
+                    .map(|()| None)
+                    .map_err(|e| e.to_string()),
+            );
+            return;
+        }
+        let read = || {
+            let Some(id) = event_loop.clipboard()? else {
+                return Ok(None);
+            };
+            if !event_loop.data_transfer(id)?.has_type(&TypeHint::Plaintext) {
+                return Ok(None);
+            }
+            event_loop
+                .fetch_data_transfer(id, &TypeHint::Plaintext)
+                .map(Some)
+        };
+        match read() {
+            Ok(Some(serial)) => {
+                self.clipboard_reads.insert(serial, request);
+            }
+            Ok(None) => request.finish(host, Ok(None)),
+            Err(error) => request.finish(host, Err(error.to_string())),
         }
     }
 
@@ -270,12 +339,19 @@ impl App {
     fn close(&mut self, window: WindowId) {
         drop(self.shell.windows.remove(&window));
         if let Some(window) = self.windows.remove(&window) {
+            self.clipboard_reads
+                .retain(|_, request| request.window != window.id);
             self.closed(window.id);
         }
     }
 }
 
 impl ApplicationHandler for App {
+    #[cfg(target_os = "macos")]
+    fn macos_handler(&mut self) -> Option<&mut dyn ApplicationHandlerExtMacOS> {
+        self.shell.macos_handler()
+    }
+
     fn can_create_surfaces(&mut self, event_loop: &dyn ActiveEventLoop) {
         self.shell.can_create_surfaces(event_loop);
         self.ready = true;
@@ -292,6 +368,22 @@ impl ApplicationHandler for App {
         window: WindowId,
         event: WindowEvent,
     ) {
+        if let WindowEvent::DataTransferReceived { serial, value, .. } = &event
+            && let std::collections::hash_map::Entry::Occupied(entry) =
+                self.clipboard_reads.entry(*serial)
+        {
+            let text = value.try_as_string();
+            if !text
+                .as_ref()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
+            {
+                entry.remove().finish(
+                    self.host.callbacks.user_data,
+                    text.map(Some).map_err(|e| e.to_string()),
+                );
+            }
+            return;
+        }
         if self.resizes(window, &event) {
             return;
         }
