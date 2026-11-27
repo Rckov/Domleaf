@@ -16,7 +16,6 @@ internal static class Program
         SettingsViewModel settings = new(settingsService);
         TopicCatalog catalog = new(settings.Ui);
         SourceWorkspaceViewModel sources = new(settings, new TopicSourceService());
-        FileManagerViewModel files = new(settings, new FileManagerService());
         HandbookViewModel handbook = new(catalog, settings, sources);
 
         Window window = new("Views/Handbook.html")
@@ -31,14 +30,10 @@ internal static class Program
         };
 
         RegisterExamples(application, catalog, settings);
-        FileManagerView fileManager = new(files);
         application.AddComponent("example-preview", _ => new ExamplePreview());
         application.AddComponent("source-workspace", _ => sources);
         application.AddComponent("code-pane", _ => new CodePane(window.Clipboard));
-        application.AddComponent("file-manager", _ => fileManager);
-        application.AddComponent("file-tool", _ => new FileTool());
 
-        files.FocusRequested += () => window.UpdateDom(fileManager.Focus);
         handbook.PageChanged += () => window.UpdateDom(document => document.QuerySelector("#reading")?.ScrollTo(0, 0));
         application.ProblemReported += (_, message) =>
         {
