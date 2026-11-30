@@ -239,7 +239,7 @@ impl BindingRuntime {
         self.removed_nodes = false;
         let mut removed = self.instances.missing_targets(document);
         for (id, block) in self.templates.blocks.entries() {
-            if block.as_ref().is_some_and(|block| document.get_node(block.anchor).is_none()) {
+            if document.get_node(block.anchor).is_none() {
                 removed.push(Target::Block(id));
             }
         }
@@ -407,7 +407,6 @@ impl BindingRuntime {
 
     fn checked_bindings(&self) -> HashMap<NodeId, usize> {
         self.instances.values.entries().filter_map(|(id, binding)| {
-            let binding = binding.as_ref()?;
             self.is_checked_binding(id).then_some((binding.node, id))
         }).collect()
     }

@@ -68,13 +68,12 @@ impl Virtual {
 impl BindingRuntime {
     #[cfg(test)]
     pub(crate) fn virtual_row_counts(&self) -> (usize, usize) {
-        self.templates.blocks.entries().filter_map(|(_, slot)| slot.as_ref()?.virtualized.as_ref())
+        self.templates.blocks.entries().filter_map(|(_, block)| block.virtualized.as_ref())
             .fold((0, 0), |(created, peak), v| (created + v.created, peak.max(v.peak)))
     }
     pub(crate) fn virtual_navigation(&mut self, document: &mut HtmlDocument, owner: NodeId,
         selected: Option<&super::Value>, command: crate::controls::Command) -> Option<Option<NodeId>> {
-        let id = self.templates.blocks.entries().find_map(|(id, slot)| {
-            let block = slot.as_ref()?;
+        let id = self.templates.blocks.entries().find_map(|(id, block)| {
             (block.virtualized.is_some() && document.get_node(block.anchor)?.parent == Some(owner)
                 && matches!(&block.kind, BlockKind::Each(spec) if spec.list_row.is_some())).then_some(id)
         })?;

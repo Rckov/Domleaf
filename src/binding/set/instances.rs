@@ -14,7 +14,9 @@ impl<T> Slots<T> {
         id
     }
     pub(super) fn detach(&mut self, id: usize) -> Option<T> { self.live.remove(&id).flatten() }
-    pub(super) fn entries(&self) -> impl Iterator<Item = (usize, &Option<T>)> { self.live.iter().map(|(&id, slot)| (id, slot)) }
+    pub(super) fn entries(&self) -> impl Iterator<Item = (usize, &T)> {
+        self.live.iter().filter_map(|(&id, slot)| Some((id, slot.as_ref()?)))
+    }
     pub(super) fn ids(&self) -> Vec<usize> { self.live.keys().copied().collect() }
     pub(super) fn iter_mut(&mut self) -> impl Iterator<Item = &mut Option<T>> { self.live.values_mut() }
     pub(super) fn get_mut(&mut self, id: usize) -> Option<&mut Option<T>> { self.live.get_mut(&id) }
@@ -99,17 +101,17 @@ impl BindingInstances {
             }
         }
         for (id, binding) in self.values.entries() {
-            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
+            if document.get_node(binding.node).is_none() {
                 removed.push(Target::Value(id));
             }
         }
         for (id, binding) in self.properties.entries() {
-            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
+            if document.get_node(binding.node).is_none() {
                 removed.push(Target::Property(id));
             }
         }
         for (id, binding) in self.inputs.entries() {
-            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
+            if document.get_node(binding.node).is_none() {
                 removed.push(Target::ComponentInput(id));
             }
         }

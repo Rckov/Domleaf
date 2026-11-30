@@ -1842,19 +1842,19 @@ impl BaseDocument {
             .filter(|node| node.flags.is_in_document()).unwrap_or_else(|| self.root_node())
     }
     pub(crate) fn remember_focus_position(&mut self, subtree: NodeId) {
-        let contains = |mut id| {
-            loop {
-                if id == subtree { return true; }
-                let Some(parent) = self.get_node(id).and_then(|node| node.parent) else { return false };
-                id = parent;
-            }
+        let in_subtree = |id| {
+            std::iter::successors(Some(id), |&id| self.get_node(id).and_then(|node| node.parent))
+                .any(|ancestor| ancestor == subtree)
         };
-        if !self.focus_node_id.is_some_and(contains) && !self.focus_resume.iter().flatten().any(|&id| contains(id)) { return; }
+        let mut focus_positions = self.focus_node_id.into_iter().chain(self.focus_resume.into_iter().flatten());
+        if !focus_positions.any(in_subtree) {
+            return;
+        }
         let root = &self.nodes[subtree];
-        let before = self.prev_node(root, |node| !contains(node.id));
+        let before = self.prev_node(root, |node| !in_subtree(node.id));
         let mut last = root;
         while let Some(id) = last.children.last() { last = &self.nodes[*id]; }
-        let after = self.next_node(last, |node| !contains(node.id));
+        let after = self.next_node(last, |node| !in_subtree(node.id));
         self.focus_resume = [before, after];
     }
     /// Focus uses computed CSS visibility and ancestor display. Negative tabindex only affects
