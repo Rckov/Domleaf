@@ -9,10 +9,18 @@
     <PublishAot>true</PublishAot>
     <OS Condition="'$(OS)' == ''">Windows_NT</OS>
     <ApplicationIcon>DomleafApp.ico</ApplicationIcon>
+    <DefaultItemExcludes>$(DefaultItemExcludes);pack/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Domleaf" Version="0.4.2" />
+    <PackageReference Include="Domleaf" Version="0.4.2" Condition="'$(DomleafSourceRoot)' == ''" />
     <None Update="DomleafApp.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <EmbeddedResource Include="Views/*.html;Views/*.css" LogicalName="Views/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DomleafSourceRoot)' != ''">
+    <ProjectReference Include="$(DomleafSourceRoot)/hosts/dotnet/src/Domleaf/Domleaf.csproj" />
+    <ProjectReference Include="$(DomleafSourceRoot)/hosts/dotnet/src/Domleaf.Generators/Domleaf.Generators.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <None Include="$(DomleafSourceRoot)/target/release/Domleaf.dll" Link="Domleaf.dll"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
