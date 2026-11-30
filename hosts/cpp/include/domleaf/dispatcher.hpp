@@ -22,21 +22,7 @@ public:
         return schedule([action = std::move(action), complete = std::move(complete)](Result<void> delivery) mutable {
             if (auto* reason = std::get_if<CancellationReason>(&delivery)) complete(*reason);
             else if (auto* error = std::get_if<Error>(&delivery)) complete(*error);
-            else {
-                auto run = [&]() -> Result<T> {
-                    try {
-                        if constexpr (std::is_void_v<T>) {
-                            std::invoke(action);
-                            return std::monostate{};
-                        } else {
-                            return std::invoke(action);
-                        }
-                    } catch (const Error& error) { return error; }
-                    catch (const std::exception& error) { return Error(ErrorCode::internal_failure, error.what()); }
-                    catch (...) { return Error(ErrorCode::internal_failure, "Dispatcher action failed."); }
-                };
-                complete(run());
-            }
+            else complete(detail::invocation_result(action));
         });
     }
 

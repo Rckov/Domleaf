@@ -1,4 +1,5 @@
 #pragma once
+#include <concepts>
 
 #include <domleaf/export.hpp>
 
@@ -73,15 +74,27 @@ private:
     std::shared_ptr<detail::DomScope> scope_;
 };
 
+enum class PointerType : std::uint32_t { none, mouse, pen, touch };
+enum class ScrollDeltaMode : std::uint32_t { pixels, lines };
+enum class KeyboardLocation : std::uint32_t { standard, left, right, numpad };
+enum class MouseButton : std::int32_t { none = -1, primary, auxiliary, secondary, back, forward };
+enum class MouseButtons : std::uint32_t { none = 0, primary = 1, secondary = 2, auxiliary = 4, back = 8, forward = 16 };
+enum class EventModifiers : std::uint32_t { none = 0, shift = 1, control = 2, alt = 4, meta = 8, caps_lock = 16, num_lock = 32, alt_graph = 64 };
+template<class T> requires (std::same_as<T, MouseButtons> || std::same_as<T, EventModifiers>)
+constexpr T operator|(T left, T right) { return static_cast<T>(static_cast<std::uint32_t>(left) | static_cast<std::uint32_t>(right)); }
+template<class T> requires (std::same_as<T, MouseButtons> || std::same_as<T, EventModifiers>)
+constexpr T operator&(T left, T right) { return static_cast<T>(static_cast<std::uint32_t>(left) & static_cast<std::uint32_t>(right)); }
 // Data fields are a copyable snapshot. DOM access and cancellation expire with the callback.
-// Modifiers: Shift=1, Control=2, Alt=4, Meta=8, CapsLock=16, NumLock=32, AltGraph=64.
-// Pointer type: none=0, mouse=1, pen=2, touch=3. Delta mode: pixels=0, lines=1.
 class DomEvent {
 public:
     std::string type, key, code, text, value;
     std::uint64_t pointer_id = 0;
-    std::uint32_t modifiers = 0, location = 0, pointer_type = 0, buttons = 0, delta_mode = 0;
-    std::int32_t button = 0;
+    EventModifiers modifiers{};
+    KeyboardLocation location{};
+    PointerType pointer_type{};
+    MouseButtons buttons{};
+    ScrollDeltaMode delta_mode{};
+    MouseButton button = MouseButton::none;
     double client_x = 0, client_y = 0, page_x = 0, page_y = 0, screen_x = 0, screen_y = 0;
     double offset_x = 0, offset_y = 0, delta_x = 0, delta_y = 0;
     double pressure = 0, tangential_pressure = 0, tilt_x = 0, tilt_y = 0, twist = 0, altitude = 0, azimuth = 0;

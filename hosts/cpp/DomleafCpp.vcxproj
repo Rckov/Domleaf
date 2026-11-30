@@ -53,12 +53,12 @@
     <ClInclude Include="include\domleaf\dom.hpp" />
     <ClInclude Include="include\domleaf\export.hpp" />
     <ClCompile Include="src\model.cpp" />
-    <ClCompile Include="src\property_model.cpp" />
+    <ClCompile Include="src\observable_model.cpp" />
     <ClInclude Include="include\domleaf\application.hpp" />
     <ClInclude Include="include\domleaf\diagnostics.hpp" />
     <ClInclude Include="include\domleaf\model.hpp" />
     <ClInclude Include="include\domleaf\window.hpp" />
-    <ClInclude Include="include\domleaf\property_model.hpp" />
+    <ClInclude Include="include\domleaf\observable_model.hpp" />
     <ClInclude Include="include\domleaf\detail\property_value.hpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

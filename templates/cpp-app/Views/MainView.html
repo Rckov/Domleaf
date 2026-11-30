@@ -9,6 +9,14 @@
             <h1>Hello, {Name}.</h1>
             <label for="name">Your name</label>
             <input id="name" type="text" bind:value="Name">
+            <button on:click="ChooseFolder">Choose folder</button>
+            <button on:click="OpenDocument">Open file</button>
+            <button on:click="SaveCopy">Save a copy</button>
+            <button on:click="RevealDocument">Show in folder</button>
+            <button on:click="OpenWebsite">Open example.org</button>
+            <button on:click="CopyStatus">Copy status</button>
+            <button on:click="ReadClipboard">Read clipboard</button>
+            <p role="status">{Status}</p>
         </main>
     </body>
 </html>

@@ -30,7 +30,9 @@ namespace detail {
 void check(DomleafStatus status) {
     if (status != DOMLEAF_STATUS_OK) {
         OwnedBytes message{domleaf_last_error_message()};
-        throw Error(static_cast<ErrorCode>(status), message.copy());
+        std::int64_t native{};
+        const bool has_native = domleaf_last_native_error(&native) != 0;
+        throw Error(static_cast<ErrorCode>(status), message.copy(), has_native ? std::optional(native) : std::nullopt);
     }
 }
 
@@ -39,7 +41,7 @@ DomleafDocument* DomScope::get() const {
         throw Error(ErrorCode::wrong_thread, "DOM access requires the callback thread.");
     }
     if (!document) {
-        throw std::logic_error("DOM access has expired.");
+        throw Error(ErrorCode::disposed, "DOM access has expired.");
     }
     return document;
 }
@@ -73,7 +75,7 @@ void Node::verify_owner(const Node& other) const {
     scope_->get();
     other.scope_->get();
     if (scope_ != other.scope_) {
-        throw std::invalid_argument("DOM nodes belong to different callback scopes.");
+        throw Error(ErrorCode::invalid_argument, "DOM nodes belong to different callback scopes.");
     }
 }
 
@@ -207,12 +209,12 @@ DomEvent::DomEvent(std::shared_ptr<detail::DomScope> scope) : scope_(std::move(s
     target_ = source.target;
     current_target_ = source.current_target;
     pointer_id = source.pointer_id;
-    modifiers = source.modifiers;
-    location = source.location;
-    pointer_type = source.pointer_type;
-    buttons = source.buttons;
-    delta_mode = source.delta_mode;
-    button = source.button;
+    modifiers = static_cast<EventModifiers>(source.modifiers);
+    location = static_cast<KeyboardLocation>(source.location);
+    pointer_type = static_cast<PointerType>(source.pointer_type);
+    buttons = static_cast<MouseButtons>(source.buttons);
+    delta_mode = static_cast<ScrollDeltaMode>(source.delta_mode);
+    button = static_cast<MouseButton>(source.button);
     client_x = source.client_x;
     client_y = source.client_y;
     page_x = source.page_x;

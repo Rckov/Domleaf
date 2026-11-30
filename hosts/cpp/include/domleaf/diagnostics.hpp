@@ -8,6 +8,31 @@
 
 namespace domleaf {
 
+enum class DiagnosticCode : std::uint32_t {
+    invalid_markup = 1,
+    missing_property = 2,
+    binding_read_failed = 3,
+    binding_write_failed = 4,
+    conversion_failed = 5,
+    resource_missing = 6,
+    resource_failed = 7,
+    command_failed = 8,
+    platform_unavailable = 9,
+    platform_failed = 10,
+    invalid_operation = 11,
+    wrong_thread = 12,
+    internal_failure = 13,
+};
+enum class DiagnosticSeverity : std::uint32_t { information = 1, warning = 2, error = 3 };
+struct Diagnostic {
+    DiagnosticCode code;
+    DiagnosticSeverity severity;
+    std::string message;
+    std::optional<std::uint64_t> window_id, operation_id;
+    std::optional<std::string> resource_uri, component_uri, binding_expression, property_path;
+    std::optional<std::int64_t> native_error_code;
+};
+
 enum class ErrorCode : std::uint32_t {
     invalid_argument = 1,
     wrong_thread = 2,
