@@ -19,12 +19,14 @@ pub(crate) fn handle_key_or_input_event<F: FnMut(DomEvent)>(
     event: KeyboardOrTextInputEvent,
     mut dispatch_event: F,
 ) {
+    doc.validate_focus();
     if let KeyboardOrTextInputEvent::KeyPress(event) = &event {
         if event.state.is_pressed()
             && !event.is_auto_repeating
             && !event.is_composing
             && (event.modifiers - (Modifiers::CAPS_LOCK | Modifiers::NUM_LOCK)).is_empty()
             && doc.focus_node_id == Some(target)
+            && doc.can_receive_focus(target)
             && let Some(element) = doc.nodes[target].element_data()
             && element.attr(local_name!("disabled")).is_none()
         {

@@ -5,7 +5,7 @@ use std::rc::Rc;
 use blitz_dom::NodeId;
 use blitz_html::HtmlDocument;
 
-use super::{BindingSet, Block, EachSpec, Entry, List, Target};
+use super::{BindingRuntime, Block, EachSpec, Entry, List, Target};
 use crate::binding::eval::{Context, Evaluator, ScopeNode};
 use crate::binding::expression::Expr;
 use crate::binding::value::Value;
@@ -110,7 +110,7 @@ impl Tree {
     }
 }
 
-impl BindingSet {
+impl BindingRuntime {
     pub(super) fn refresh_tree(
         &mut self,
         document: &mut HtmlDocument,
@@ -127,7 +127,7 @@ impl BindingSet {
             if let Some(entry) = block.entries.get(index) {
                 self.rebind(entry, item);
                 let node = entry.nodes[0];
-                let state = &mut self.rows.get_mut(&node).expect("tree entry is indexed").state;
+                let state = &mut self.templates.rows.get_mut(&node).expect("tree entry is indexed").state;
                 if *state != row {
                     show_row(document, node, row);
                     *state = row;
@@ -135,7 +135,7 @@ impl BindingSet {
             } else {
                 let entry = self.create_row(document, spec, &block.context, item, block.anchor);
                 show_row(document, entry.nodes[0], row);
-                self.rows.insert(entry.nodes[0], TreeEntry { block: id, state: row });
+                self.templates.rows.insert(entry.nodes[0], TreeEntry { block: id, state: row });
                 block.entries.push(entry);
             }
         }
@@ -165,10 +165,10 @@ impl BindingSet {
         mutator.insert_nodes_before(before, &[row]);
         drop(mutator);
         if let Some(scope) = &scope {
-            self.items.insert(row, Rc::clone(scope));
+            self.templates.items.insert(row, Rc::clone(scope));
         }
         let targets = self.instantiate(document, &spec.blueprint, &content, &context);
-        self.changed = true;
+        self.changes.subtrees.insert(row);
         Entry {
             scope,
             nodes: vec![row],
@@ -177,18 +177,18 @@ impl BindingSet {
     }
 
     pub(crate) fn tree_row(&self, row: NodeId) -> Option<RowState> {
-        self.rows.get(&row).map(|entry| entry.state)
+        self.templates.rows.get(&row).map(|entry| entry.state)
     }
 
     pub(crate) fn expand(&mut self, row: NodeId, expanded: bool) {
-        let Some(entry) = self.rows.get(&row) else {
+        let Some(entry) = self.templates.rows.get(&row) else {
             return;
         };
         let id = entry.block;
-        let Some(block) = self.blocks.get_mut(id).and_then(Option::as_mut) else {
+        let Some(block) = self.templates.blocks.get_mut(id).and_then(Option::as_mut) else {
             return;
         };
-        let Some(scope) = self.items.get(&row) else {
+        let Some(scope) = self.templates.items.get(&row) else {
             return;
         };
         let key = Key::of(&scope.value.borrow());

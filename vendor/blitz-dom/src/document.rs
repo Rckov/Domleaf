@@ -350,6 +350,7 @@ pub struct BaseDocument {
     pub(crate) last_client_pointer_position: Option<taffy::Point<f32>>,
     /// The node which is currently focussed (if any)
     pub(crate) focus_node_id: Option<NodeId>,
+    focus_resume: [Option<NodeId>; 2],
     pub(crate) deferred_focus_events: Option<VecDeque<DomEvent>>,
     /// The node which is currently active (if any)
     pub(crate) active_node_id: Option<NodeId>,
@@ -541,6 +542,7 @@ impl BaseDocument {
             hover_node_is_text: false,
             last_client_pointer_position: None,
             focus_node_id: None,
+            focus_resume: [None; 2],
             deferred_focus_events: None,
             active_node_id: None,
             mousedown_node_id: None,
@@ -1821,22 +1823,72 @@ impl BaseDocument {
     }
 
     pub fn focus_next_node(&mut self) -> Option<NodeId> {
-        let focussed_node_id = self.get_focussed_node_id()?;
-        let id = self.next_node(&self.nodes[focussed_node_id], |node| node.is_focussable())?;
+        let start = self.focus_start(false);
+        let id = self.next_node(start, |node| node.is_focussable() && self.can_receive_focus(node.id))?;
         self.set_focus_to(id);
         Some(id)
     }
 
     /// Move focus to the previous focussable node in the document
     pub fn focus_prev_node(&mut self) -> Option<NodeId> {
-        let focussed_node_id = self.get_focussed_node_id()?;
-        let id = self.prev_node(&self.nodes[focussed_node_id], |node| node.is_focussable())?;
+        let start = self.focus_start(true);
+        let id = self.prev_node(start, |node| node.is_focussable() && self.can_receive_focus(node.id))?;
         self.set_focus_to(id);
         Some(id)
     }
 
+    fn focus_start(&self, backwards: bool) -> &Node {
+        self.focus_node_id.or(self.focus_resume[usize::from(backwards)]).and_then(|id| self.get_node(id))
+            .filter(|node| node.flags.is_in_document()).unwrap_or_else(|| self.root_node())
+    }
+    pub(crate) fn remember_focus_position(&mut self, subtree: NodeId) {
+        let contains = |mut id| {
+            loop {
+                if id == subtree { return true; }
+                let Some(parent) = self.get_node(id).and_then(|node| node.parent) else { return false };
+                id = parent;
+            }
+        };
+        if !self.focus_node_id.is_some_and(contains) && !self.focus_resume.iter().flatten().any(|&id| contains(id)) { return; }
+        let root = &self.nodes[subtree];
+        let before = self.prev_node(root, |node| !contains(node.id));
+        let mut last = root;
+        while let Some(id) = last.children.last() { last = &self.nodes[*id]; }
+        let after = self.next_node(last, |node| !contains(node.id));
+        self.focus_resume = [before, after];
+    }
+    /// Focus uses computed CSS visibility and ancestor display. Negative tabindex only affects
+    /// sequential navigation. Transparent and off-screen elements can still receive focus.
+    pub fn can_receive_focus(&self, id: NodeId) -> bool {
+        use style::computed_values::visibility::T as Visibility;
+        let Some(node) = self.get_node(id) else { return false };
+        let Some(element) = node.element_data() else { return false };
+        if !node.flags.is_in_document() || element.has_attr(local_name!("disabled"))
+            || (element.name.local == local_name!("input") && element.attr(local_name!("type")).is_some_and(|v| v.eq_ignore_ascii_case("hidden")))
+            || node.primary_styles().is_some_and(|s| matches!(s.clone_visibility(), Visibility::Hidden | Visibility::Collapse)) {
+            return false;
+        }
+        let mut cursor = Some(node);
+        while let Some(current) = cursor {
+            if current.attr(local_name!("hidden")).is_some()
+                || current.attr(local_name!("role")) == Some("tabpanel") && current.attr(LocalName::from("aria-hidden")) == Some("true")
+                || current.primary_styles().is_some_and(|s| s.get_box().display.is_none()) {
+                return false;
+            }
+            cursor = current.parent.and_then(|parent| self.get_node(parent));
+        }
+        true
+    }
+    pub fn validate_focus(&mut self) {
+        if let Some(id) = self.focus_node_id && !self.can_receive_focus(id) {
+            self.clear_focus();
+            self.focus_resume = [Some(id); 2];
+        }
+    }
+
     /// Clear the focussed node
     pub fn clear_focus(&mut self) {
+        self.focus_resume = [None; 2];
         if let Some(id) = self.focus_node_id {
             let shell_provider = self.shell_provider.clone();
             self.snapshot_node_and(id, ElementState::FOCUS | ElementState::FOCUSRING, |node| {
@@ -1859,9 +1911,10 @@ impl BaseDocument {
         let Some(focus_node_id) = self.nearest_non_anonymous_ancestor(focus_node_id) else {
             return false;
         };
-        if Some(focus_node_id) == self.focus_node_id {
+        if !self.can_receive_focus(focus_node_id) || Some(focus_node_id) == self.focus_node_id {
             return false;
         }
+        self.focus_resume = [None; 2];
         // A node that is not in the document cannot be focused
         if !self.nodes[focus_node_id].flags.is_in_document() {
             return false;

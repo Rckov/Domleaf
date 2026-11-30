@@ -12,7 +12,7 @@ use blitz_traits::events::{
 use blitz_traits::net::{Bytes, NetHandler, NetProvider, Request};
 use keyboard_types::{Key, Modifiers, NamedKey};
 
-use crate::binding::{BindingSet, EventKind, ModelHost, Problem, Value};
+use crate::binding::{BindingRuntime, EventKind, ModelHost, Problem, Value};
 use crate::controls::{self, Controls};
 use crate::dom;
 use crate::{DomAccess, Event};
@@ -21,7 +21,7 @@ const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);
 const DOUBLE_CLICK_DISTANCE: f32 = 2.0;
 
 struct Dispatch<'a> {
-    bindings: &'a mut Option<BindingSet>,
+    bindings: &'a mut Option<BindingRuntime>,
     controls: &'a mut Controls,
     drag_press: &'a mut Option<(Instant, f32, f32)>,
 }
@@ -105,11 +105,6 @@ impl EventHandler for Dispatch<'_> {
                 if self.controls.key(document, self.bindings.as_mut(), &key.key, key.modifiers) {
                     return true;
                 }
-                if key.key == Key::Named(NamedKey::Tab)
-                    && controls::redirect_tab_focus(document, key.modifiers.contains(Modifiers::SHIFT))
-                {
-                    return true;
-                }
             }
             DomEventData::Click(_) => return controls::tab_click_target(document, event.target).is_some(),
             _ => {}
@@ -143,7 +138,7 @@ impl EventHandler for Dispatch<'_> {
 
 fn finish_event(
     document: &mut HtmlDocument,
-    bindings: Option<&mut BindingSet>,
+    bindings: Option<&mut BindingRuntime>,
     controls: &mut Controls,
 ) -> bool {
     let handled = bindings.is_some_and(|bindings| bindings.flush_focus(document));
@@ -168,7 +163,7 @@ pub trait ResourceLoader: Send + Sync + 'static {
 
 struct Resources {
     loader: Arc<dyn ResourceLoader>,
-    failures: Mutex<Vec<String>>,
+    failures: Mutex<Vec<crate::Diagnostic>>,
     deferred: Mutex<Option<Vec<(Request, Box<dyn NetHandler>)>>>,
 }
 
@@ -184,15 +179,15 @@ impl Resources {
         }
     }
 
-    fn read(&self, uri: &str) -> Result<Vec<u8>, String> {
+    fn read(&self, uri: &str) -> Result<Vec<u8>, crate::Diagnostic> {
         match self.loader.load(uri) {
             Ok(Some(bytes)) => Ok(bytes),
-            Ok(None) => Err(format!("resource '{uri}' was not found")),
-            Err(reason) => Err(format!("resource '{uri}' failed to load: {reason}")),
+            Ok(None) => Err(crate::Diagnostic::new(crate::DiagnosticCode::ResourceMissing, format!("Resource not found: {uri}"))),
+            Err(reason) => Err(crate::Diagnostic::new(crate::DiagnosticCode::ResourceFailed, reason)),
         }
     }
 
-    fn take_failures(&self) -> Vec<String> {
+    fn take_failures(&self) -> Vec<crate::Diagnostic> {
         std::mem::take(&mut *self.failures.lock().unwrap_or_else(PoisonError::into_inner))
     }
 }
@@ -208,12 +203,13 @@ impl NetProvider for Resources {
         let uri = request.url.to_string();
         match self.read(&uri) {
             Ok(bytes) => handler.bytes(uri, Bytes::from(bytes)),
-            Err(failure) => {
+            Err(mut failure) => {
+                failure.resource = Some(uri.clone());
                 self.failures
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .push(failure.clone());
-                handler.error(uri, failure);
+                handler.error(uri, failure.message);
             }
         }
     }
@@ -221,10 +217,12 @@ impl NetProvider for Resources {
 
 /// An HTML document bound to an application model.
 pub struct Page {
+    window_id: u64,
+    uri: String,
     html: HtmlDocument,
     resources: Arc<Resources>,
     host: Rc<dyn ModelHost>,
-    bindings: Option<BindingSet>,
+    bindings: Option<BindingRuntime>,
     controls: Controls,
     drag_press: Option<(Instant, f32, f32)>,
 }
@@ -233,6 +231,7 @@ impl Page {
     /// Parses `html` with references resolved against `uri` and binds it to `root`; without a
     /// root the page stays unbound. Problems found while binding are reported on the next poll.
     pub fn new(
+        window_id: u64,
         html: &str,
         uri: &str,
         loader: Arc<dyn ResourceLoader>,
@@ -261,25 +260,28 @@ impl Page {
             document.defer_focus_events();
             let mut components = Vec::new();
             let mut problems = Vec::new();
-            for link in BindingSet::component_links(&document, &mut problems) {
+            for link in BindingRuntime::component_links(&document, &mut problems) {
                 let source = resources.read(&link).and_then(|bytes| {
-                    String::from_utf8(bytes).map_err(|_| "the component file is not UTF-8".into())
+                    String::from_utf8(bytes).map_err(|_| crate::Diagnostic::new(crate::DiagnosticCode::InvalidMarkup, "The component file is not UTF-8."))
                 });
                 match source {
                     Ok(html) => components.push((link, html)),
-                    Err(message) => problems.push(Problem {
+                    Err(failure) => problems.push(Problem {
+                        code: failure.code,
+                        component: None,
                         source: "component file".to_owned(),
                         markup: link,
-                        message,
+                        message: failure.message,
                     }),
                 }
             }
             let mut bindings =
-                BindingSet::bind(&mut document, Rc::clone(&host), root, &components, problems);
+                BindingRuntime::bind(&mut document, Rc::clone(&host), root, &components, problems);
             bindings.refresh(&mut document);
             bindings
         });
         Self {
+            window_id, uri: uri.to_owned(),
             html: document,
             resources,
             host,
@@ -326,15 +328,18 @@ impl Page {
     }
 
     fn report(&mut self) {
-        for failure in self.resources.take_failures() {
+        for mut failure in self.resources.take_failures() {
+            failure.window = Some(self.window_id);
             self.host.report(&failure);
         }
         if let Some(bindings) = self.bindings.as_mut() {
             for problem in std::mem::take(&mut bindings.problems) {
-                self.host.report(&format!(
-                    "{} `{}`: {}",
-                    problem.source, problem.markup, problem.message
-                ));
+                let mut diagnostic = crate::Diagnostic::new(problem.code, format!("{}: {}", problem.source, problem.message));
+                diagnostic.window = Some(self.window_id);
+                diagnostic.resource = Some(self.uri.clone());
+                diagnostic.component = problem.component;
+                diagnostic.expression = Some(problem.markup);
+                self.host.report(&diagnostic);
             }
         }
     }
@@ -425,6 +430,8 @@ mod tests {
 
     struct UnboundHost;
 
+    mod virtual_list;
+
     impl ModelHost for UnboundHost {
         fn get_property(&self, _: u64, _: &str) -> Result<Value, String> { unreachable!() }
         fn set_property(&self, _: u64, _: &str, _: &Value) -> Result<(), String> { unreachable!() }
@@ -438,13 +445,47 @@ mod tests {
         fn create_component(&self, _: &str, _: &[(String, String)]) -> Result<Option<Value>, String> { unreachable!() }
         fn retain(&self, _: u64) { unreachable!() }
         fn release(&self, _: u64) { unreachable!() }
-        fn report(&self, _: &str) {}
+        fn report(&self, _: &crate::Diagnostic) {}
+    }
+
+    #[test]
+    fn focus_navigation_observes_computed_visibility_and_document_order() {
+        let markup = r#"<html><head><style>.gone { display:none } .invisible { visibility:hidden }</style></head><body>
+            <button id="a">A</button><section hidden><button>hidden ancestor</button></section>
+            <section class="gone"><button>display</button></section><button class="invisible">visibility</button>
+            <button disabled>disabled</button><input type="hidden"><div role="tabpanel" aria-hidden="true"><button>panel</button></div>
+            <button id="manual" tabindex="-1">Manual</button><button id="b">B</button></body></html>"#;
+        let mut page = Page::new(1, markup, "memory:/focus.html", Arc::new(Loader::default()), Rc::new(UnboundHost), None);
+        page.html.resolve(0.0);
+        let mut ids = [0; 3];
+        page.update_dom(|dom| {
+            for (id, selector) in ids.iter_mut().zip(["#a", "#manual", "#b"]) {
+                *id = dom.query(0, selector, true).unwrap()[0];
+            }
+            for sel in ["section[hidden] button", ".gone button", ".invisible", "[disabled]", "[type=hidden]", "[role=tabpanel] button"] {
+                let node = dom.query(0, sel, true).unwrap()[0];
+                assert!(dom.focus(node).is_err(), "{sel}");
+            }
+        });
+        let [a, manual, b] = ids.map(blitz_dom::NodeId::from_u64);
+        assert_eq!(page.html.focus_next_node(), Some(a));
+        assert_eq!(page.html.focus_next_node(), Some(b));
+        assert_eq!(page.html.focus_prev_node(), Some(a));
+        assert!(page.html.set_focus_to(manual));
+        assert_eq!(page.html.focus_next_node(), Some(b));
+        page.update_dom(|dom| dom.set_attribute(b.as_u64(), "hidden", Some("")).unwrap());
+        page.html.resolve(0.0);
+        assert_ne!(page.html.get_focussed_node_id(), Some(b));
+        assert_eq!(page.html.focus_prev_node(), Some(a));
+        page.update_dom(|dom| dom.remove(a.as_u64()).unwrap());
+        assert_ne!(page.html.get_focussed_node_id(), Some(a));
     }
 
     #[test]
     fn dom_callback_panic_preserves_pending_resource_requests() {
         let loader = Arc::new(Loader::default());
         let mut page = Page::new(
+            1,
             "<img>", "https://example.test/", loader.clone(), Rc::new(UnboundHost), None,
         );
         let result = catch_unwind(AssertUnwindSafe(|| {

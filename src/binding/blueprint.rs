@@ -11,6 +11,8 @@ use super::expression::{
 use crate::dom;
 
 pub(crate) struct Problem {
+    pub(crate) code: crate::DiagnosticCode,
+    pub(crate) component: Option<String>,
     pub(crate) source: String,
     pub(crate) markup: String,
     pub(crate) message: String,
@@ -19,7 +21,7 @@ pub(crate) struct Problem {
 impl Problem {
     pub(crate) fn in_component(mut self, uri: Option<&str>) -> Self {
         if let Some(uri) = uri {
-            self.source = format!("{uri}: {}", self.source);
+            self.component = Some(uri.to_owned());
         }
         self
     }
@@ -69,12 +71,19 @@ pub(crate) struct Spec {
 }
 
 pub(crate) struct EachSpec {
+    pub(crate) list_row: Option<Vec<RowPredicate>>,
     pub(crate) variable: Rc<str>,
     pub(crate) collection: Expr,
     pub(crate) markup: Rc<str>,
     pub(crate) blueprint: Blueprint,
     pub(crate) item_height: Option<f64>,
     pub(crate) children: Option<Expr>,
+}
+
+pub(crate) enum RowPredicate {
+    Always,
+    Disabled(Template),
+    AriaDisabled(Template),
 }
 
 pub(crate) struct IfSpec {
@@ -171,6 +180,8 @@ impl Compiler<'_> {
                     }
                     Ok(None) => {}
                     Err(message) => self.problems.push(Problem {
+                        code: crate::DiagnosticCode::InvalidMarkup,
+                        component: None,
                         source: "text".to_owned(),
                         markup: text.content.clone(),
                         message,
@@ -210,13 +221,15 @@ impl Compiler<'_> {
             };
             let kind = match (attribute("each"), attribute("if")) {
                 (Some(each), None) => self
-                    .each(document, each, &attributes, template_contents)
+                    .each(document, node, each, &attributes, template_contents)
                     .map(|spec| SpecKind::Each(Rc::new(spec))),
                 (None, Some(condition)) => self
                     .condition(document, condition, template_contents)
                     .map(|spec| SpecKind::If(Rc::new(spec))),
                 (Some(each), Some(_)) => {
                     self.problems.push(Problem {
+                        code: crate::DiagnosticCode::InvalidMarkup,
+                        component: None,
                         source: "attribute each".to_owned(),
                         markup: each.to_owned(),
                         message: "a template takes either each or if".to_owned(),
@@ -253,6 +266,8 @@ impl Compiler<'_> {
                     Ok(Some(kind)) => specs.push(Spec { root, path: path.clone(), kind }),
                     Err(message) => {
                         self.problems.push(Problem {
+                            code: crate::DiagnosticCode::InvalidMarkup,
+                            component: None,
                             source: format!("{tag} attribute {name}"),
                             markup: value.clone(),
                             message,
@@ -285,6 +300,8 @@ impl Compiler<'_> {
                 }
                 Ok(None) => {}
                 Err(message) => self.problems.push(Problem {
+                    code: crate::DiagnosticCode::InvalidMarkup,
+                    component: None,
                     source: format!("attribute {name}"),
                     markup: value.clone(),
                     message,
@@ -324,6 +341,8 @@ impl Compiler<'_> {
                 };
                 if template.parts.iter().any(|part| matches!(part, Part::Placeholder(placeholder) if placeholder.two_way)) {
                     self.problems.push(Problem {
+                        code: crate::DiagnosticCode::InvalidMarkup,
+                        component: None,
                         source: format!("component {tag} parameter {parameter}"),
                         markup: value.clone(),
                         message: "component parameters are one-way inputs".to_owned(),
@@ -376,6 +395,8 @@ impl Compiler<'_> {
         let kind = event_kind(event).ok_or_else(|| format!("unknown event '{event}'"))?;
         let mut report = |message: &str| {
             self.problems.push(Problem {
+                code: crate::DiagnosticCode::InvalidMarkup,
+                component: None,
                 source: format!("{tag} attribute on{suffix}"),
                 markup: value.to_owned(),
                 message: message.to_owned(),
@@ -435,6 +456,8 @@ impl Compiler<'_> {
         let kind = if name == "value" && SELECTIONS.contains(&tag) {
             let Some(placeholder) = template.single() else {
                 self.problems.push(Problem {
+                    code: crate::DiagnosticCode::InvalidMarkup,
+                    component: None,
                     source: format!("attribute {name}"),
                     markup: value.to_owned(),
                     message: "a selection value must contain exactly one placeholder".to_owned(),
@@ -476,6 +499,8 @@ impl Compiler<'_> {
             Ok(expr) => expr,
             Err(message) => {
                 self.problems.push(Problem {
+                    code: crate::DiagnosticCode::InvalidMarkup,
+                    component: None,
                     source: "attribute if".to_owned(),
                     markup: declaration.to_owned(),
                     message,
@@ -497,11 +522,14 @@ impl Compiler<'_> {
     fn each(
         &mut self,
         document: &mut HtmlDocument,
+        node: NodeId,
         declaration: &str,
         attributes: &[(String, String)],
         contents: Option<NodeId>,
     ) -> Option<EachSpec> {
         let problem = |message: String| Problem {
+            code: crate::DiagnosticCode::InvalidMarkup,
+            component: None,
             source: "attribute each".to_owned(),
             markup: declaration.to_owned(),
             message,
@@ -561,6 +589,8 @@ impl Compiler<'_> {
             Some((_, declaration)) => match parse_placeholder(declaration.trim()) {
                 Ok(placeholder) if placeholder.two_way => {
                     self.problems.push(Problem {
+                        code: crate::DiagnosticCode::InvalidMarkup,
+                        component: None,
                         source: "attribute children".to_owned(),
                         markup: declaration.clone(),
                         message: "children cannot be bound two-way".to_owned(),
@@ -570,6 +600,8 @@ impl Compiler<'_> {
                 Ok(placeholder) => Some(placeholder.expr),
                 Err(message) => {
                     self.problems.push(Problem {
+                        code: crate::DiagnosticCode::InvalidMarkup,
+                        component: None,
                         source: "attribute children".to_owned(),
                         markup: declaration.clone(),
                         message,
@@ -613,8 +645,32 @@ impl Compiler<'_> {
         } else {
             roots
         };
+        let list_parent = document.get_node(node).and_then(|n| n.parent).and_then(|id| document.get_node(id))
+            .and_then(|n| n.element_data()).is_some_and(|el| &*el.name.local == "list-box");
+        let mut list_row = None;
+        if item_height.is_some() && list_parent {
+            let row = roots[0];
+            if !document.get_node(row).and_then(|n| n.element_data()).is_some_and(|el| &*el.name.local == "list-item") {
+                self.problems.push(problem("A virtual list-box requires one list-item per row.".into()));
+                return None;
+            }
+            let mut predicates = Vec::new();
+            for name in ["disabled", "aria-disabled"] {
+                if let Some(value) = dom::attribute(document, row, name) {
+                    match parse_template(value) {
+                        Ok(Some(template)) if name == "aria-disabled" => predicates.push(RowPredicate::AriaDisabled(template)),
+                        Ok(Some(template)) => predicates.push(RowPredicate::Disabled(template)),
+                        Ok(None) if name == "disabled" || value == "true" => predicates.push(RowPredicate::Always),
+                        Ok(None) => {}
+                        Err(message) => { self.problems.push(problem(message)); return None; }
+                    }
+                }
+            }
+            list_row = Some(predicates);
+        }
         let blueprint = self.compile(document, roots);
         Some(EachSpec {
+            list_row,
             variable: Rc::from(variable),
             collection,
             markup: Rc::from(declaration),
@@ -643,6 +699,8 @@ impl Compiler<'_> {
         }
         if invalid {
             self.problems.push(Problem {
+                code: crate::DiagnosticCode::InvalidMarkup,
+                component: None,
                 source: source.to_owned(),
                 markup: markup.to_owned(),
                 message: "two-way binding requires a single placeholder in input or textarea value, input checked, or a selection value".to_owned(),

@@ -188,6 +188,9 @@ impl<'a> DomAccess<'a> {
             self.mutator.doc.clear_focus();
         } else {
             let (node, _) = self.element(node)?;
+            if !self.mutator.doc.can_receive_focus(node) {
+                return Err("The element cannot receive focus.".into());
+            }
             self.mutator.doc.set_focus_to(node);
         }
         Ok(())

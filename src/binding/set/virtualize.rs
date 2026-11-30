@@ -3,7 +3,7 @@ use std::rc::Rc;
 use blitz_dom::NodeId;
 use blitz_html::HtmlDocument;
 
-use super::{BindingSet, Block, BlockKind, Blueprint, EachSpec, List};
+use super::{BindingRuntime, Block, BlockKind, Blueprint, EachSpec, List};
 use crate::dom;
 
 struct Spacers {
@@ -14,6 +14,10 @@ struct Spacers {
 }
 
 pub(super) struct Virtual {
+    #[cfg(test)]
+    created: usize,
+    #[cfg(test)]
+    peak: usize,
     item_height: f64,
     list: Option<List>,
     first: usize,
@@ -25,6 +29,10 @@ pub(super) struct Virtual {
 impl Virtual {
     pub(super) fn new(item_height: f64) -> Self {
         Self {
+            #[cfg(test)]
+            created: 0,
+            #[cfg(test)]
+            peak: 0,
             item_height,
             list: None,
             first: 0,
@@ -57,10 +65,98 @@ impl Virtual {
     }
 }
 
-impl BindingSet {
+impl BindingRuntime {
+    #[cfg(test)]
+    pub(crate) fn virtual_row_counts(&self) -> (usize, usize) {
+        self.templates.blocks.entries().filter_map(|(_, slot)| slot.as_ref()?.virtualized.as_ref())
+            .fold((0, 0), |(created, peak), v| (created + v.created, peak.max(v.peak)))
+    }
+    pub(crate) fn virtual_navigation(&mut self, document: &mut HtmlDocument, owner: NodeId,
+        selected: Option<&super::Value>, command: crate::controls::Command) -> Option<Option<NodeId>> {
+        let id = self.templates.blocks.entries().find_map(|(id, slot)| {
+            let block = slot.as_ref()?;
+            (block.virtualized.is_some() && document.get_node(block.anchor)?.parent == Some(owner)
+                && matches!(&block.kind, BlockKind::Each(spec) if spec.list_row.is_some())).then_some(id)
+        })?;
+        let mut block = self.templates.blocks.get_mut(id)?.take()?;
+        let result = self.navigate_block(document, owner, &mut block, selected, command);
+        let row = match result {
+            Ok(row) => row,
+            Err(message) => { self.problems.push(block.problem(message)); None }
+        };
+        self.templates.blocks[id] = Some(block);
+        Some(row)
+    }
+
+    fn navigate_block(&mut self, document: &mut HtmlDocument, owner: NodeId, block: &mut Block,
+        selected: Option<&super::Value>, command: crate::controls::Command) -> Result<Option<NodeId>, String> {
+        use crate::controls::Command;
+        use crate::binding::blueprint::RowPredicate;
+        let BlockKind::Each(spec) = &block.kind else { return Ok(None) };
+        let spec = Rc::clone(spec);
+        let virtualized = block.virtualized.as_ref().unwrap();
+        let Some(list) = &virtualized.list else { return Ok(None) };
+        if list.length == 0 { return Ok(None); }
+        let forward = matches!(command, Command::Home | Command::Down);
+        let mut index = if forward { 0 } else { list.length - 1 };
+        if matches!(command, Command::Up | Command::Down) && let Some(value) = selected {
+            let mut current = None;
+            for (i, row) in block.entries.iter().enumerate() {
+                if let Some(scope) = &row.scope && scope.value.borrow().equals(value)? { current = Some(virtualized.first + i); break; }
+            }
+            if current.is_none() {
+                for i in 0..list.length { if list.item(i)?.equals(value)? { current = Some(i); break; } }
+            }
+            if let Some(i) = current {
+                if forward && i + 1 == list.length || !forward && i == 0 { return Ok(None); }
+                index = if forward { i + 1 } else { i - 1 };
+            }
+        }
+        loop {
+            let realized = index.checked_sub(virtualized.first).and_then(|i| block.entries.get(i)).and_then(|entry| entry.nodes.first()).copied();
+            if let Some(row) = realized {
+                if dom::attribute(document, row, "disabled").is_none() && dom::attribute(document, row, "aria-disabled") != Some("true") {
+                    document.scroll_into_view(row, blitz_dom::ScrollBehavior::Instant, blitz_dom::ScrollLogicalPosition::Nearest, blitz_dom::ScrollLogicalPosition::Nearest);
+                    return Ok(Some(row));
+                }
+            } else {
+                let context = self.item_scope(&spec, &block.context, list.item(index)?);
+                let mut dependencies = Vec::new();
+                let mut evaluator = super::Evaluator { host: &*self.host, dependencies: &mut dependencies };
+                let mut disabled = false;
+                for predicate in spec.list_row.iter().flatten() {
+                    disabled = match predicate {
+                        RowPredicate::Always => true,
+                        RowPredicate::AriaDisabled(template) => evaluator.render(template, &context)? == "true",
+                        RowPredicate::Disabled(template) => match template.single() {
+                            Some(binding) => evaluator.evaluate(&binding.expr, &context)?.is_true(),
+                            None => true,
+                        },
+                    };
+                    if disabled { break; }
+                }
+                if !disabled { break; }
+            }
+            if forward && index + 1 == list.length || !forward && index == 0 { return Ok(None); }
+            index = if forward { index + 1 } else { index - 1 };
+        }
+        let height = virtualized.item_height;
+        let (port, viewport) = dom::scrollport_extent(document, owner).unwrap_or((0.0, height));
+        let visible = ((viewport / height).ceil() as usize).max(1);
+        let start = if forward { index } else { index.saturating_sub(visible - 1) };
+        let first = start.saturating_sub(2);
+        let last = start.saturating_add(visible + 2).min(list.length);
+        if let Some(top) = virtualized.spacers.as_ref().and_then(|s| dom::vertical_extent(document, s.top_size))
+            && let Some(scroller) = dom::scroll_port(document, block.anchor).or_else(|| document.try_root_element().map(|node| node.id)) {
+            document.scroll_by(scroller, 0.0, top.0 + start as f64 * height - port, blitz_dom::ScrollBehavior::Instant);
+        }
+        self.reconcile(document, block, &spec, first, last)?;
+        Ok(block.entries.get(index - first).and_then(|entry| entry.nodes.first()).copied())
+    }
+
     pub(crate) fn measure(&mut self, document: &HtmlDocument) -> bool {
         let mut changed = false;
-        for block in self.blocks.iter_mut().flatten() {
+        for block in self.templates.blocks.iter_mut().flatten() {
             let Some(virtualized) = block.virtualized.as_mut() else {
                 continue;
             };
@@ -74,8 +170,8 @@ impl BindingSet {
     }
 
     pub(crate) fn apply_measurements(&mut self, document: &mut HtmlDocument) {
-        for id in 0..self.blocks.len() {
-            let Some(mut block) = self.blocks[id].take() else {
+        for id in self.templates.blocks.ids() {
+            let Some(mut block) = self.templates.blocks.get_mut(id).and_then(Option::take) else {
                 continue;
             };
             if let BlockKind::Each(spec) = &block.kind
@@ -89,7 +185,7 @@ impl BindingSet {
                     self.problems.push(block.problem(message));
                 }
             }
-            self.blocks[id] = Some(block);
+            self.templates.blocks[id] = Some(block);
         }
         self.refresh(document);
     }
@@ -161,11 +257,15 @@ impl BindingSet {
             let item = items[current - first].clone();
             let entry = self.create_item_entry(document, spec, &block.context, item, before);
             block.entries.insert(0, entry);
+            #[cfg(test)]
+            { virtualized.created += 1; }
         }
         while current + block.entries.len() < last {
             let item = items[current + block.entries.len() - first].clone();
             let entry = self.create_item_entry(document, spec, &block.context, item, bottom);
             block.entries.push(entry);
+            #[cfg(test)]
+            { virtualized.created += 1; }
         }
         for (entry, item) in block.entries.iter().zip(items) {
             self.rebind(entry, item);
@@ -182,6 +282,8 @@ impl BindingSet {
         }
         virtualized.heights = heights;
         virtualized.first = first;
+        #[cfg(test)]
+        { virtualized.peak = virtualized.peak.max(block.entries.len()); }
         Ok(())
     }
 }

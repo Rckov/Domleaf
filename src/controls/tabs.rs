@@ -1,4 +1,4 @@
-use blitz_dom::{BaseDocument, LocalName, Node, NodeId};
+use blitz_dom::{BaseDocument, Node, NodeId};
 use blitz_html::HtmlDocument;
 
 use crate::binding::Value;
@@ -91,6 +91,7 @@ impl Tabs {
                 .find(|(_, target)| *target == Some(panel))
                 .map(|&(item, _)| element_id(document, item));
             changed |= set(document, panel, "role", Some("tabpanel"));
+            changed |= set(document, panel, "aria-hidden", Some(if Some(panel) == active_panel { "false" } else { "true" }));
             changed |= set(document, panel, "aria-labelledby", label.as_deref());
             changed |= set(document, panel, "active", (Some(panel) == active_panel).then_some(""));
         }
@@ -177,49 +178,6 @@ pub(crate) fn tab_click_target(
         }
         node = parent_node(node)?;
     }
-}
-
-/// Redirects sequential focus when Blitz's DOM walk reaches a hidden tab panel.
-pub(crate) fn redirect_tab_focus(document: &mut BaseDocument, backwards: bool) -> bool {
-    let Some(start) = document
-        .get_focussed_node_id()
-        .and_then(|node| document.get_node(node))
-    else {
-        return false;
-    };
-    let mut skipped = false;
-    let filter = |node: &Node| {
-        if !node.is_focussable() {
-            return false;
-        }
-        if inactive_panel(node) {
-            skipped = true;
-            return false;
-        }
-        true
-    };
-    let target = if backwards {
-        document.prev_node(start, filter)
-    } else {
-        document.next_node(start, filter)
-    };
-    if skipped && let Some(target) = target {
-        document.set_focus_to(target);
-    }
-    skipped
-}
-
-fn inactive_panel(mut node: &Node) -> bool {
-    while let Some(parent) = parent_node(node) {
-        if is_tag(node, TAB_PANEL)
-            && is_tag(parent, TAB_CONTROL)
-            && node.attr(LocalName::from("active")).is_none()
-        {
-            return true;
-        }
-        node = parent;
-    }
-    false
 }
 
 fn parent_node(node: &Node) -> Option<&Node> {

@@ -1,4 +1,4 @@
-use std::cell::RefCell;
+
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -40,13 +40,6 @@ struct ValueBinding {
     row_changed: bool,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-enum SelectionRefresh {
-    Immediate,
-    ComboPending,
-    ComboCurrent,
-}
-
 struct PropertyBinding {
     node: NodeId,
     placeholder: Rc<Placeholder>,
@@ -54,7 +47,6 @@ struct PropertyBinding {
     context: Context,
     dependencies: Vec<Dependency>,
     value: Value,
-    refresh: SelectionRefresh,
 }
 
 struct ComponentInput {
@@ -133,6 +125,8 @@ impl Block {
             BlockKind::If(spec) => ("attribute if", &spec.markup),
         };
         Problem {
+            code: crate::DiagnosticCode::BindingReadFailed,
+            component: None,
             source: source.to_owned(),
             markup: markup.to_string(),
             message,
@@ -146,43 +140,33 @@ enum Content {
     Shown(bool),
 }
 
-fn insert_slot<T>(slots: &mut Vec<Option<T>>, free: &mut Vec<usize>, entry: T) -> usize {
-    if let Some(id) = free.pop() {
-        slots[id] = Some(entry);
-        id
-    } else {
-        slots.push(Some(entry));
-        slots.len() - 1
-    }
-}
+mod dependencies;
+mod components;
+mod instances;
+use components::ComponentCatalog;
+use dependencies::DependencyIndex;
+use instances::{BindingInstances, DirtyQueue, SelectionCoordinator, TemplateInstances};
 
-pub(crate) struct BindingSet {
+pub(crate) struct BindingRuntime {
     host: Rc<dyn ModelHost>,
-    values: Vec<Option<ValueBinding>>,
-    free_values: Vec<usize>,
-    blocks: Vec<Option<Block>>,
-    free_blocks: Vec<usize>,
-    properties: Vec<Option<PropertyBinding>>,
-    free_properties: Vec<usize>,
-    inputs: Vec<Option<ComponentInput>>,
-    free_inputs: Vec<usize>,
-    index: HashMap<u64, HashMap<Rc<str>, HashSet<Target>>>,
-    scopes: HashMap<u64, HashSet<Target>>,
-    next_scope: u64,
-    dirty: Vec<Target>,
-    events: HashMap<NodeId, Vec<EventBinding>>,
-    availability: HashMap<NodeId, Availability>,
-    components: HashMap<String, (Rc<str>, Rc<Blueprint>)>,
-    selections: HashMap<NodeId, usize>,
-    items: HashMap<NodeId, Rc<ScopeNode>>,
-    menus: HashMap<NodeId, Rc<ScopeNode>>,
-    rows: HashMap<NodeId, TreeEntry>,
-    changed: bool,
+    instances: BindingInstances,
+    templates: TemplateInstances,
+    dependencies: DependencyIndex,
+    dirty: DirtyQueue,
+    components: ComponentCatalog,
+    selection: SelectionCoordinator,
+    changes: ControlChanges,
     removed_nodes: bool,
     pub(crate) problems: Vec<Problem>,
 }
 
-impl BindingSet {
+#[derive(Default)]
+pub(crate) struct ControlChanges {
+    pub(crate) all: bool,
+    pub(crate) subtrees: HashSet<NodeId>,
+}
+
+impl BindingRuntime {
     pub(crate) fn bind(
         document: &mut HtmlDocument,
         host: Rc<dyn ModelHost>,
@@ -192,30 +176,17 @@ impl BindingSet {
     ) -> Self {
         let mut set = Self {
             host,
-            values: Vec::new(),
-            free_values: Vec::new(),
-            blocks: Vec::new(),
-            free_blocks: Vec::new(),
-            properties: Vec::new(),
-            free_properties: Vec::new(),
-            inputs: Vec::new(),
-            free_inputs: Vec::new(),
-            index: HashMap::new(),
-            scopes: HashMap::new(),
-            next_scope: 0,
-            dirty: Vec::new(),
-            events: HashMap::new(),
-            availability: HashMap::new(),
-            components: HashMap::new(),
-            selections: HashMap::new(),
-            items: HashMap::new(),
-            menus: HashMap::new(),
-            rows: HashMap::new(),
-            changed: true,
+            instances: BindingInstances::default(),
+            templates: TemplateInstances::default(),
+            dependencies: DependencyIndex::default(),
+            dirty: DirtyQueue::default(),
+            components: ComponentCatalog::default(),
+            selection: SelectionCoordinator::default(),
+            changes: ControlChanges { all: true, subtrees: HashSet::new() },
             removed_nodes: false,
             problems,
         };
-        let parameters = set.load_components(document, components);
+        let parameters = set.components.load(&mut set.problems, document, components);
         let root_node = document.root_node().id;
         let blueprint = Compiler {
             components: &parameters,
@@ -244,6 +215,8 @@ impl BindingSet {
                 match document.url().join(href) {
                     Ok(uri) => links.push(uri.to_string()),
                     Err(error) => problems.push(Problem {
+                        code: crate::DiagnosticCode::InvalidMarkup,
+                        component: None,
                         source: "component file".to_owned(),
                         markup: href.to_owned(),
                         message: error.to_string(),
@@ -254,57 +227,8 @@ impl BindingSet {
         links
     }
 
-    fn load_components(&mut self, document: &mut HtmlDocument, sources: &[(String, String)]) -> HashMap<String, Vec<Rc<str>>> {
-        let mut definitions = Vec::new();
-        for (uri, html) in sources {
-            let mut mutator = document.mutate();
-            let container = mutator.create_element(dom::html_name("div"), Vec::new());
-            mutator.set_inner_html(container, html);
-            drop(mutator);
-            let mut problems = Vec::new();
-            let found = component_definitions(document, container, &mut problems);
-            self.problems.extend(problems.into_iter().map(|p| p.in_component(Some(uri))));
-            if found.is_empty() {
-                self.problems.push(Problem {
-                    source: "component file".to_owned(),
-                    markup: uri.clone(),
-                    message: "the file defines no <component name> with a <template>".to_owned(),
-                });
-            }
-            let uri: Rc<str> = Rc::from(uri.as_str());
-            definitions.extend(found.into_iter().map(|(name, params, roots)| (name, params, roots, uri.clone())));
-        }
-        let parameters: HashMap<String, Vec<Rc<str>>> = definitions.iter()
-            .map(|(name, parameters, _, _)| (name.clone(), parameters.clone())).collect();
-        for (name, _, roots, uri) in definitions {
-            let mut problems = Vec::new();
-            let blueprint = Compiler {
-                components: &parameters,
-                problems: &mut problems,
-            }
-            .compile(document, roots);
-            self.problems.extend(problems.into_iter().map(|p| p.in_component(Some(&uri))));
-            self.components.insert(name, (uri, Rc::new(blueprint)));
-        }
-        parameters
-    }
-
     pub(crate) fn invalidate(&mut self, object: u64, property: Option<&str>) {
-        let Some(properties) = self.index.get(&object) else {
-            return;
-        };
-        match property {
-            Some(property) => {
-                if let Some(targets) = properties.get(property) {
-                    self.dirty.extend(targets.iter().copied());
-                }
-            }
-            None => {
-                for targets in properties.values() {
-                    self.dirty.extend(targets.iter().copied());
-                }
-            }
-        }
+        self.dependencies.invalidate(&mut self.dirty, object, property);
     }
 
     pub(crate) fn has_pending_changes(&self) -> bool {
@@ -313,38 +237,18 @@ impl BindingSet {
 
     pub(crate) fn prune_missing(&mut self, document: &mut HtmlDocument) {
         self.removed_nodes = false;
-        let mut removed = Vec::new();
-        for &node in self.availability.keys() {
-            if document.get_node(node).is_none() {
-                removed.push(Target::Availability(node));
-            }
-        }
-        for (id, binding) in self.values.iter().enumerate() {
-            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
-                removed.push(Target::Value(id));
-            }
-        }
-        for (id, binding) in self.properties.iter().enumerate() {
-            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
-                removed.push(Target::Property(id));
-            }
-        }
-        for (id, binding) in self.inputs.iter().enumerate() {
-            if binding.as_ref().is_some_and(|binding| document.get_node(binding.node).is_none()) {
-                removed.push(Target::ComponentInput(id));
-            }
-        }
-        for (id, block) in self.blocks.iter().enumerate() {
+        let mut removed = self.instances.missing_targets(document);
+        for (id, block) in self.templates.blocks.entries() {
             if block.as_ref().is_some_and(|block| document.get_node(block.anchor).is_none()) {
                 removed.push(Target::Block(id));
             }
         }
         for target in removed {
             self.remove_target(document, target);
-            self.changed = true;
+            self.changes.all = true;
         }
-        for id in 0..self.blocks.len() {
-            let Some(mut block) = self.blocks[id].take() else {
+        for id in self.templates.blocks.ids() {
+            let Some(mut block) = self.templates.blocks.get_mut(id).and_then(Option::take) else {
                 continue;
             };
             if block.virtualized.as_ref().is_some_and(|virtualized| virtualized.missing(document)) {
@@ -369,12 +273,12 @@ impl BindingSet {
                 }
             }
             block.entries = entries;
-            self.blocks[id] = Some(block);
+            self.templates.blocks[id] = Some(block);
         }
-        self.events.retain(|node, _| document.get_node(*node).is_some());
-        self.items.retain(|node, _| document.get_node(*node).is_some());
-        self.menus.retain(|node, _| document.get_node(*node).is_some());
-        self.rows.retain(|node, _| document.get_node(*node).is_some());
+        let missing: HashSet<_> = self.instances.events.keys().chain(self.templates.items.keys())
+            .chain(self.instances.menus.keys()).chain(self.templates.rows.keys()).chain(self.selection.conflict_nodes()).copied()
+            .filter(|&node| document.get_node(node).is_none()).collect();
+        self.detach_nodes(missing);
     }
 
     pub(crate) fn prune_events(&mut self, document: &mut HtmlDocument) {
@@ -394,18 +298,13 @@ impl BindingSet {
         handled
     }
 
-    pub(crate) fn take_changed(&mut self) -> bool {
-        std::mem::take(&mut self.changed)
+    pub(crate) fn take_changes(&mut self) -> ControlChanges {
+        std::mem::take(&mut self.changes)
     }
 
     pub(crate) fn refresh(&mut self, document: &mut HtmlDocument) {
         while !self.dirty.is_empty() {
-            self.changed = true;
-            let mut seen = HashSet::new();
-            let batch: Vec<Target> = std::mem::take(&mut self.dirty)
-                .into_iter()
-                .filter(|target| seen.insert(*target))
-                .collect();
+            let batch = self.dirty.drain();
             for target in &batch {
                 if let Target::Block(id) = target {
                     self.refresh_block(document, *id);
@@ -456,7 +355,7 @@ impl BindingSet {
             if document.get_node(id).is_none() {
                 return;
             }
-            let mut indices: Vec<usize> = self
+            let mut indices: Vec<usize> = self.instances
                 .events
                 .get(&id)
                 .into_iter()
@@ -469,7 +368,7 @@ impl BindingSet {
                 .collect();
             if !indices.is_empty() {
                 indices.sort_by_key(|index| {
-                    matches!(self.events[&id][*index].action, EventAction::Command(_))
+                    matches!(self.instances.events[&id][*index].action, EventAction::Command(_))
                 });
                 event.current_target = id.as_u64();
                 for index in indices {
@@ -477,8 +376,10 @@ impl BindingSet {
                         break;
                     }
                     if let Err(message) = self.run_event(document, id, index, event) {
-                        let binding = &self.events[&id][index];
+                        let binding = &self.instances.events[&id][index];
                         self.problems.push(Problem {
+                            code: crate::DiagnosticCode::CommandFailed,
+                            component: None,
                             source: format!("event {kind:?}"),
                             markup: binding.markup.to_string(),
                             message,
@@ -495,17 +396,17 @@ impl BindingSet {
     }
 
     pub(crate) fn has_input_handler(&self, node: NodeId) -> bool {
-        self.events.get(&node).is_some_and(|events| events.iter().any(|e|
+        self.instances.events.get(&node).is_some_and(|events| events.iter().any(|e|
             e.kind == EventKind::Input && matches!(e.action, EventAction::Command(_))))
     }
 
     fn is_checked_binding(&self, id: usize) -> bool {
-        self.values[id].as_ref().and_then(|value| value.attribute.as_ref())
+        self.instances.values[id].as_ref().and_then(|value| value.attribute.as_ref())
             .is_some_and(|(name, _)| name.as_ref() == "checked")
     }
 
     fn checked_bindings(&self) -> HashMap<NodeId, usize> {
-        self.values.iter().enumerate().filter_map(|(id, binding)| {
+        self.instances.values.entries().filter_map(|(id, binding)| {
             let binding = binding.as_ref()?;
             self.is_checked_binding(id).then_some((binding.node, id))
         }).collect()
@@ -515,12 +416,14 @@ impl BindingSet {
         let checked = self.checked_bindings();
         let peers = group.iter().filter_map(|&(peer, was_checked)| was_checked.then_some(peer));
         for node in peers.chain(std::iter::once(target)) {
-            let Some(binding) = checked.get(&node).and_then(|&id| self.values[id].as_ref()) else { continue };
+            let Some(binding) = checked.get(&node).and_then(|&id| self.instances.values[id].as_ref()) else { continue };
             let Some(Placeholder { expr: Expr::Path(path), two_way: true }) = binding.template.single() else { continue };
             let mut deps = Vec::new();
             let mut evaluator = Evaluator { host: &*self.host, dependencies: &mut deps };
             if let Err(message) = write_path(&mut evaluator, path, &binding.context, &Value::Text((node == target).to_string())) {
                 self.problems.push(Problem {
+                    code: crate::DiagnosticCode::BindingWriteFailed,
+                    component: None,
                     source: "attribute checked".into(),
                     markup: binding.markup.to_string(),
                     message,
@@ -530,7 +433,7 @@ impl BindingSet {
         }
         for &(node, before) in group {
             let Some(&id) = checked.get(&node) else { continue };
-            let binding = self.values[id].as_mut().unwrap();
+            let binding = self.instances.values[id].as_mut().unwrap();
             if binding.template.single().is_some_and(|p| p.two_way) {
                 self.read_value(document, id, Readback::Checked { before });
             } else {
@@ -551,12 +454,14 @@ impl BindingSet {
     fn reconcile_checked(&mut self, document: &mut HtmlDocument, checked: &HashMap<NodeId, usize>) {
         let conflicts = document.reconcile_radio_groups(|node| {
             let id = *checked.get(&node)?;
-            self.values[id].as_ref()?.applied.as_ref().map(Option::is_some)
+            self.instances.values[id].as_ref()?.applied.as_ref().map(Option::is_some)
         });
         for node in conflicts {
-            let uri = checked.get(&node).and_then(|&id| self.values[id].as_ref())
+            let uri = checked.get(&node).and_then(|&id| self.instances.values[id].as_ref())
                 .and_then(|binding| binding.context.component_uri.as_deref());
             self.problems.push(Problem {
+                code: crate::DiagnosticCode::BindingWriteFailed,
+                component: None,
                 source: "radio group".to_owned(),
                 markup: node.as_u64().to_string(),
                 message: "multiple checked values; the first radio in document order wins".to_owned(),
@@ -571,7 +476,7 @@ impl BindingSet {
         index: usize,
         snapshot: &mut Event,
     ) -> Result<(), String> {
-        let event = &self.events[&node][index];
+        let event = &self.instances.events[&node][index];
         let mut dependencies = Vec::new();
         let mut evaluator = Evaluator {
             host: &*self.host,
@@ -605,14 +510,15 @@ impl BindingSet {
     }
 
     fn refresh_availability(&mut self, document: &mut HtmlDocument, node: NodeId) {
-        let Some(mut state) = self.availability.remove(&node) else { return };
+        self.changes.subtrees.insert(node);
+        let Some(mut state) = self.instances.availability.remove(&node) else { return };
         let mut dependencies = Vec::new();
         let applies = document.get_node(node).and_then(|node| node.element_data()).is_some_and(|element| {
             &*element.name.local != "input" || dom::attribute(document, node, "type")
                 .is_some_and(|kind| ["button", "submit", "reset"].iter().any(|name| kind.eq_ignore_ascii_case(name)))
         });
         state.command_disabled = if let Some(index) = state.event_index.filter(|_| applies) {
-            let event = &self.events[&node][index];
+            let event = &self.instances.events[&node][index];
             let EventAction::Command(placeholder) = &event.action else {
                 unreachable!("availability only tracks click commands");
             };
@@ -626,6 +532,8 @@ impl BindingSet {
                 Ok(enabled) => !enabled,
                 Err(message) => {
                     self.problems.push(Problem {
+                        code: crate::DiagnosticCode::CommandFailed,
+                        component: None,
                         source: "event Click".to_owned(),
                         markup: event.markup.to_string(),
                         message,
@@ -637,26 +545,26 @@ impl BindingSet {
             applies
         };
         state.apply(document, node);
-        self.reindex(Target::Availability(node), &state.dependencies, &dependencies);
+        self.dependencies.reindex(Target::Availability(node), &state.dependencies, &dependencies);
         state.dependencies = dependencies;
-        self.availability.insert(node, state);
+        self.instances.availability.insert(node, state);
     }
 
     pub(crate) fn selection(&self, node: NodeId) -> Option<&Value> {
-        let id = *self.selections.get(&node)?;
-        self.properties[id]
+        let id = *self.selection.selections.get(&node)?;
+        self.instances.properties[id]
             .as_ref()
             .map(|binding| &binding.value)
     }
 
     pub(crate) fn select(&mut self, node: NodeId, value: Value) {
-        let Some(&id) = self.selections.get(&node) else {
+        let Some(&id) = self.selection.selections.get(&node) else {
             return;
         };
-        let Some(binding) = self.properties[id].as_mut() else {
+        let Some(binding) = self.instances.properties[id].as_mut() else {
             return;
         };
-        self.changed = true;
+        self.changes.subtrees.insert(node);
         if !binding.placeholder.two_way {
             binding.value = value;
             return;
@@ -672,6 +580,8 @@ impl BindingSet {
         let result = write_path(&mut evaluator, path, &binding.context, &value);
         if let Err(message) = result {
             self.problems.push(Problem {
+                code: crate::DiagnosticCode::BindingWriteFailed,
+                component: None,
                 source: "attribute value".to_owned(),
                 markup: binding.markup.to_string(),
                 message,
@@ -683,7 +593,7 @@ impl BindingSet {
     pub(crate) fn item_value(&self, document: &HtmlDocument, item: NodeId, until: NodeId) -> Value {
         let mut node = Some(item);
         while let Some(id) = node {
-            if let Some(scope) = self.items.get(&id) {
+            if let Some(scope) = self.templates.items.get(&id) {
                 return scope.value.borrow().clone();
             }
             if id == until {
@@ -697,7 +607,7 @@ impl BindingSet {
     pub(crate) fn entry_value(&self, document: &HtmlDocument, node: NodeId) -> Value {
         let mut current = Some(node);
         while let Some(id) = current {
-            if let Some(scope) = self.items.get(&id) {
+            if let Some(scope) = self.templates.items.get(&id) {
                 return scope.value.borrow().clone();
             }
             current = document.get_node(id).and_then(|node| node.parent);
@@ -706,14 +616,14 @@ impl BindingSet {
     }
 
     pub(crate) fn set_menu_target(&mut self, menu: NodeId, target: Value) {
-        let Some(scope) = self.menus.get(&menu) else {
+        let Some(scope) = self.instances.menus.get(&menu) else {
             return;
         };
         if scope.value.borrow().is_identical(&target) {
             return;
         }
         *scope.value.borrow_mut() = target;
-        if let Some(targets) = self.scopes.get(&scope.id) {
+        if let Some(targets) = self.dependencies.scopes.get(&scope.id) {
             self.dirty.extend(targets.iter().copied());
         }
     }
@@ -764,7 +674,7 @@ impl BindingSet {
                     }) = template.single()
                         && let Target::Value(id) = target
                     {
-                        self.events.entry(node).or_default().push(EventBinding {
+                        self.instances.events.entry(node).or_default().push(EventBinding {
                             kind: EventKind::Input,
                             action: EventAction::Write(path.clone(), id),
                             markup: Rc::clone(markup),
@@ -778,7 +688,7 @@ impl BindingSet {
                     markup,
                 } => {
                     let event_index = placeholder.as_ref().map(|placeholder| {
-                        let events = self.events.entry(node).or_default();
+                        let events = self.instances.events.entry(node).or_default();
                         let index = events.len();
                         events.push(EventBinding {
                             kind: *kind,
@@ -792,7 +702,7 @@ impl BindingSet {
                         .and_then(|node| node.element_data())
                         .is_some_and(|element| matches!(&*element.name.local, "button" | "input" | "menu-item"))
                     {
-                        self.availability.insert(node, Availability {
+                        self.instances.availability.insert(node, Availability {
                             event_index,
                             authored_disabled: dom::attribute(document, node, "disabled").map(str::to_owned),
                             command_disabled: false,
@@ -833,7 +743,7 @@ impl BindingSet {
         inputs: &[ComponentInputSpec],
         parent: &Context,
     ) -> Vec<Target> {
-        let Some((uri, blueprint)) = self.components.get(tag).cloned() else {
+        let Some((uri, blueprint)) = self.components.entries.get(tag).cloned() else {
             return Vec::new();
         };
         let attributes: Vec<(String, String)> = document
@@ -851,6 +761,8 @@ impl BindingSet {
             Ok(Some(model)) => model,
             Ok(None) => {
                 self.problems.push(Problem {
+                    code: crate::DiagnosticCode::InvalidMarkup,
+                    component: None,
                     source: "component".to_owned(),
                     markup: tag.to_owned(),
                     message: "no component model is registered for this element".to_owned(),
@@ -859,6 +771,8 @@ impl BindingSet {
             }
             Err(message) => {
                 self.problems.push(Problem {
+                    code: crate::DiagnosticCode::BindingReadFailed,
+                    component: None,
                     source: "component".to_owned(),
                     markup: tag.to_owned(),
                     message,
@@ -873,6 +787,8 @@ impl BindingSet {
             }
         } else if !inputs.is_empty() {
             self.problems.push(Problem {
+                code: crate::DiagnosticCode::InvalidMarkup,
+                component: None,
                 source: "component".to_owned(),
                 markup: tag.to_owned(),
                 message: "component parameters require an object model".to_owned(),
@@ -906,14 +822,8 @@ impl BindingSet {
             .get_node(node)
             .map(|node| node.children.to_vec())
             .unwrap_or_default();
-        self.next_scope += 1;
-        let scope = Rc::new(ScopeNode {
-            id: self.next_scope,
-            name: Rc::from(MENU_TARGET),
-            value: RefCell::new(Value::Null),
-            parent: context.scope.clone(),
-        });
-        self.menus.insert(node, Rc::clone(&scope));
+        let scope = self.templates.scope(Rc::from(MENU_TARGET), Value::Null, context.scope.clone());
+        self.instances.menus.insert(node, Rc::clone(&scope));
         let context = Context {
             component_uri: context.component_uri.clone(),
             root: context.root.clone(),
@@ -933,13 +843,13 @@ impl BindingSet {
             dependencies: Vec::new(),
             applied: None,
         };
-        let id = insert_slot(&mut self.inputs, &mut self.free_inputs, binding);
+        let id = self.instances.inputs.attach(binding);
         self.refresh_input(id);
         Target::ComponentInput(id)
     }
 
     fn refresh_input(&mut self, id: usize) {
-        let Some(mut binding) = self.inputs.get_mut(id).and_then(Option::take) else {
+        let Some(mut binding) = self.instances.inputs.get_mut(id).and_then(Option::take) else {
             return;
         };
         let capacity = binding.dependencies.len();
@@ -952,25 +862,27 @@ impl BindingSet {
             Some(placeholder) => evaluator.evaluate(&placeholder.expr, &binding.context),
             None => evaluator.render(&binding.template, &binding.context).map(Value::Text),
         };
-        self.reindex(Target::ComponentInput(id), &previous, &binding.dependencies);
+        self.dependencies.reindex(Target::ComponentInput(id), &previous, &binding.dependencies);
         drop(previous);
         let result = result.and_then(|value| {
             if !binding.applied.as_ref().is_some_and(|applied| applied.is_identical(&value)) {
                 self.host.set_property(binding.model.id(), &binding.name, &value)?;
                 self.invalidate(binding.model.id(), Some(&binding.name));
                 binding.applied = Some(value);
-                self.changed = true;
+                self.changes.subtrees.insert(binding.node);
             }
             Ok(())
         });
         if let Err(message) = result {
             self.problems.push(Problem {
+                code: crate::DiagnosticCode::BindingWriteFailed,
+                component: None,
                 source: format!("component parameter {}", binding.name),
                 markup: binding.markup.to_string(),
                 message,
             }.in_component(binding.context.component_uri.as_deref()));
         }
-        self.inputs[id] = Some(binding);
+        self.instances.inputs[id] = Some(binding);
     }
 
     fn add_value(
@@ -992,7 +904,7 @@ impl BindingSet {
             applied: None,
             row_changed: false,
         };
-        let id = insert_slot(&mut self.values, &mut self.free_values, binding);
+        let id = self.instances.values.attach(binding);
         self.refresh_value(document, id);
         Target::Value(id)
     }
@@ -1012,16 +924,9 @@ impl BindingSet {
             context: context.clone(),
             dependencies: Vec::new(),
             value: Value::Null,
-            refresh: if document.get_node(node).and_then(|n| n.element_data())
-                .is_some_and(|el| &*el.name.local == "combo-box")
-            {
-                SelectionRefresh::ComboPending
-            } else {
-                SelectionRefresh::Immediate
-            },
         };
-        let id = insert_slot(&mut self.properties, &mut self.free_properties, binding);
-        self.selections.insert(node, id);
+        let id = self.instances.properties.attach(binding);
+        self.selection.attach(document, node, id);
         self.invalidate_selection(id);
         Target::Property(id)
     }
@@ -1049,7 +954,7 @@ impl BindingSet {
             virtualized,
             tree,
         };
-        let id = insert_slot(&mut self.blocks, &mut self.free_blocks, block);
+        let id = self.templates.blocks.attach(block);
         self.refresh_block(document, id);
         Target::Block(id)
     }
@@ -1059,7 +964,7 @@ impl BindingSet {
     }
 
     fn read_value(&mut self, document: &mut HtmlDocument, id: usize, mode: Readback) {
-        let Some(mut binding) = self.values.get_mut(id).and_then(Option::take) else {
+        let Some(mut binding) = self.instances.values.get_mut(id).and_then(Option::take) else {
             return;
         };
         let capacity = binding.dependencies.len();
@@ -1076,7 +981,7 @@ impl BindingSet {
                 .render(&binding.template, &binding.context)
                 .map(Some),
         };
-        self.reindex(Target::Value(id), &previous, &binding.dependencies);
+        self.dependencies.reindex(Target::Value(id), &previous, &binding.dependencies);
         drop(previous);
         let name = binding.attribute.as_ref().map(|(name, _)| name.as_ref());
         let native_input = matches!(name, Some("value" | "checked"))
@@ -1088,13 +993,14 @@ impl BindingSet {
             }
             Ok(value) if native_input || binding.applied.as_ref() != Some(&value) => {
                 if name == Some("disabled")
-                    && let Some(state) = self.availability.get_mut(&binding.node)
+                    && let Some(state) = self.instances.availability.get_mut(&binding.node)
                 {
                     state.authored_disabled.clone_from(&value);
                     state.apply(document, binding.node);
                 } else {
                     apply(document, &binding, value.as_deref());
-                    if name == Some("type") && self.availability.contains_key(&binding.node) {
+                    self.changes.subtrees.insert(binding.node);
+                    if name == Some("type") && self.instances.availability.contains_key(&binding.node) {
                         self.dirty.push(Target::Availability(binding.node));
                     }
                 }
@@ -1118,6 +1024,8 @@ impl BindingSet {
                     Readback::Model => {}
                 }
                 self.problems.push(Problem {
+                    code: crate::DiagnosticCode::BindingReadFailed,
+                    component: None,
                     source: match &binding.attribute {
                         Some((name, _)) => format!("attribute {name}"),
                         None => "text".to_owned(),
@@ -1128,35 +1036,45 @@ impl BindingSet {
             }
         }
         binding.row_changed = false;
-        self.values[id] = Some(binding);
+        self.instances.values[id] = Some(binding);
     }
 
     fn invalidate_selection(&mut self, id: usize) {
-        if let Some(binding) = self.properties.get_mut(id).and_then(Option::as_mut)
-            && binding.refresh != SelectionRefresh::Immediate
-        {
-            binding.refresh = SelectionRefresh::ComboPending;
+        if self.selection.defer(id) {
+            if let Some(binding) = &self.instances.properties[id] { self.changes.subtrees.insert(binding.node); }
         } else {
             self.refresh_property(id);
         }
     }
 
-    pub(crate) fn sync_combo_value(&mut self, combo: NodeId, shadowed: bool) {
-        let Some(&id) = self.selections.get(&combo) else { return };
-        let Some(binding) = self.properties[id].as_mut() else { return };
+    pub(crate) fn selection_owners(combo: NodeId, list: NodeId, outer: [bool; 2], inner: [bool; 2]) -> [NodeId; 2] {
+        SelectionCoordinator::owners(combo, list, outer, inner)
+    }
+
+    pub(crate) fn sync_combo(&mut self, combo: NodeId, markup: &str, outer: [bool; 2], inner: [bool; 2]) {
+        let conflicts = self.selection.conflicts(combo, outer, inner);
+        for (name, report) in ["value", "input"].into_iter().zip(conflicts) {
+            if report {
+                self.problems.push(Problem { code: crate::DiagnosticCode::InvalidMarkup, component: None,
+                    source: format!("combo-box {name}"), markup: markup.to_owned(),
+                    message: format!("the inner list-box also declares {name}; its declaration takes precedence") });
+            }
+        }
+        let shadowed = inner[0];
+        let Some(&id) = self.selection.selections.get(&combo) else { return };
+        let Some(binding) = self.instances.properties[id].as_mut() else { return };
         if shadowed {
             binding.value = Value::Null;
-            binding.refresh = SelectionRefresh::ComboPending;
+            self.selection.defer(id);
             let previous = std::mem::take(&mut binding.dependencies);
-            self.unindex(Target::Property(id), &previous);
-        } else if binding.refresh == SelectionRefresh::ComboPending {
-            binding.refresh = SelectionRefresh::ComboCurrent;
+            self.dependencies.unindex(Target::Property(id), &previous);
+        } else if self.selection.take_pending(id) {
             self.refresh_property(id);
         }
     }
 
     fn refresh_property(&mut self, id: usize) {
-        let Some(mut binding) = self.properties.get_mut(id).and_then(Option::take) else {
+        let Some(mut binding) = self.instances.properties.get_mut(id).and_then(Option::take) else {
             return;
         };
         let capacity = binding.dependencies.len();
@@ -1166,26 +1084,28 @@ impl BindingSet {
             dependencies: &mut binding.dependencies,
         };
         let result = evaluator.evaluate(&binding.placeholder.expr, &binding.context);
-        self.reindex(Target::Property(id), &previous, &binding.dependencies);
+        self.dependencies.reindex(Target::Property(id), &previous, &binding.dependencies);
         drop(previous);
         match result {
             Ok(value) => {
                 if !value.is_identical(&binding.value) {
                     binding.value = value;
-                    self.changed = true;
+                    self.changes.subtrees.insert(binding.node);
                 }
             }
             Err(message) => self.problems.push(Problem {
+                code: crate::DiagnosticCode::BindingReadFailed,
+                component: None,
                 source: "attribute value".to_owned(),
                 markup: binding.markup.to_string(),
                 message,
             }.in_component(binding.context.component_uri.as_deref())),
         }
-        self.properties[id] = Some(binding);
+        self.instances.properties[id] = Some(binding);
     }
 
     fn refresh_block(&mut self, document: &mut HtmlDocument, id: usize) {
-        let Some(mut block) = self.blocks.get_mut(id).and_then(Option::take) else {
+        let Some(mut block) = self.templates.blocks.get_mut(id).and_then(Option::take) else {
             return;
         };
         let capacity = block.dependencies.len();
@@ -1208,7 +1128,7 @@ impl BindingSet {
                 .evaluate(&spec.condition, &block.context)
                 .map(|condition| Content::Shown(condition.is_true())),
         };
-        self.reindex(Target::Block(id), &previous, &block.dependencies);
+        self.dependencies.reindex(Target::Block(id), &previous, &block.dependencies);
         drop(previous);
         let result = match content {
             Ok(Content::Shown(shown)) => {
@@ -1230,7 +1150,7 @@ impl BindingSet {
         if let Err(message) = result {
             self.problems.push(block.problem(message));
         }
-        self.blocks[id] = Some(block);
+        self.templates.blocks[id] = Some(block);
     }
 
     fn refresh_condition(&mut self, document: &mut HtmlDocument, block: &mut Block, shown: bool) {
@@ -1284,11 +1204,11 @@ impl BindingSet {
             return;
         }
         *scope.value.borrow_mut() = item;
-        self.changed = true;
-        if let Some(targets) = self.scopes.get(&scope.id) {
+        self.changes.subtrees.extend(entry.nodes.iter().copied());
+        if let Some(targets) = self.dependencies.scopes.get(&scope.id) {
             for &target in targets {
                 if let Target::Value(id) = target
-                    && let Some(binding) = &mut self.values[id]
+                    && let Some(binding) = &mut self.instances.values[id]
                 {
                     binding.row_changed = true;
                 }
@@ -1298,16 +1218,10 @@ impl BindingSet {
     }
 
     fn item_scope(&mut self, spec: &EachSpec, parent: &Context, item: Value) -> Context {
-        self.next_scope += 1;
         Context {
             component_uri: parent.component_uri.clone(),
             root: parent.root.clone(),
-            scope: Some(Rc::new(ScopeNode {
-                id: self.next_scope,
-                name: Rc::clone(&spec.variable),
-                value: RefCell::new(item),
-                parent: parent.scope.clone(),
-            })),
+            scope: Some(self.templates.scope(Rc::clone(&spec.variable), item, parent.scope.clone())),
         }
     }
 
@@ -1332,21 +1246,9 @@ impl BindingSet {
         scope: Option<Rc<ScopeNode>>,
         before: NodeId,
     ) -> Entry {
-        let mut mutator = document.mutate();
-        let nodes: Vec<NodeId> = blueprint
-            .roots
-            .iter()
-            .map(|root| mutator.deep_clone_node(*root))
-            .collect();
-        mutator.insert_nodes_before(before, &nodes);
-        drop(mutator);
-        if let Some(scope) = &scope {
-            for node in &nodes {
-                self.items.insert(*node, Rc::clone(scope));
-            }
-        }
+        let nodes = self.templates.create_nodes(document, blueprint, scope.as_ref(), before);
         let targets = self.instantiate(document, blueprint, &nodes, &context);
-        self.changed = true;
+        self.changes.subtrees.extend(nodes.iter().copied());
         Entry {
             scope,
             nodes,
@@ -1355,122 +1257,36 @@ impl BindingSet {
     }
 
     fn remove_entry(&mut self, document: &mut HtmlDocument, entry: Entry) {
+        self.changes.subtrees.extend(entry.nodes.iter().filter_map(|&node| document.get_node(node)?.parent));
         for target in entry.targets {
             self.remove_target(document, target);
         }
-        let mut dropped = Vec::new();
-        let mut mutator = document.mutate();
-        for node in entry.nodes {
-            if mutator.doc.get_node(node).is_some() {
-                mutator.remove_and_drop_node_with(node, &mut |id| dropped.push(id));
-            } else {
-                dropped.push(node);
-            }
+        let dropped = self.templates.remove_nodes(document, entry.nodes);
+        self.detach_nodes(dropped);
+    }
+
+    fn detach_nodes(&mut self, nodes: impl IntoIterator<Item = NodeId>) {
+        for node in nodes {
+            self.selection.remove_node(node);
+            self.instances.forget(node);
+            self.templates.forget(node);
         }
-        drop(mutator);
-        for node in &dropped {
-            self.events.remove(node);
-            self.items.remove(node);
-            self.menus.remove(node);
-            self.rows.remove(node);
-        }
-        self.changed = true;
     }
 
     fn remove_target(&mut self, document: &mut HtmlDocument, target: Target) {
-        match target {
-            Target::Availability(node) => {
-                if let Some(state) = self.availability.remove(&node) {
-                    self.unindex(target, &state.dependencies);
-                }
+        if let Target::Block(id) = target {
+            if let Some(block) = self.templates.blocks.detach(id) {
+                self.dependencies.unindex(target, &block.dependencies);
+                for entry in block.entries { self.remove_entry(document, entry); }
+                if let Some(virtualized) = block.virtualized { virtualized.remove(document); }
             }
-            Target::Value(id) => {
-                if let Some(binding) = self.values.get_mut(id).and_then(Option::take) {
-                    self.unindex(target, &binding.dependencies);
-                    self.free_values.push(id);
-                }
-            }
-            Target::Property(id) => {
-                if let Some(binding) = self.properties.get_mut(id).and_then(Option::take) {
-                    self.unindex(target, &binding.dependencies);
-                    self.selections.remove(&binding.node);
-                    self.free_properties.push(id);
-                }
-            }
-            Target::ComponentInput(id) => {
-                if let Some(binding) = self.inputs.get_mut(id).and_then(Option::take) {
-                    self.unindex(target, &binding.dependencies);
-                    self.free_inputs.push(id);
-                }
-            }
-            Target::Block(id) => {
-                if let Some(mut block) = self.blocks.get_mut(id).and_then(Option::take) {
-                    self.unindex(target, &block.dependencies);
-                    for entry in std::mem::take(&mut block.entries) {
-                        self.remove_entry(document, entry);
-                    }
-                    if let Some(virtualized) = block.virtualized {
-                        virtualized.remove(document);
-                    }
-                    self.free_blocks.push(id);
-                }
-            }
+        } else {
+            let dependencies = self.instances.detach(target, &mut self.selection);
+            self.dependencies.unindex(target, &dependencies);
         }
     }
 
-    fn reindex(&mut self, target: Target, previous: &[Dependency], current: &[Dependency]) {
-        if !same_dependencies(previous, current) {
-            self.unindex(target, previous);
-            self.index(target, current);
-        }
-    }
 
-    fn index(&mut self, target: Target, dependencies: &[Dependency]) {
-        for dependency in dependencies {
-            match dependency {
-                Dependency::Property(object, property) => {
-                    self.index
-                        .entry(object.id())
-                        .or_default()
-                        .entry(Rc::clone(property))
-                        .or_default()
-                        .insert(target);
-                }
-                Dependency::Scope(scope) => {
-                    self.scopes.entry(*scope).or_default().insert(target);
-                }
-            }
-        }
-    }
-
-    fn unindex(&mut self, target: Target, dependencies: &[Dependency]) {
-        for dependency in dependencies {
-            match dependency {
-                Dependency::Property(object, property) => {
-                    let Some(properties) = self.index.get_mut(&object.id()) else {
-                        continue;
-                    };
-                    if let Some(targets) = properties.get_mut(property) {
-                        targets.remove(&target);
-                        if targets.is_empty() {
-                            properties.remove(property);
-                        }
-                    }
-                    if properties.is_empty() {
-                        self.index.remove(&object.id());
-                    }
-                }
-                Dependency::Scope(scope) => {
-                    if let Some(targets) = self.scopes.get_mut(scope) {
-                        targets.remove(&target);
-                        if targets.is_empty() {
-                            self.scopes.remove(scope);
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 fn write_path(evaluator: &mut Evaluator<'_>, path: &[Rc<str>], context: &Context, value: &Value) -> Result<(), String> {
@@ -1572,6 +1388,8 @@ fn component_definitions(
                             if matches!(path.as_slice(), [segment] if &**segment == parameter));
                     if !identifier || !names.insert(parameter.to_ascii_lowercase()) {
                         problems.push(Problem {
+                            code: crate::DiagnosticCode::InvalidMarkup,
+                            component: None,
                             source: format!("component {name} parameters"),
                             markup: declaration.to_owned(),
                             message: format!("'{parameter}' must be a unique property name (ignoring case)"),

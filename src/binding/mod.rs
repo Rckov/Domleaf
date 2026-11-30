@@ -5,5 +5,5 @@ mod set;
 mod value;
 
 pub(crate) use blueprint::{EventKind, Problem};
-pub(crate) use set::BindingSet;
+pub(crate) use set::BindingRuntime;
 pub use value::{ModelHost, ObjectRef, Value};

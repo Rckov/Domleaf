@@ -5,14 +5,14 @@ use blitz_dom::{LocalName, NodeId, ScrollBehavior, UserAgentStylesheet};
 use blitz_html::HtmlDocument;
 use keyboard_types::{Key, Modifiers, NamedKey};
 
-use crate::binding::{BindingSet, EventKind, Problem, Value};
+use crate::binding::{BindingRuntime, EventKind, Problem, Value};
 use crate::dom::{self, attribute, set_attribute as set};
 
 mod popup;
 mod tabs;
 
 use popup::{Placement, Popup};
-pub(crate) use tabs::{redirect_tab_focus, tab_click_target};
+pub(crate) use tabs::tab_click_target;
 use tabs::{TAB_CONTROL, TAB_ITEM, Tabs};
 
 const LIST_BOX: &str = "list-box";
@@ -70,7 +70,7 @@ pub(crate) fn blocks(document: &HtmlDocument, target: NodeId) -> bool {
 }
 
 #[derive(Clone, Copy, Eq, PartialEq)]
-enum Command {
+pub(crate) enum Command {
     Up,
     Down,
     Left,
@@ -108,11 +108,11 @@ impl Command {
 #[derive(Default)]
 struct SelectionState {
     local: Option<Value>,
-    value_conflict: bool,
-    input_conflict: bool,
 }
 
 pub(crate) struct Controls {
+    #[cfg(test)]
+    pub(crate) list_syncs: usize,
     popups: Vec<Popup>,
     selections: HashMap<NodeId, SelectionState>,
     dirty: bool,
@@ -121,6 +121,8 @@ pub(crate) struct Controls {
 impl Controls {
     pub(crate) fn new() -> Self {
         Self {
+            #[cfg(test)]
+            list_syncs: 0,
             popups: Vec::new(),
             selections: HashMap::new(),
             dirty: true,
@@ -146,21 +148,34 @@ impl Controls {
     pub(crate) fn sync(
         &mut self,
         document: &mut HtmlDocument,
-        mut bindings: Option<&mut BindingSet>,
+        mut bindings: Option<&mut BindingRuntime>,
     ) -> bool {
-        let changed = bindings
-            .as_deref_mut()
-            .is_some_and(BindingSet::take_changed);
-        if !changed && !self.dirty {
+        let changes = bindings.as_deref_mut().map(BindingRuntime::take_changes).unwrap_or_default();
+        if changes.subtrees.is_empty() && !changes.all && !self.dirty {
             return false;
         }
+        let full = changes.all || self.dirty;
         self.dirty = false;
         self.selections
             .retain(|node, _| document.get_node(*node).is_some());
         let mut updates = Vec::new();
         let mut changed = false;
-        let mut pending = vec![document.root_node().id];
+        let mut pending = if full {
+            vec![document.root_node().id]
+        } else {
+            changes.subtrees.into_iter().map(|node| {
+                let mut root = node;
+                let mut ancestor = parent(document, node);
+                while let Some(id) = ancestor {
+                    if kind(document, id).is_some() { root = id; }
+                    ancestor = parent(document, id);
+                }
+                root
+            }).collect()
+        };
+        let mut visited = std::collections::HashSet::new();
         while let Some(node) = pending.pop() {
+            if !full && !visited.insert(node) { continue; }
             let Some(entry) = document.get_node(node) else {
                 continue;
             };
@@ -177,6 +192,8 @@ impl Controls {
                     }
                 }
                 LIST_BOX | TREE_VIEW => {
+                    #[cfg(test)]
+                    { self.list_syncs += 1; }
                     let (role, item_kind) = if kind == LIST_BOX {
                         ("listbox", LIST_ITEM)
                     } else {
@@ -205,6 +222,8 @@ impl Controls {
                             Err(message) => {
                                 if let Some(bindings) = bindings.as_deref_mut() {
                                     bindings.problems.push(Problem {
+                                        code: crate::DiagnosticCode::InvalidMarkup,
+                                        component: None,
                                         source: "selection".to_owned(),
                                         markup: kind.to_owned(),
                                         message,
@@ -217,25 +236,9 @@ impl Controls {
                 COMBO_BOX => {
                     if let Some(bindings) = bindings.as_deref_mut() {
                         let list = combo_list(document, node);
-                        let inner_value = list.is_some_and(|list| authored_selection(document, Some(bindings), list));
-                        let value_conflict = inner_value && authored_selection(document, Some(bindings), node);
-                        let input_conflict = bindings.has_input_handler(node)
-                            && list.is_some_and(|list| bindings.has_input_handler(list));
-                        let state = self.selections.entry(node).or_default();
-                        for (name, active, previous) in [
-                            ("value", value_conflict, &mut state.value_conflict),
-                            ("input", input_conflict, &mut state.input_conflict),
-                        ] {
-                            if active && !*previous {
-                                bindings.problems.push(Problem {
-                                    source: format!("combo-box {name}"),
-                                    markup: attribute(document, node, "id").unwrap_or("combo-box").to_owned(),
-                                    message: format!("the inner list-box also declares {name}; its declaration takes precedence"),
-                                });
-                            }
-                            *previous = active;
-                        }
-                        bindings.sync_combo_value(node, inner_value);
+                        bindings.sync_combo(node, attribute(document, node, "id").unwrap_or(COMBO_BOX),
+                            selection_declarations(document, Some(bindings), node),
+                            list.map_or([false; 2], |list| selection_declarations(document, Some(bindings), list)));
                     }
                     updates.push((node, "role", Some("combobox")));
                     if attribute(document, node, "tabindex").is_none() {
@@ -378,7 +381,7 @@ impl Controls {
     pub(crate) fn click(
         &mut self,
         document: &mut HtmlDocument,
-        mut bindings: Option<&mut BindingSet>,
+        mut bindings: Option<&mut BindingRuntime>,
         target: NodeId,
     ) {
         if let Some((control, item)) = tab_click_target(document, target)
@@ -451,7 +454,7 @@ impl Controls {
     pub(crate) fn double_click(
         &mut self,
         document: &HtmlDocument,
-        bindings: Option<&mut BindingSet>,
+        bindings: Option<&mut BindingRuntime>,
         target: NodeId,
     ) {
         if closest(document, target, &[TREE_TOGGLE]).is_none()
@@ -465,7 +468,7 @@ impl Controls {
     pub(crate) fn context_menu(
         &mut self,
         document: &mut HtmlDocument,
-        bindings: Option<&mut BindingSet>,
+        bindings: Option<&mut BindingRuntime>,
         target: NodeId,
         x: f32,
         y: f32,
@@ -495,7 +498,7 @@ impl Controls {
     pub(crate) fn key(
         &mut self,
         document: &mut HtmlDocument,
-        bindings: Option<&mut BindingSet>,
+        bindings: Option<&mut BindingRuntime>,
         key: &Key,
         modifiers: Modifiers,
     ) -> bool {
@@ -539,7 +542,7 @@ impl Controls {
     fn combo_key(
         &mut self,
         document: &mut HtmlDocument,
-        bindings: Option<&mut BindingSet>,
+        bindings: Option<&mut BindingRuntime>,
         combo: NodeId,
         command: Command,
     ) -> bool {
@@ -561,7 +564,7 @@ impl Controls {
     fn open_combo_key(
         &mut self,
         document: &mut HtmlDocument,
-        mut bindings: Option<&mut BindingSet>,
+        mut bindings: Option<&mut BindingRuntime>,
         command: Command,
     ) -> bool {
         let list = self.popups[0].element;
@@ -595,7 +598,7 @@ impl Controls {
     fn menu_key(
         &mut self,
         document: &mut HtmlDocument,
-        bindings: Option<&mut BindingSet>,
+        bindings: Option<&mut BindingRuntime>,
         level: usize,
         command: Command,
     ) -> bool {
@@ -664,10 +667,18 @@ impl Controls {
     fn list_key(
         &mut self,
         document: &mut HtmlDocument,
-        bindings: Option<&mut BindingSet>,
+        mut bindings: Option<&mut BindingRuntime>,
         list: NodeId,
         command: Command,
     ) -> bool {
+        if matches!(command, Command::Up | Command::Down | Command::Home | Command::End) {
+            let (owner, _) = selection_owners(document, bindings.as_deref(), list);
+            let selected = self.selection(bindings.as_deref(), owner);
+            if let Some(result) = bindings.as_deref_mut().and_then(|runtime| runtime.virtual_navigation(document, list, selected.as_ref(), command)) {
+                if let Some(row) = result { self.select(document, bindings, list, row); }
+                return true;
+            }
+        }
         let candidates = enabled_items(document, list, LIST_ITEM);
         let current = selected(document, &candidates);
         let Some(index) = step(current, candidates.len(), command) else {
@@ -681,7 +692,7 @@ impl Controls {
     fn tree_key(
         &mut self,
         document: &mut HtmlDocument,
-        bindings: Option<&mut BindingSet>,
+        bindings: Option<&mut BindingRuntime>,
         tree: NodeId,
         command: Command,
     ) -> bool {
@@ -739,7 +750,7 @@ impl Controls {
     fn select(
         &mut self,
         document: &mut HtmlDocument,
-        bindings: Option<&mut BindingSet>,
+        bindings: Option<&mut BindingRuntime>,
         selection: NodeId,
         item: NodeId,
     ) {
@@ -750,7 +761,7 @@ impl Controls {
     fn select_tab(
         &mut self,
         document: &mut HtmlDocument,
-        mut bindings: Option<&mut BindingSet>,
+        mut bindings: Option<&mut BindingRuntime>,
         tabs: &Tabs,
         control: NodeId,
         item: NodeId,
@@ -771,7 +782,7 @@ impl Controls {
     fn write_selection(
         &mut self,
         document: &mut HtmlDocument,
-        mut bindings: Option<&mut BindingSet>,
+        mut bindings: Option<&mut BindingRuntime>,
         selection: NodeId,
         value: Value,
     ) {
@@ -791,7 +802,7 @@ impl Controls {
         }
     }
 
-    fn selection(&self, bindings: Option<&BindingSet>, node: NodeId) -> Option<Value> {
+    fn selection(&self, bindings: Option<&BindingRuntime>, node: NodeId) -> Option<Value> {
         bindings
             .and_then(|bindings| bindings.selection(node))
             .cloned()
@@ -921,7 +932,7 @@ fn step(current: Option<usize>, count: usize, command: Command) -> Option<usize>
     })
 }
 
-fn toggle_row(bindings: &mut BindingSet, row: NodeId, expanded: Option<bool>) {
+fn toggle_row(bindings: &mut BindingRuntime, row: NodeId, expanded: Option<bool>) {
     if let Some(state) = bindings.tree_row(row)
         && state.branch
     {
@@ -931,7 +942,7 @@ fn toggle_row(bindings: &mut BindingSet, row: NodeId, expanded: Option<bool>) {
 
 fn item_value(
     document: &HtmlDocument,
-    bindings: Option<&BindingSet>,
+    bindings: Option<&BindingRuntime>,
     item: NodeId,
     selection: NodeId,
 ) -> Value {
@@ -1049,22 +1060,22 @@ pub(crate) fn combo_list(document: &HtmlDocument, combo: NodeId) -> Option<NodeI
     None
 }
 
-fn authored_selection(document: &HtmlDocument, bindings: Option<&BindingSet>, node: NodeId) -> bool {
+fn authored_selection(document: &HtmlDocument, bindings: Option<&BindingRuntime>, node: NodeId) -> bool {
     attribute(document, node, "value").is_some() || bindings.and_then(|b| b.selection(node)).is_some()
 }
 
-fn selection_owners(document: &HtmlDocument, bindings: Option<&BindingSet>, list: NodeId) -> (NodeId, NodeId) {
+fn selection_owners(document: &HtmlDocument, bindings: Option<&BindingRuntime>, list: NodeId) -> (NodeId, NodeId) {
     let Some(combo) = closest(document, list, &[COMBO_BOX])
         .filter(|combo| combo_list(document, *combo) == Some(list)) else {
         return (list, list);
     };
-    let value_owner = if !authored_selection(document, bindings, list) && authored_selection(document, bindings, combo) {
-        combo
-    } else { list };
-    let handler_owner = if bindings.is_some_and(|b| !b.has_input_handler(list) && b.has_input_handler(combo)) {
-        combo
-    } else { list };
-    (value_owner, handler_owner)
+    let [value, handler] = BindingRuntime::selection_owners(combo, list,
+        selection_declarations(document, bindings, combo), selection_declarations(document, bindings, list));
+    (value, handler)
+}
+
+fn selection_declarations(document: &HtmlDocument, bindings: Option<&BindingRuntime>, node: NodeId) -> [bool; 2] {
+    [authored_selection(document, bindings, node), bindings.is_some_and(|b| b.has_input_handler(node))]
 }
 
 fn disabled(document: &HtmlDocument, node: NodeId) -> bool {

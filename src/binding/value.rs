@@ -43,7 +43,7 @@ pub trait ModelHost {
     fn retain(&self, object: u64);
     fn release(&self, object: u64);
     /// Receives a problem of a page: a binding that failed or a file that did not load.
-    fn report(&self, problem: &str);
+    fn report(&self, problem: &crate::Diagnostic);
 }
 
 /// One counted reference to an application object, released when dropped.
