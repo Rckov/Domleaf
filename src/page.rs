@@ -161,10 +161,12 @@ pub trait ResourceLoader: Send + Sync + 'static {
     fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String>;
 }
 
+type DeferredRequests = Vec<(Request, Box<dyn NetHandler>)>;
+
 struct Resources {
     loader: Arc<dyn ResourceLoader>,
     failures: Mutex<Vec<crate::Diagnostic>>,
-    deferred: Mutex<Option<Vec<(Request, Box<dyn NetHandler>)>>>,
+    deferred: Mutex<Option<DeferredRequests>>,
 }
 
 impl Resources {
@@ -179,11 +181,11 @@ impl Resources {
         }
     }
 
-    fn read(&self, uri: &str) -> Result<Vec<u8>, crate::Diagnostic> {
+    fn read(&self, uri: &str) -> Result<Vec<u8>, (crate::DiagnosticCode, String)> {
         match self.loader.load(uri) {
             Ok(Some(bytes)) => Ok(bytes),
-            Ok(None) => Err(crate::Diagnostic::new(crate::DiagnosticCode::ResourceMissing, format!("Resource not found: {uri}"))),
-            Err(reason) => Err(crate::Diagnostic::new(crate::DiagnosticCode::ResourceFailed, reason)),
+            Ok(None) => Err((crate::DiagnosticCode::ResourceMissing, format!("Resource not found: {uri}"))),
+            Err(reason) => Err((crate::DiagnosticCode::ResourceFailed, reason)),
         }
     }
 
@@ -203,7 +205,8 @@ impl NetProvider for Resources {
         let uri = request.url.to_string();
         match self.read(&uri) {
             Ok(bytes) => handler.bytes(uri, Bytes::from(bytes)),
-            Err(mut failure) => {
+            Err((code, message)) => {
+                let mut failure = crate::Diagnostic::new(code, message);
                 failure.resource = Some(uri.clone());
                 self.failures
                     .lock()
@@ -262,16 +265,16 @@ impl Page {
             let mut problems = Vec::new();
             for link in BindingRuntime::component_links(&document, &mut problems) {
                 let source = resources.read(&link).and_then(|bytes| {
-                    String::from_utf8(bytes).map_err(|_| crate::Diagnostic::new(crate::DiagnosticCode::InvalidMarkup, "The component file is not UTF-8."))
+                    String::from_utf8(bytes).map_err(|_| (crate::DiagnosticCode::InvalidMarkup, "The component file is not UTF-8.".to_owned()))
                 });
                 match source {
                     Ok(html) => components.push((link, html)),
-                    Err(failure) => problems.push(Problem {
-                        code: failure.code,
+                    Err((code, message)) => problems.push(Problem {
+                        code,
                         component: None,
                         source: "component file".to_owned(),
                         markup: link,
-                        message: failure.message,
+                        message,
                     }),
                 }
             }

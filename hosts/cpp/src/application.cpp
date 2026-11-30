@@ -180,8 +180,10 @@ struct Application::State {
         if (!resources) {
             throw Error(ErrorCode::invalid_argument, "An application requires a resource loader.");
         }
-        if (domleaf_abi_version() != DOMLEAF_ABI_VERSION) {
-            throw Error(ErrorCode::abi_mismatch, "Incompatible Domleaf DLL ABI version.");
+        const auto version = domleaf_abi_version();
+        if (version != DOMLEAF_ABI_VERSION) {
+            throw Error(ErrorCode::abi_mismatch, "Native ABI version " + std::to_string(version) +
+                " is incompatible with required version " + std::to_string(DOMLEAF_ABI_VERSION) + ".");
         }
         auto callbacks = table();
         check(domleaf_new(&callbacks, &engine));

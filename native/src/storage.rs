@@ -150,7 +150,12 @@ fn verify_create_cancellation(shared: &Arc<Shared>) {
     let limit = Instant::now() + Duration::from_secs(10);
     while !path.exists() { assert!(Instant::now() < limit); std::thread::yield_now(); }
     shared.cancel_operation(id);
-    while terminal[3] == 0 { assert!(Instant::now() < limit); shared.finish_stream_opens(); std::thread::yield_now(); }
+    loop {
+        shared.finish_stream_opens();
+        if terminal[3] != 0 { break; }
+        assert!(Instant::now() < limit);
+        std::thread::yield_now();
+    }
     assert_eq!(terminal, [1, 1, 2, 1]);
     loop {
         if std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).is_ok() { break; }

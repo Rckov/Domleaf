@@ -17,11 +17,10 @@ impl App {
     }
 
     pub(super) fn begin_close(&mut self, id: u64, operation: Option<u64>) {
-        if let Some(attempt) = self.attempt.as_mut().or(self.commit_after_picker.as_mut()) {
-            if attempt.members.contains(&id) {
-                attempt.waiters.extend(operation);
-                return;
-            }
+        if let Some(attempt) = self.attempt.as_mut().or(self.commit_after_picker.as_mut())
+            && attempt.members.contains(&id) {
+            attempt.waiters.extend(operation);
+            return;
         }
         self.waiting_close.push_back((id, operation));
         self.next_close();

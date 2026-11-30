@@ -650,7 +650,7 @@ impl Compiler<'_> {
         let mut list_row = None;
         if item_height.is_some() && list_parent {
             let row = roots[0];
-            if !document.get_node(row).and_then(|n| n.element_data()).is_some_and(|el| &*el.name.local == "list-item") {
+            if document.get_node(row).and_then(|n| n.element_data()).is_none_or(|el| &*el.name.local != "list-item") {
                 self.problems.push(problem("A virtual list-box requires one list-item per row.".into()));
                 return None;
             }

@@ -381,7 +381,7 @@ impl Controls {
     pub(crate) fn click(
         &mut self,
         document: &mut HtmlDocument,
-        mut bindings: Option<&mut BindingRuntime>,
+        bindings: Option<&mut BindingRuntime>,
         target: NodeId,
     ) {
         if let Some((control, item)) = tab_click_target(document, target)
@@ -391,7 +391,7 @@ impl Controls {
             return;
         }
         if let Some(toggle) = closest(document, target, &[TREE_TOGGLE]) {
-            if let (Some(row), Some(bindings)) = (parent(document, toggle), bindings.as_deref_mut()) {
+            if let (Some(row), Some(bindings)) = (parent(document, toggle), bindings) {
                 toggle_row(bindings, row, None);
             }
             return;
@@ -401,7 +401,7 @@ impl Controls {
             && let Some(selection) = container(document, item)
                 .filter(|node| matches!(kind(document, *node), Some(LIST_BOX | TREE_VIEW)))
         {
-            self.select(document, bindings.as_deref_mut(), selection, item);
+            self.select(document, bindings, selection, item);
             match closest(document, selection, &[COMBO_BOX]) {
                 Some(combo) => {
                     self.close_from(document, 0);
@@ -564,7 +564,7 @@ impl Controls {
     fn open_combo_key(
         &mut self,
         document: &mut HtmlDocument,
-        mut bindings: Option<&mut BindingRuntime>,
+        bindings: Option<&mut BindingRuntime>,
         command: Command,
     ) -> bool {
         let list = self.popups[0].element;
@@ -576,7 +576,7 @@ impl Controls {
             }
             Command::Enter | Command::Space => {
                 if let Some(item) = active(document, list, LIST_ITEM) {
-                    self.select(document, bindings.as_deref_mut(), list, item);
+                    self.select(document, bindings, list, item);
                 }
                 self.close_from(document, 0);
                 document.set_focus_to(combo);
@@ -761,7 +761,7 @@ impl Controls {
     fn select_tab(
         &mut self,
         document: &mut HtmlDocument,
-        mut bindings: Option<&mut BindingRuntime>,
+        bindings: Option<&mut BindingRuntime>,
         tabs: &Tabs,
         control: NodeId,
         item: NodeId,
@@ -771,7 +771,7 @@ impl Controls {
         };
         self.write_selection(
             document,
-            bindings.as_deref_mut(),
+            bindings,
             control,
             Value::Text(value.to_owned()),
         );

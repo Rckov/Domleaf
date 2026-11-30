@@ -123,10 +123,12 @@ fn viewport_bounded_home_end_and_disabled_run() {
     navigate(NamedKey::End, 100_009);
     navigate(NamedKey::Home, 10);
     navigate(NamedKey::ArrowDown, 50_011);
+    navigate(NamedKey::ArrowUp, 10);
     assert!(host.inspected.get() >= 49_990);
     host.threshold.set(30_010);
     navigate(NamedKey::Home, 10);
     navigate(NamedKey::ArrowDown, 30_011);
+    navigate(NamedKey::ArrowUp, 10);
     assert!(host.problems.borrow().is_empty(), "{:?}", host.problems.borrow());
     drop(page);
     assert_eq!(host.leases.get(), 0);

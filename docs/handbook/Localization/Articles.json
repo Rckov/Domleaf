@@ -35,9 +35,9 @@
     "两层使用相同的渐变，每 6 像素重复一次：2 像素墨色加 4 像素透明。下层线纹保持固定。在 list-box 中选择角度会更新 Angle，style 中的绑定随之旋转上层线纹。"
   ],
   "Moire.Difference": [
-    "Обе модели хранят угол вместе с единицей CSS, например 14deg. C# уведомляет об изменении через PropertyChanged. В C++ bind связывает Angle с полем модели и сообщает о записи.",
-    "Both models keep the CSS unit in the angle string, for example 14deg. C# signals the change through PropertyChanged. In C++, bind connects Angle to a model field and reports writes to it.",
-    "两种模型都将 CSS 单位保存在角度字符串中，例如 14deg。C# 通过 PropertyChanged 通知变更；在 C++ 中，bind 将 Angle 绑定到模型字段，并在写入时发出通知。"
+    "Обе модели хранят угол вместе с единицей CSS, например 14deg. C# уведомляет об изменении через PropertyChanged. В C++ define_property создаёт свойство Angle, которое уведомляет интерфейс при записи.",
+    "Both models keep the CSS unit in the angle string, for example 14deg. C# signals the change through PropertyChanged. In C++, define_property creates the Angle property and writes notify the UI.",
+    "两种模型都将 CSS 单位保存在角度字符串中，例如 14deg。C# 通过 PropertyChanged 通知变更。在 C++ 中，define_property 创建 Angle 属性，写入时会通知界面。"
   ],
   "Tree.Title": [
     "Дерево проекта",
@@ -75,9 +75,9 @@
     "为 bind:value 指定可写属性的路径。花括号中的占位符读取同一个属性。清空输入框会写入空字符串。"
   ],
   "Input.Difference": [
-    "В C# генератор открывает публичный setter, а PropertyChanged сообщает об изменении. В C++ bind связывает имя с полем модели. При записи через эту привязку PropertyModel отправляет уведомление сам.",
-    "In C#, the generator exposes the public setter and PropertyChanged reports the update. In C++, bind connects the property name to a model field. PropertyModel sends the notification when the binding writes to that field.",
-    "在 C# 中，生成器公开属性的公共 setter，PropertyChanged 通知界面更新。在 C++ 中，bind 将属性名关联到模型字段。绑定写入字段时，PropertyModel 会发出通知。"
+    "В C# генератор открывает публичный setter, а PropertyChanged сообщает об изменении. В C++ ObservableModel хранит значение в свойстве Title и уведомляет интерфейс при записи.",
+    "In C#, the generator exposes the public setter and PropertyChanged reports the update. In C++, ObservableModel stores the value in the Title property and notifies the UI on writes.",
+    "在 C# 中，生成器公开属性的公共 setter，PropertyChanged 通知界面更新。在 C++ 中，ObservableModel 在 Title 属性中保存值，并在写入时通知界面。"
   ],
   "Condition.Title": [
     "Условный блок",
@@ -235,8 +235,8 @@
     "C# 模板为 Views 下的文件分配资源名称，路径分隔符为正斜杠。C++ 模板将资源路径用作 RCDATA 标识符。样式表的相对链接以页面 URI 为基准解析。"
   ],
   "Resources.Difference": [
-    "По умолчанию .NET читает ресурсы входной сборки, а C++ — ресурсы EXE. Для собственного хранилища передайте IResourceProvider в конструктор .NET или ResourceLoader в C++. Ошибку отсутствующего ресурса смотрите в ProblemReported или on_problem.",
-    "By default, .NET reads resources from the entry assembly and C++ reads them from the executable. For a custom store, pass an IResourceProvider to the .NET constructor or a ResourceLoader to the C++ constructor. Inspect ProblemReported or on_problem for resource errors.",
-    "默认情况下，.NET 从入口程序集读取资源，C++ 从可执行文件读取资源。使用自定义存储时，可向 .NET 构造函数传入 IResourceProvider，或向 C++ 构造函数传入 ResourceLoader。资源错误可通过 ProblemReported 或 on_problem 查看。"
+    "По умолчанию .NET читает ресурсы входной сборки, а C++ — ресурсы EXE. Для собственного хранилища передайте IResourceProvider в конструктор .NET или ResourceLoader в C++. Ошибку отсутствующего ресурса смотрите в DiagnosticReported или on_diagnostic.",
+    "By default, .NET reads resources from the entry assembly and C++ reads them from the executable. For a custom store, pass an IResourceProvider to the .NET constructor or a ResourceLoader to the C++ constructor. Inspect DiagnosticReported or on_diagnostic for resource errors.",
+    "默认情况下，.NET 从入口程序集读取资源，C++ 从可执行文件读取资源。使用自定义存储时，可向 .NET 构造函数传入 IResourceProvider，或向 C++ 构造函数传入 ResourceLoader。资源错误可通过 DiagnosticReported 或 on_diagnostic 查看。"
   ]
 }
