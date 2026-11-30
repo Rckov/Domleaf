@@ -72,61 +72,89 @@ internal static unsafe partial class NativeMethods
 
 internal unsafe partial class NativeCore
 {
-    internal Task OpenUri(string uri, CancellationToken token) =>
-        SubmitOperation((engine, callbacks, id) =>
+    internal Task OpenUri(string uri, CancellationToken token)
+    {
+        return SubmitOperation((engine, callbacks, id) =>
         {
             using Utf8String text = new(uri);
             return NativeMethods.OpenUri(engine, text.View, callbacks, id);
         }, static _ => true, token);
-    internal Task OpenItem(ItemHandle item, CancellationToken token) =>
-        SubmitOperation((engine, callbacks, id) => NativeMethods.OpenItem(engine, item, callbacks, id), static _ => true, token);
-    internal Task<RevealResult> Reveal(ItemHandle item, CancellationToken token) =>
-        SubmitOperation((engine, callbacks, id) => NativeMethods.Reveal(engine, item, callbacks, id), static value => *(RevealResult*)value, token);
+    }
+
+    internal Task OpenItem(ItemHandle item, CancellationToken token)
+    {
+        return SubmitOperation((engine, callbacks, id) => NativeMethods.OpenItem(engine, item, callbacks, id), static _ => true, token);
+    }
+
+    internal Task<RevealResult> Reveal(ItemHandle item, CancellationToken token)
+    {
+        return SubmitOperation((engine, callbacks, id) => NativeMethods.Reveal(engine, item, callbacks, id), static value => *(RevealResult*)value, token);
+    }
+
     private readonly object _operationGate = new();
     private delegate uint Submit(nint engine, NativeCompletion callbacks, ulong* id);
     private delegate T ReadResult<T>(void* value);
 
-    internal Task<T> UpdateDomAsync<T>(ulong window, Func<Document, T> update, CancellationToken token) =>
-        SubmitOperation((engine, callbacks, id) => NativeMethods.UpdateDom(engine, window, callbacks, id), value =>
+    internal Task<T> UpdateDomAsync<T>(ulong window, Func<Document, T> update, CancellationToken token)
+    {
+        return SubmitOperation((engine, callbacks, id) => NativeMethods.UpdateDom(engine, window, callbacks, id), value =>
         {
             var document = new Document((nint)value);
             try { return update(document); }
             finally { document.End(); }
         }, token);
+    }
 
-    internal Task<MessageResult> ShowMessage(ulong owner, MessageOptions options, CancellationToken token) =>
-        SubmitOperation((engine, callbacks, id) =>
+    internal Task<MessageResult> ShowMessage(ulong owner, MessageOptions options, CancellationToken token)
+    {
+        return SubmitOperation((engine, callbacks, id) =>
         {
             using Utf8String title = new(options.Title);
             using Utf8String text = new(options.Text);
             NativeMessageOptions input = new() { Title = title.View, Text = text.View, Buttons = options.Buttons, DefaultButton = options.DefaultButton ?? 0 };
             return NativeMethods.ShowMessage(engine, owner, &input, callbacks, id);
         }, static value => *(MessageResult*)value, token);
+    }
 
-    internal Task<bool> RequestClose(ulong window) => SubmitOperation(
+    internal Task<bool> RequestClose(ulong window)
+    {
+        return SubmitOperation(
         (engine, callbacks, id) => NativeMethods.RequestClose(engine, window, callbacks, id), static value => *(byte*)value != 0, default);
-    internal Task<bool> RequestExit() => SubmitOperation(NativeMethods.RequestExit, static value => *(byte*)value != 0, default);
+    }
 
-    internal Task DispatchAsync(Action run, CancellationToken token) =>
-        SubmitOperation(NativeMethods.Dispatch, _ => { run(); return true; }, token);
+    internal Task<bool> RequestExit()
+    {
+        return SubmitOperation(NativeMethods.RequestExit, static value => *(byte*)value != 0, default);
+    }
 
-    internal Task<string?> ReadClipboardAsync(ulong window, CancellationToken token) =>
-        SubmitOperation<string?>((engine, callbacks, id) => NativeMethods.ClipboardGetText(engine, window, callbacks, id),
+    internal Task DispatchAsync(Action run, CancellationToken token)
+    {
+        return SubmitOperation(NativeMethods.Dispatch, _ => { run(); return true; }, token);
+    }
+
+    internal Task<string?> ReadClipboardAsync(ulong window, CancellationToken token)
+    {
+        return SubmitOperation<string?>((engine, callbacks, id) => NativeMethods.ClipboardGetText(engine, window, callbacks, id),
             static value => value == null ? null : ValueMarshaller.Decode(*(NativeStringView*)value), token);
+    }
 
-    internal Task WriteClipboardAsync(ulong window, string text, CancellationToken token) =>
-        SubmitOperation((engine, callbacks, id) =>
+    internal Task WriteClipboardAsync(ulong window, string text, CancellationToken token)
+    {
+        return SubmitOperation((engine, callbacks, id) =>
         {
             using Utf8String input = new(text);
             return NativeMethods.ClipboardSetText(engine, window, input.View, callbacks, id);
         }, static _ => true, token);
+    }
 
-    internal Task<PlatformCapabilities> GetCapabilitiesAsync(CancellationToken token) =>
-        SubmitOperation<PlatformCapabilities>(NativeMethods.GetCapabilities, static value =>
+    internal Task<PlatformCapabilities> GetCapabilitiesAsync(CancellationToken token)
+    {
+        return SubmitOperation<PlatformCapabilities>(NativeMethods.GetCapabilities, static value =>
         {
             NativeCapabilities snapshot = *(NativeCapabilities*)value;
             return new PlatformCapabilities(snapshot.Available, snapshot.CanDisableOverwriteConfirmation != 0);
         }, token);
+    }
 
     private Task<T> SubmitOperation<T>(Submit submit, ReadResult<T> read, CancellationToken token)
     {
@@ -221,8 +249,10 @@ internal unsafe partial class NativeCore
     }
 
     [UnmanagedCallersOnly]
-    private static void Complete(nint context, ulong id, NativeOperationResult* result) =>
+    private static void Complete(nint context, ulong id, NativeOperationResult* result)
+    {
         ((Operation)GCHandle.FromIntPtr(context).Target!).Finish(*result);
+    }
 
     [UnmanagedCallersOnly]
     private static void Release(nint context)

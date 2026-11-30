@@ -23,7 +23,10 @@ internal partial class CodePane(IClipboard clipboard) : ObservableObject
     [ObservableProperty]
     public partial SourceFile? File { get; set; }
 
-    partial void OnFileChanged(SourceFile? value) => SetCopyLabel("Copy");
+    partial void OnFileChanged(SourceFile? value)
+    {
+        SetCopyLabel("Copy");
+    }
 
     [RelayCommand]
     private async Task CopyAsync()
@@ -60,5 +63,8 @@ internal partial class CodePane(IClipboard clipboard) : ObservableObject
         }
     }
 
-    private void SetCopyLabel(string key) => SetProperty(ref _copyLabelKey, key, nameof(CopyLabel));
+    private void SetCopyLabel(string key)
+    {
+        SetProperty(ref _copyLabelKey, key, nameof(CopyLabel));
+    }
 }

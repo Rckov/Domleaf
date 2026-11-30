@@ -73,8 +73,13 @@ internal sealed class DesktopIntegration(Application app) : IDesktopIntegration
         ObjectDisposedException.ThrowIf(owned.Handle.IsClosed, owned);
         return owned.Handle;
     }
-    public Task OpenItemAsync(IStorageItem item, CancellationToken cancellationToken = default) =>
-        app.GetActiveCore().OpenItem(Validate(item), cancellationToken);
-    public Task<RevealResult> RevealAsync(IStorageItem item, CancellationToken cancellationToken = default) =>
-        app.GetActiveCore().Reveal(Validate(item), cancellationToken);
+    public Task OpenItemAsync(IStorageItem item, CancellationToken cancellationToken = default)
+    {
+        return app.GetActiveCore().OpenItem(Validate(item), cancellationToken);
+    }
+
+    public Task<RevealResult> RevealAsync(IStorageItem item, CancellationToken cancellationToken = default)
+    {
+        return app.GetActiveCore().Reveal(Validate(item), cancellationToken);
+    }
 }

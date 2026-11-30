@@ -56,14 +56,31 @@ internal sealed unsafe partial class NativeCore : IDisposable
         Check(NativeMethods.SetWindowTitle(_handle, id, value.View));
     }
 
-    internal void ResizeWindow(ulong id, Size size) => Check(NativeMethods.ResizeWindow(_handle, id, size.Width, size.Height));
+    internal void ResizeWindow(ulong id, Size size)
+    {
+        Check(NativeMethods.ResizeWindow(_handle, id, size.Width, size.Height));
+    }
 
-    internal void SetWindowState(ulong id, WindowState state) => Check(NativeMethods.SetWindowState(_handle, id, (uint)state));
+    internal void SetWindowState(ulong id, WindowState state)
+    {
+        Check(NativeMethods.SetWindowState(_handle, id, (uint)state));
+    }
 
-    internal void Vote(ulong window, ulong ticket, bool allow) => Check(NativeMethods.Vote(_handle, window, ticket, allow ? (byte)1 : (byte)0));
+    internal void Vote(ulong window, ulong ticket, bool allow)
+    {
+        Check(NativeMethods.Vote(_handle, window, ticket, allow ? (byte)1 : (byte)0));
+    }
 
-    public void Run() => Check(NativeMethods.Run(_handle));
-    public void Quit() => Check(NativeMethods.Quit(_handle));
+    public void Run()
+    {
+        Check(NativeMethods.Run(_handle));
+    }
+
+    public void Quit()
+    {
+        Check(NativeMethods.Quit(_handle));
+    }
+
     public void ModelChanged(ulong target, string? property)
     {
         int capacity = Encoding.UTF8.GetMaxByteCount(property?.Length ?? 0);

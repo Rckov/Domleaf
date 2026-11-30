@@ -76,9 +76,11 @@ internal static unsafe partial class NativeMethods
 
 internal unsafe partial class NativeCore
 {
-    internal Task<Stream> OpenStorage(ItemHandle handle, uint mode, CancellationToken token) =>
-        SubmitOperation<Stream>((engine, callback, id) => NativeMethods.StorageOpen(engine, handle, mode, callback, id),
+    internal Task<Stream> OpenStorage(ItemHandle handle, uint mode, CancellationToken token)
+    {
+        return SubmitOperation<Stream>((engine, callback, id) => NativeMethods.StorageOpen(engine, handle, mode, callback, id),
             value => new StorageStream(new StreamHandle((nint)value), mode != 0), token);
+    }
 
     internal Task<IReadOnlyList<T>> PickItems<T>(Window window, uint kind, string? title, bool multiple,
         IStorageFolder? folder, IReadOnlyList<FileTypeFilter> filters, string? filename, string? extension, bool overwrite,

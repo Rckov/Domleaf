@@ -12,8 +12,15 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     public override bool CanSeek => false;
     public override long Length => throw new NotSupportedException();
     public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
-    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-    public override void SetLength(long value) => throw new NotSupportedException();
+    public override long Seek(long offset, SeekOrigin origin)
+    {
+        throw new NotSupportedException();
+    }
+
+    public override void SetLength(long value)
+    {
+        throw new NotSupportedException();
+    }
 
     private void Verify(StreamOperationKind kind)
     {
@@ -146,7 +153,10 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
         private bool _released;
         internal readonly TaskCompletionSource<int> Completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        internal NativeCompletion Root() => new() { Context = GCHandle.ToIntPtr(GCHandle.Alloc(this)), Complete = &Finish, Release = &Release };
+        internal NativeCompletion Root()
+        {
+            return new() { Context = GCHandle.ToIntPtr(GCHandle.Alloc(this)), Complete = &Finish, Release = &Release };
+        }
 
         internal void Register(nint operation)
         {

@@ -81,10 +81,16 @@ internal partial class HandbookViewModel : ObservableObject
     public string Problem { get; internal set => SetProperty(ref field, value); } = "";
 
     [RelayCommand]
-    private void ShowGallery() => ShowCatalog("gallery");
+    private void ShowGallery()
+    {
+        ShowCatalog("gallery");
+    }
 
     [RelayCommand]
-    private void ShowIndex() => ShowCatalog("index");
+    private void ShowIndex()
+    {
+        ShowCatalog("index");
+    }
 
     [RelayCommand]
     private void OpenTopic(Topic? topic)

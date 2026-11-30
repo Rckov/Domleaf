@@ -13,8 +13,11 @@ internal class HandbookView(HandbookViewModel model, PlatformPreferencesSnapshot
     public SettingsViewModel Settings => Model.Settings;
     private bool _reducedMotion = appearance.ReducedMotion == true;
     public bool ReducedMotion => _reducedMotion;
-    internal void ApplyAppearance(object? sender, PlatformPreferencesSnapshot current) =>
+    internal void ApplyAppearance(object? sender, PlatformPreferencesSnapshot current)
+    {
         SetProperty(ref _reducedMotion, current.ReducedMotion == true, nameof(ReducedMotion));
+    }
+
     public Action<DomEvent> RevealFocus { get; } = ReadingPane.RevealFocus;
     public Action<DomEvent> ScrollPage { get; } = ReadingPane.ScrollPage;
 }

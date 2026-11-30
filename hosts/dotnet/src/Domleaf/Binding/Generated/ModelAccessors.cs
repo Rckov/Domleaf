@@ -30,8 +30,10 @@ public static class ModelAccessors
         }
     }
 
-    internal static IModelAccessor For(object model) =>
-        model as IModelAccessor ?? s_cache.GetValue(model, Create);
+    internal static IModelAccessor For(object model)
+    {
+        return model as IModelAccessor ?? s_cache.GetValue(model, Create);
+    }
 
     private static IModelAccessor Create(object model)
     {

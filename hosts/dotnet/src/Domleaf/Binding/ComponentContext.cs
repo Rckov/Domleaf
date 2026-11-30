@@ -15,6 +15,8 @@ public sealed class ComponentContext
     /// </summary>
     /// <param name="name">Attribute name.</param>
     /// <returns>The attribute text, or null if the attribute is absent.</returns>
-    public string? GetAttribute(string name) =>
-        _attributes.TryGetValue(name, out string? value) ? value : null;
+    public string? GetAttribute(string name)
+    {
+        return _attributes.TryGetValue(name, out string? value) ? value : null;
+    }
 }

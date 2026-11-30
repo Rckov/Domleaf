@@ -117,13 +117,15 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool IsBindable(IPropertySymbol property) =>
-        !property.IsStatic
+    private static bool IsBindable(IPropertySymbol property)
+    {
+        return !property.IsStatic
         && !property.IsIndexer
         && property.DeclaredAccessibility == Accessibility.Public
         && property.GetMethod is { DeclaredAccessibility: Accessibility.Public }
         && !property.Type.IsRefLikeType
         && property.Type.TypeKind is not (TypeKind.Pointer or TypeKind.FunctionPointer);
+    }
 
     private static void Emit(SourceProductionContext context, ModelInfo model)
     {
@@ -176,8 +178,10 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         context.AddSource(model.HintName, SourceText.From(source, Encoding.UTF8));
     }
 
-    private static string Identifier(string name) =>
-        SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
+    private static string Identifier(string name)
+    {
+        return SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
+    }
 
     private sealed record ModelInfo(
         string NamespaceName,
@@ -200,10 +204,15 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
 
     private sealed record LocationInfo(string FilePath, TextSpan Span, LinePositionSpan LineSpan)
     {
-        public static LocationInfo From(Location location) =>
-            new(location.SourceTree?.FilePath ?? string.Empty, location.SourceSpan, location.GetLineSpan().Span);
+        public static LocationInfo From(Location location)
+        {
+            return new(location.SourceTree?.FilePath ?? string.Empty, location.SourceSpan, location.GetLineSpan().Span);
+        }
 
-        public Location ToLocation() => Location.Create(FilePath, Span, LineSpan);
+        public Location ToLocation()
+        {
+            return Location.Create(FilePath, Span, LineSpan);
+        }
     }
 
     private readonly struct EquatableArray<T>(ImmutableArray<T> items) : IEquatable<EquatableArray<T>>
@@ -211,9 +220,15 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
     {
         public ImmutableArray<T> Items => items.IsDefault ? [] : items;
 
-        public bool Equals(EquatableArray<T> other) => Items.AsSpan().SequenceEqual(other.Items.AsSpan());
+        public bool Equals(EquatableArray<T> other)
+        {
+            return Items.AsSpan().SequenceEqual(other.Items.AsSpan());
+        }
 
-        public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
+        public override bool Equals(object? obj)
+        {
+            return obj is EquatableArray<T> other && Equals(other);
+        }
 
         public override int GetHashCode()
         {

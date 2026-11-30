@@ -94,9 +94,12 @@ internal sealed class ObjectRegistry
         }
     }
 
-    private Entry Find(ulong id) => _entries.TryGetValue(id, out Entry? entry)
+    private Entry Find(ulong id)
+    {
+        return _entries.TryGetValue(id, out Entry? entry)
         ? entry
         : throw new InvalidOperationException($"Model object {id} is not registered.");
+    }
 
     private void Subscribe(Entry entry, ulong id)
     {

@@ -9,10 +9,12 @@ internal static class DemoCaptions
         HandbookResources.Source("Localization/Demos.json"), HandbookJsonContext.Default.DemoTranslations)
         ?? throw new InvalidDataException("The demo translation catalog is empty.");
 
-    internal static object? TranslateCaption(string topic, object? value, string language) =>
-        value is string text && s_topics[topic].TryGetValue(text, out string[]? translations)
+    internal static object? TranslateCaption(string topic, object? value, string language)
+    {
+        return value is string text && s_topics[topic].TryGetValue(text, out string[]? translations)
             ? Translate(text, translations, language)
             : value;
+    }
 
     internal static string Registration(string topic, string language, bool csharp)
     {
@@ -55,16 +57,24 @@ internal static class DemoCaptions
             """;
     }
 
-    internal static string ConverterName(string topic) => topic.ToLowerInvariant() + "Text";
-
-    private static string Translate(string original, string[] translations, string language) => language switch
+    internal static string ConverterName(string topic)
     {
-        "ru" => original,
-        "en" => translations[0],
-        "zh-Hans" => translations[1],
-        _ => throw new ArgumentOutOfRangeException(nameof(language), language, null)
-    };
+        return topic.ToLowerInvariant() + "Text";
+    }
 
-    private static string Quote(string text) =>
-        $"\"{JsonEncodedText.Encode(text, JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}\"";
+    private static string Translate(string original, string[] translations, string language)
+    {
+        return language switch
+        {
+            "ru" => original,
+            "en" => translations[0],
+            "zh-Hans" => translations[1],
+            _ => throw new ArgumentOutOfRangeException(nameof(language), language, null)
+        };
+    }
+
+    private static string Quote(string text)
+    {
+        return $"\"{JsonEncodedText.Encode(text, JavaScriptEncoder.UnsafeRelaxedJsonEscaping)}\"";
+    }
 }

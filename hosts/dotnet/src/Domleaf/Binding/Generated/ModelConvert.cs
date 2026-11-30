@@ -209,6 +209,8 @@ public static class ModelConvert
     }
 
     private static object? Parsable<TParsed>(string text)
-        where TParsed : IParsable<TParsed> =>
-        TParsed.TryParse(text, CultureInfo.InvariantCulture, out TParsed? parsed) ? parsed : null;
+        where TParsed : IParsable<TParsed>
+    {
+        return TParsed.TryParse(text, CultureInfo.InvariantCulture, out TParsed? parsed) ? parsed : null;
+    }
 }

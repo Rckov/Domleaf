@@ -8,7 +8,10 @@ internal struct NativePreferences
 {
     internal PlatformTheme Theme;
     internal uint Motion;
-    internal readonly PlatformPreferencesSnapshot Snapshot() => new(Theme, Motion switch { 1 => false, 2 => true, _ => null });
+    internal readonly PlatformPreferencesSnapshot Snapshot()
+    {
+        return new(Theme, Motion switch { 1 => false, 2 => true, _ => null });
+    }
 }
 internal static unsafe partial class NativeMethods
 {
@@ -25,6 +28,8 @@ internal unsafe partial class NativeCore
         Check(NativeMethods.PreferencesCurrent(_handle, &value));
         return value.Snapshot();
     }
-    internal void WatchPreferences(nint context, bool watch) =>
+    internal void WatchPreferences(nint context, bool watch)
+    {
         Check(NativeMethods.PreferencesListen(_handle, context, watch ? &HostCallbacks.PreferencesChanged : null));
+    }
 }

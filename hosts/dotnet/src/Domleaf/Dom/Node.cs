@@ -22,21 +22,29 @@ public sealed unsafe class Node : IEquatable<Node>
     /// </summary>
     /// <param name="other">Node to compare with this handle.</param>
     /// <returns>True if the handles identify the same node in the same document.</returns>
-    public bool Equals(Node? other) =>
-        other is not null && ReferenceEquals(_document, other._document) && _id == other._id;
+    public bool Equals(Node? other)
+    {
+        return other is not null && ReferenceEquals(_document, other._document) && _id == other._id;
+    }
 
     /// <summary>
     /// Compares document and node identity.
     /// </summary>
     /// <param name="obj">Object to compare with this node.</param>
     /// <returns>True if the handles identify the same node in the same document.</returns>
-    public override bool Equals(object? obj) => obj is Node other && Equals(other);
+    public override bool Equals(object? obj)
+    {
+        return obj is Node other && Equals(other);
+    }
 
     /// <summary>
     /// Computes a hash from document and node identity.
     /// </summary>
     /// <returns>A hash suitable for collections that compare nodes by identity.</returns>
-    public override int GetHashCode() => HashCode.Combine(_document, _id);
+    public override int GetHashCode()
+    {
+        return HashCode.Combine(_document, _id);
+    }
 
     /// <summary>
     /// Tests whether two handles identify the same node.
@@ -118,14 +126,20 @@ public sealed unsafe class Node : IEquatable<Node>
     /// </summary>
     /// <param name="selector">CSS selector to match.</param>
     /// <returns>The first matching node, or null if there is no match.</returns>
-    public Node? QuerySelector(string selector) => _document.Query(_id, selector, true).FirstOrDefault();
+    public Node? QuerySelector(string selector)
+    {
+        return _document.Query(_id, selector, true).FirstOrDefault();
+    }
 
     /// <summary>
     /// Collects matches for a CSS selector in document order.
     /// </summary>
     /// <param name="selector">CSS selector to match.</param>
     /// <returns>A snapshot of the matching handles, empty when there are no matches.</returns>
-    public IReadOnlyList<Node> QuerySelectorAll(string selector) => _document.Query(_id, selector, false);
+    public IReadOnlyList<Node> QuerySelectorAll(string selector)
+    {
+        return _document.Query(_id, selector, false);
+    }
 
     /// <summary>
     /// Reads an attribute by name.
@@ -188,12 +202,18 @@ public sealed unsafe class Node : IEquatable<Node>
     /// <summary>
     /// Removes this node and its subtree from the document.
     /// </summary>
-    public void Remove() => NativeCore.Check(NativeMethods.DomRemove(_document.Handle, _id));
+    public void Remove()
+    {
+        NativeCore.Check(NativeMethods.DomRemove(_document.Handle, _id));
+    }
 
     /// <summary>
     /// Moves keyboard focus to this node if it can receive focus.
     /// </summary>
-    public void Focus() => NativeCore.Check(NativeMethods.DomFocus(_document.Handle, _id));
+    public void Focus()
+    {
+        NativeCore.Check(NativeMethods.DomFocus(_document.Handle, _id));
+    }
 
     /// <summary>
     /// Geometry in CSS pixels from the most recent layout.
@@ -218,10 +238,16 @@ public sealed unsafe class Node : IEquatable<Node>
     /// </summary>
     /// <param name="x">Horizontal scroll offset in CSS pixels.</param>
     /// <param name="y">Vertical scroll offset in CSS pixels.</param>
-    public void ScrollTo(double x, double y) => NativeCore.Check(NativeMethods.DomScrollTo(_document.Handle, _id, x, y));
+    public void ScrollTo(double x, double y)
+    {
+        NativeCore.Check(NativeMethods.DomScrollTo(_document.Handle, _id, x, y));
+    }
 
     /// <summary>
     /// Scrolls the containing view to show this node.
     /// </summary>
-    public void ScrollIntoView() => NativeCore.Check(NativeMethods.DomScrollIntoView(_document.Handle, _id));
+    public void ScrollIntoView()
+    {
+        NativeCore.Check(NativeMethods.DomScrollIntoView(_document.Handle, _id));
+    }
 }

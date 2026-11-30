@@ -20,7 +20,10 @@ public sealed class Dispatcher
     /// Checks whether the caller is on the application's UI thread.
     /// </summary>
     /// <returns>True if the calling thread owns the application.</returns>
-    public bool CheckAccess() => Environment.CurrentManagedThreadId == _threadId;
+    public bool CheckAccess()
+    {
+        return Environment.CurrentManagedThreadId == _threadId;
+    }
 
     /// <summary>
     /// Checks that the caller is on the application's UI thread.
@@ -226,7 +229,10 @@ public sealed class Dispatcher
 
     private sealed class DispatcherContext(Dispatcher dispatcher) : SynchronizationContext
     {
-        public override void Post(SendOrPostCallback d, object? state) => dispatcher.Post(() => d(state));
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            dispatcher.Post(() => d(state));
+        }
 
         public override void Send(SendOrPostCallback d, object? state)
         {
@@ -240,6 +246,9 @@ public sealed class Dispatcher
             }
         }
 
-        public override SynchronizationContext CreateCopy() => this;
+        public override SynchronizationContext CreateCopy()
+        {
+            return this;
+        }
     }
 }

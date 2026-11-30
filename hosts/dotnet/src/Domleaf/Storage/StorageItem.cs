@@ -87,7 +87,10 @@ internal abstract class StorageItem : IStorageItem
     public string Name { get; }
     public Uri Uri { get; }
     public bool TryGetLocalPath([NotNullWhen(true)] out string? path) { path = _path; return path != null; }
-    public void Dispose() => Handle.Dispose();
+    public void Dispose()
+    {
+        Handle.Dispose();
+    }
 
     internal static unsafe StorageItem FromBorrowed(Application app, nint pointer)
     {
@@ -112,11 +115,15 @@ internal sealed class StorageFolder(Application app, ItemHandle handle, string n
 internal sealed class StorageFile(Application app, ItemHandle handle, string name, Uri uri, string? path)
     : StorageItem(app, handle, name, uri, path), IStorageFile
 {
-    public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default) =>
-        Open(null, cancellationToken);
+    public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default)
+    {
+        return Open(null, cancellationToken);
+    }
 
-    public Task<Stream> OpenWriteAsync(StorageWriteMode mode, CancellationToken cancellationToken = default) =>
-        Open(mode, cancellationToken);
+    public Task<Stream> OpenWriteAsync(StorageWriteMode mode, CancellationToken cancellationToken = default)
+    {
+        return Open(mode, cancellationToken);
+    }
 
     private Task<Stream> Open(StorageWriteMode? mode, CancellationToken token)
     {

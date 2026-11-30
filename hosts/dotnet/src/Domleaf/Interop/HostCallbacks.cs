@@ -18,29 +18,35 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     private readonly ValueMarshaller _values = new(application.Objects);
     private string _error = string.Empty;
 
-    public NativeHostCallbacks CreateTable(nint userData) => new()
+    public NativeHostCallbacks CreateTable(nint userData)
     {
-        UserData = userData,
-        GetProperty = &GetProperty,
-        SetProperty = &SetProperty,
-        CanExecute = &CanExecute,
-        Execute = &Execute,
-        Convert = &Convert,
-        ListLength = &ListLength,
-        ListItem = &ListItem,
-        Display = &Display,
-        AreEqual = &AreEqual,
-        CreateComponent = &CreateComponent,
-        Retain = &Retain,
-        Release = &Release,
-        ErrorMessage = &ErrorMessage,
-        LoadResource = &LoadResource,
-        Report = &Report,
-        DispatchPosted = &DispatchPosted,
-        WindowEvent = &WindowEvent,
-    };
+        return new()
+        {
+            UserData = userData,
+            GetProperty = &GetProperty,
+            SetProperty = &SetProperty,
+            CanExecute = &CanExecute,
+            Execute = &Execute,
+            Convert = &Convert,
+            ListLength = &ListLength,
+            ListItem = &ListItem,
+            Display = &Display,
+            AreEqual = &AreEqual,
+            CreateComponent = &CreateComponent,
+            Retain = &Retain,
+            Release = &Release,
+            ErrorMessage = &ErrorMessage,
+            LoadResource = &LoadResource,
+            Report = &Report,
+            DispatchPosted = &DispatchPosted,
+            WindowEvent = &WindowEvent,
+        };
+    }
 
-    public void Dispose() => _values.Dispose();
+    public void Dispose()
+    {
+        _values.Dispose();
+    }
 
     [UnmanagedCallersOnly]
     internal static void PreferencesChanged(nint context, NativePreferences value)
@@ -281,7 +287,10 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
 
     // An unknown id breaks the reference contract; the exception ends the process.
     [UnmanagedCallersOnly]
-    private static void Retain(nint userData, ulong target) => From(userData).Objects.Retain(target);
+    private static void Retain(nint userData, ulong target)
+    {
+        From(userData).Objects.Retain(target);
+    }
 
     [UnmanagedCallersOnly]
     private static void Release(nint userData, ulong target)

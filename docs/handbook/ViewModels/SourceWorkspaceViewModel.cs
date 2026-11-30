@@ -49,7 +49,10 @@ internal partial class SourceWorkspaceViewModel(SettingsViewModel preferences, I
         }
     }
 
-    partial void OnLanguageChanged(string value) => RefreshGuide();
+    partial void OnLanguageChanged(string value)
+    {
+        RefreshGuide();
+    }
 
     internal void Open(Topic topic)
     {
@@ -79,6 +82,9 @@ internal partial class SourceWorkspaceViewModel(SettingsViewModel preferences, I
         RefreshGuide();
     }
 
-    private void RefreshGuide() => Guide = _current is null
+    private void RefreshGuide()
+    {
+        Guide = _current is null
         ? null : new ArticleGuide(_current.Topic, Ui, preferences.Language, Language == "cs");
+    }
 }

@@ -115,5 +115,8 @@ public sealed record DomleafDiagnostic(DiagnosticCode Code, DiagnosticSeverity S
     /// Formats the diagnostic for display.
     /// </summary>
     /// <returns>Display text for this diagnostic, including the original exception when available.</returns>
-    public override string ToString() => $"{Severity} {Code} {ResourceUri} {BindingExpression}: {OriginalException?.ToString() ?? Message}";
+    public override string ToString()
+    {
+        return $"{Severity} {Code} {ResourceUri} {BindingExpression}: {OriginalException?.ToString() ?? Message}";
+    }
 }

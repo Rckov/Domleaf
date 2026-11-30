@@ -17,7 +17,10 @@ internal class UiText(string language) : IModelAccessor
 
     public string this[string key] => s_translations[key][_column];
 
-    internal static IEnumerable<string> AllTranslations(string key) => s_translations[key];
+    internal static IEnumerable<string> AllTranslations(string key)
+    {
+        return s_translations[key];
+    }
 
     public bool TryGet(string name, out object? value)
     {
@@ -25,7 +28,10 @@ internal class UiText(string language) : IModelAccessor
         return value is not null;
     }
 
-    public bool TrySet(string name, object? value) => false;
+    public bool TrySet(string name, object? value)
+    {
+        return false;
+    }
 
     private static Dictionary<string, string[]> LoadTranslations()
     {

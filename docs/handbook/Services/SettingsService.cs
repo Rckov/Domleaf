@@ -72,6 +72,8 @@ internal class SettingsService(string path) : ISettingsService
         }
     }
 
-    private static string? ReadString(JsonElement root, string key) =>
-        root.TryGetProperty(key, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    private static string? ReadString(JsonElement root, string key)
+    {
+        return root.TryGetProperty(key, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
 }

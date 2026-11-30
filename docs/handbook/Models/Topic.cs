@@ -25,7 +25,10 @@ internal class Topic(
     public string Contract => ui[$"{Key}.Contract"];
     public string Difference => ui[$"{Key}.Difference"];
 
-    internal bool Matches(string term) => _searchText.Contains(term, StringComparison.OrdinalIgnoreCase);
+    internal bool Matches(string term)
+    {
+        return _searchText.Contains(term, StringComparison.OrdinalIgnoreCase);
+    }
 
     internal void RefreshLanguage(UiText translations)
     {

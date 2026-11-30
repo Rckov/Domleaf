@@ -97,7 +97,10 @@ public sealed class Application : IDisposable
     /// Current platform preferences and change notifications.
     /// </summary>
     public global::Domleaf.Desktop.IPlatformPreferences Preferences => PlatformPreferences;
-    internal void WatchPreferences(bool watch) => GetActiveCore().WatchPreferences(GCHandle.ToIntPtr(_handle), watch);
+    internal void WatchPreferences(bool watch)
+    {
+        GetActiveCore().WatchPreferences(GCHandle.ToIntPtr(_handle), watch);
+    }
 
     /// <summary>
     /// Queries currently available services on the UI thread. Cancellation or application
@@ -296,14 +299,22 @@ public sealed class Application : IDisposable
     /// Requests graceful exit on the UI thread. A veto returns false. Forced shutdown cancels the task.
     /// </summary>
     /// <returns>Completes with true if the exit commits, or false if a window vetoes it.</returns>
-    public Task<bool> RequestExitAsync() => GetActiveCore().RequestExit();
+    public Task<bool> RequestExitAsync()
+    {
+        return GetActiveCore().RequestExit();
+    }
 
-    internal object? Convert(string name, object? value) => _converters.TryGetValue(name, out Func<object?, object?>? converter)
+    internal object? Convert(string name, object? value)
+    {
+        return _converters.TryGetValue(name, out Func<object?, object?>? converter)
         ? converter(value)
         : throw new InvalidOperationException($"Value converter '{name}' is not registered.");
+    }
 
-    internal object? CreateComponent(string tag, ComponentContext context) =>
-        _components.TryGetValue(tag, out Func<ComponentContext, object>? factory) ? factory(context) : null;
+    internal object? CreateComponent(string tag, ComponentContext context)
+    {
+        return _components.TryGetValue(tag, out Func<ComponentContext, object>? factory) ? factory(context) : null;
+    }
 
     internal void OnWindowEvent(ulong id, uint kind, string detail, Size size, WindowState state, ulong ticket)
     {
@@ -338,7 +349,10 @@ public sealed class Application : IDisposable
         }
     }
 
-    internal void Report(Diagnostics.DomleafDiagnostic diagnostic) => DiagnosticReported?.Invoke(this, diagnostic);
+    internal void Report(Diagnostics.DomleafDiagnostic diagnostic)
+    {
+        DiagnosticReported?.Invoke(this, diagnostic);
+    }
 
     /// <summary>
     /// Ends the message loop so that <see cref="Run"/> rethrows the exception.

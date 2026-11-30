@@ -62,7 +62,10 @@ public sealed class ClosingEventArgs : EventArgs
         FinishIfReady();
     }
 
-    internal void Stop() => _vote = null;
+    internal void Stop()
+    {
+        _vote = null;
+    }
 
     internal void Complete()
     {
@@ -99,10 +102,16 @@ public sealed class CloseDeferral : IDisposable
     /// <summary>
     /// Releases this deferral. Repeated calls have no further effect.
     /// </summary>
-    public void Complete() => Interlocked.Exchange(ref _decision, null)?.Complete();
+    public void Complete()
+    {
+        Interlocked.Exchange(ref _decision, null)?.Complete();
+    }
 
     /// <summary>
     /// Releases this deferral, as Complete does.
     /// </summary>
-    public void Dispose() => Complete();
+    public void Dispose()
+    {
+        Complete();
+    }
 }

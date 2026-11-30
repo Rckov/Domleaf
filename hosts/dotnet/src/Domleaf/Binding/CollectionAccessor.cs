@@ -21,6 +21,8 @@ internal sealed class CollectionAccessor(ICollection collection, IModelAccessor?
         return false;
     }
 
-    public bool TrySet(string name, object? value) =>
-        name != "Count" && model is not null && model.TrySet(name, value);
+    public bool TrySet(string name, object? value)
+    {
+        return name != "Count" && model is not null && model.TrySet(name, value);
+    }
 }

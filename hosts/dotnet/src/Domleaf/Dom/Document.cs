@@ -29,21 +29,30 @@ public sealed unsafe class Document
         private set;
     }
 
-    internal void End() => Handle = 0;
+    internal void End()
+    {
+        Handle = 0;
+    }
 
     /// <summary>
     /// Finds the first match for a CSS selector.
     /// </summary>
     /// <param name="selector">CSS selector to match.</param>
     /// <returns>The first matching node, or null if there is no match.</returns>
-    public Node? QuerySelector(string selector) => Query(0, selector, true).FirstOrDefault();
+    public Node? QuerySelector(string selector)
+    {
+        return Query(0, selector, true).FirstOrDefault();
+    }
 
     /// <summary>
     /// Collects matches for a CSS selector in document order.
     /// </summary>
     /// <param name="selector">CSS selector to match.</param>
     /// <returns>A snapshot of the matching handles, empty when there are no matches.</returns>
-    public IReadOnlyList<Node> QuerySelectorAll(string selector) => Query(0, selector, false);
+    public IReadOnlyList<Node> QuerySelectorAll(string selector)
+    {
+        return Query(0, selector, false);
+    }
 
     /// <summary>
     /// Creates a detached element. Insert it before the callback returns to keep it.
@@ -76,7 +85,10 @@ public sealed unsafe class Document
     /// <summary>
     /// Clears keyboard focus in the document.
     /// </summary>
-    public void ClearFocus() => NativeCore.Check(NativeMethods.DomFocus(Handle, 0));
+    public void ClearFocus()
+    {
+        NativeCore.Check(NativeMethods.DomFocus(Handle, 0));
+    }
 
     /// <summary>
     /// Current scroll offset in CSS pixels.
@@ -88,7 +100,10 @@ public sealed unsafe class Document
     /// </summary>
     /// <param name="x">Horizontal scroll offset in CSS pixels.</param>
     /// <param name="y">Vertical scroll offset in CSS pixels.</param>
-    public void ScrollTo(double x, double y) => NativeCore.Check(NativeMethods.DomScrollTo(Handle, 0, x, y));
+    public void ScrollTo(double x, double y)
+    {
+        NativeCore.Check(NativeMethods.DomScrollTo(Handle, 0, x, y));
+    }
 
     internal Point GetScrollPosition(ulong node)
     {

@@ -84,13 +84,19 @@ public sealed class Window
     /// Requests a new size in CSS pixels on the UI thread. ClientSize changes after OS confirmation.
     /// </summary>
     /// <param name="size">Requested client dimensions in CSS pixels.</param>
-    public void Resize(Size size) => LiveCore(true).ResizeWindow(Id, size);
+    public void Resize(Size size)
+    {
+        LiveCore(true).ResizeWindow(Id, size);
+    }
 
     /// <summary>
     /// Requests a state transition on the UI thread. State tracks the OS-confirmed value.
     /// </summary>
     /// <param name="state">Requested presentation of the native window.</param>
-    public void SetState(WindowState state) => LiveCore(true).SetWindowState(Id, state);
+    public void SetState(WindowState state)
+    {
+        LiveCore(true).SetWindowState(Id, state);
+    }
 
     /// <summary>
     /// The creation and closure state observed on the UI thread.
@@ -210,8 +216,16 @@ public sealed class Window
     /// </summary>
     public event EventHandler<ClosingEventArgs>? Closing;
     private ClosingEventArgs? _decision;
-    internal void OnClosePending() => Lifecycle = WindowLifecycle.ClosePending;
-    internal void OnVetoed() => Lifecycle = WindowLifecycle.Open;
+    internal void OnClosePending()
+    {
+        Lifecycle = WindowLifecycle.ClosePending;
+    }
+
+    internal void OnVetoed()
+    {
+        Lifecycle = WindowLifecycle.Open;
+    }
+
     internal void OnClosing(ulong ticket)
     {
         var args = new ClosingEventArgs(_application.Dispatcher, allow => { if (!_application.Stopping) { _application.GetActiveCore().Vote(Id, ticket, allow); } });

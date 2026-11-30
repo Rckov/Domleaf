@@ -33,8 +33,10 @@ internal class TopicSourceService : ITopicSourceService
             ReadExcerpt(html.Text, topic));
     }
 
-    private static SourceFile Read(string name, string path, string language) =>
-        new(name, HandbookResources.Source(path), language);
+    private static SourceFile Read(string name, string path, string language)
+    {
+        return new(name, HandbookResources.Source(path), language);
+    }
 
     private static string ReadExcerpt(string html, Topic topic)
     {

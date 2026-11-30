@@ -70,6 +70,13 @@ internal sealed class PlatformPreferences(Application app) : IPlatformPreference
             }
         }
     }
-    internal void Notify(PlatformPreferencesSnapshot value) => _changed?.Invoke(this, value);
-    internal void Stop() => _changed = null;
+    internal void Notify(PlatformPreferencesSnapshot value)
+    {
+        _changed?.Invoke(this, value);
+    }
+
+    internal void Stop()
+    {
+        _changed = null;
+    }
 }

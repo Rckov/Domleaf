@@ -4,8 +4,10 @@ namespace Domleaf.Clipboard;
 
 internal sealed class WindowClipboard(Window window) : IClipboard
 {
-    public Task<string?> GetTextAsync(CancellationToken cancellationToken = default) =>
-        window.LiveCore().ReadClipboardAsync(window.Id, cancellationToken);
+    public Task<string?> GetTextAsync(CancellationToken cancellationToken = default)
+    {
+        return window.LiveCore().ReadClipboardAsync(window.Id, cancellationToken);
+    }
 
     public Task SetTextAsync(string text, CancellationToken cancellationToken = default)
     {
