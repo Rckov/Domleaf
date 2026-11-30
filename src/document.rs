@@ -5,17 +5,25 @@ use blitz_dom::{
 
 use crate::dom::{attribute_name, html_name};
 
+/// A point or scroll offset in CSS pixels.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DomPoint {
+    /// Horizontal coordinate in CSS pixels.
     pub x: f64,
+    /// Vertical coordinate in CSS pixels.
     pub y: f64,
 }
 
+/// A rectangle from the latest layout, in CSS pixels.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct DomRect {
+    /// Horizontal coordinate in CSS pixels.
     pub x: f64,
+    /// Vertical coordinate in CSS pixels.
     pub y: f64,
+    /// Width in CSS pixels.
     pub width: f64,
+    /// Height in CSS pixels.
     pub height: f64,
 }
 
@@ -28,6 +36,7 @@ pub struct DomAccess<'a> {
 }
 
 impl<'a> DomAccess<'a> {
+    /// Borrows a document for synchronous DOM access.
     pub fn new(document: &'a mut BaseDocument) -> Self {
         Self {
             mutator: document.mutate(),
@@ -36,6 +45,10 @@ impl<'a> DomAccess<'a> {
         }
     }
 
+    /// Returns matches under `root` in document order. Zero searches the document. Set `first_only` to stop at the first match.
+    ///
+    /// # Errors
+    /// The selector is invalid or the root no longer exists.
     pub fn query(&self, root: u64, selector: &str, first_only: bool) -> Result<Vec<u64>, String> {
         let root = if root == 0 {
             self.mutator.doc.root_node().id
@@ -53,21 +66,37 @@ impl<'a> DomAccess<'a> {
         }
     }
 
+    /// Returns the parent identifier, or zero for a node without a parent.
+    ///
+    /// # Errors
+    /// The node no longer exists.
     pub fn parent(&self, node: u64) -> Result<u64, String> {
         let (_, node) = self.node(node)?;
         Ok(node.parent.map_or(0, NodeId::as_u64))
     }
 
+    /// Returns the immediate children in document order.
+    ///
+    /// # Errors
+    /// The node no longer exists.
     pub fn children(&self, node: u64) -> Result<Vec<u64>, String> {
         let (_, node) = self.node(node)?;
         Ok(node.children.iter().map(|id| id.as_u64()).collect())
     }
 
+    /// Returns the tag name, or an empty string for a non-element node.
+    ///
+    /// # Errors
+    /// The node no longer exists.
     pub fn tag(&self, node: u64) -> Result<String, String> {
         let (_, node) = self.node(node)?;
         Ok(node.element_data().map(|element| element.name.local.to_string()).unwrap_or_default())
     }
 
+    /// Returns the node's text content.
+    ///
+    /// # Errors
+    /// The node no longer exists.
     pub fn text(&self, node: u64) -> Result<String, String> {
         let (id, node) = self.node(node)?;
         if let NodeData::Comment { contents } = &node.data {
@@ -85,6 +114,10 @@ impl<'a> DomAccess<'a> {
         Ok(text)
     }
 
+    /// Sets text content. On an element this replaces its children.
+    ///
+    /// # Errors
+    /// The node is missing or does not support writable text.
     pub fn set_text(&mut self, node: u64, text: &str) -> Result<(), String> {
         let (node, entry) = self.node(node)?;
         match &entry.data {
@@ -110,6 +143,10 @@ impl<'a> DomAccess<'a> {
         Ok(())
     }
 
+    /// Looks up an attribute by its ASCII case-insensitive name. An absent attribute yields `None`.
+    ///
+    /// # Errors
+    /// The node is missing or is not an element.
     pub fn attribute(&self, node: u64, name: &str) -> Result<Option<String>, String> {
         let (_, node) = self.element(node)?;
         let name = name.to_ascii_lowercase();
@@ -117,6 +154,10 @@ impl<'a> DomAccess<'a> {
             .attr(LocalName::from(name)).map(str::to_owned))
     }
 
+    /// Sets an attribute, or removes it when `value` is `None`.
+    ///
+    /// # Errors
+    /// The name is invalid or the node is not a live element.
     pub fn set_attribute(&mut self, node: u64, name: &str, value: Option<&str>) -> Result<(), String> {
         let (node, _) = self.element(node)?;
         valid_name(name)?;
@@ -129,6 +170,10 @@ impl<'a> DomAccess<'a> {
         Ok(())
     }
 
+    /// Creates a detached HTML element. Insert it before this access ends to keep it.
+    ///
+    /// # Errors
+    /// The name is invalid or does not begin with an ASCII letter.
     pub fn create_element(&mut self, name: &str) -> Result<u64, String> {
         valid_name(name)?;
         if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
@@ -140,12 +185,17 @@ impl<'a> DomAccess<'a> {
         Ok(node.as_u64())
     }
 
+    /// Creates a detached text node. Insert it before this access ends to keep it.
     pub fn create_text(&mut self, text: &str) -> u64 {
         let node = self.mutator.create_text_node(text);
         self.created.push(node);
         node.as_u64()
     }
 
+    /// Moves the child before the given anchor. An anchor of zero appends it.
+    ///
+    /// # Errors
+    /// An identifier is stale, the parent is not an element, the anchor belongs elsewhere, or the move would create a cycle or move a document root.
     pub fn insert(&mut self, parent: u64, child: u64, before: u64) -> Result<(), String> {
         let (parent, _) = self.element(parent)?;
         let child = self.removable(child)?;
@@ -176,6 +226,10 @@ impl<'a> DomAccess<'a> {
         Ok(())
     }
 
+    /// Removes a node and its subtree, invalidating their identifiers.
+    ///
+    /// # Errors
+    /// The node is missing or is a document root.
     pub fn remove(&mut self, node: u64) -> Result<(), String> {
         let node = self.removable(node)?;
         self.removed_nodes = true;
@@ -183,6 +237,10 @@ impl<'a> DomAccess<'a> {
         Ok(())
     }
 
+    /// Requests focus for an element. Zero clears keyboard focus.
+    ///
+    /// # Errors
+    /// The node is missing or cannot receive focus.
     pub fn focus(&mut self, node: u64) -> Result<(), String> {
         if node == 0 {
             self.mutator.doc.clear_focus();
@@ -196,6 +254,10 @@ impl<'a> DomAccess<'a> {
         Ok(())
     }
 
+    /// Returns the last layout bounds in CSS pixels. A node without bounds yields a zero rectangle.
+    ///
+    /// # Errors
+    /// The node no longer exists.
     pub fn rect(&self, node: u64) -> Result<DomRect, String> {
         let (node, _) = self.node(node)?;
         Ok(self.mutator.doc.get_client_bounding_rect(node)
@@ -203,6 +265,10 @@ impl<'a> DomAccess<'a> {
             .unwrap_or_default())
     }
 
+    /// Reads scroll offsets in CSS pixels. Zero selects the viewport.
+    ///
+    /// # Errors
+    /// A nonzero identifier does not name a live element.
     pub fn scroll_position(&self, node: u64) -> Result<DomPoint, String> {
         let point = if node == 0 {
             self.mutator.doc.viewport_scroll()
@@ -213,6 +279,10 @@ impl<'a> DomAccess<'a> {
         Ok(DomPoint { x: point.x, y: point.y })
     }
 
+    /// Sets scroll offsets in CSS pixels. Zero selects the viewport.
+    ///
+    /// # Errors
+    /// A coordinate is not finite or the target element is unavailable.
     pub fn scroll_to(&mut self, node: u64, x: f64, y: f64) -> Result<(), String> {
         if !x.is_finite() || !y.is_finite() {
             return Err("scroll coordinates must be finite".to_owned());
@@ -226,6 +296,10 @@ impl<'a> DomAccess<'a> {
         Ok(())
     }
 
+    /// Scrolls the containing view to show the element.
+    ///
+    /// # Errors
+    /// The identifier does not name a live element.
     pub fn scroll_into_view(&mut self, node: u64) -> Result<(), String> {
         let (node, _) = self.element(node)?;
         self.mutator.doc.scroll_into_view(
@@ -237,6 +311,7 @@ impl<'a> DomAccess<'a> {
         Ok(())
     }
 
+    /// Reports whether nodes were removed or newly created nodes remain detached.
     pub fn has_removed_nodes(&self) -> bool {
         self.removed_nodes || self.created.iter().any(|id| {
             self.mutator.doc.get_node(*id).is_some_and(|node| node.parent.is_none())

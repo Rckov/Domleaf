@@ -2,8 +2,10 @@ using Domleaf.Threading;
 
 namespace Domleaf.Windowing;
 
-/// <summary>A single window's decision in a close attempt. Cancel is cumulative.
-/// A deferral keeps the decision open after the event handler returns.</summary>
+/// <summary>
+/// A window's pending close decision.
+/// A deferral keeps the decision open after the event handler returns.
+/// </summary>
 public sealed class ClosingEventArgs : EventArgs
 {
     private readonly Dispatcher _dispatcher;
@@ -18,6 +20,10 @@ public sealed class ClosingEventArgs : EventArgs
         _vote = vote;
     }
 
+    /// <summary>
+    /// Set to true on the UI thread to veto this close attempt. A later assignment of false preserves the veto.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The caller is on another thread, or the decision has ended and the caller sets the property.</exception>
     public bool Cancel
     {
         get { _dispatcher.VerifyAccess(); return _cancel; }
@@ -29,7 +35,11 @@ public sealed class ClosingEventArgs : EventArgs
         }
     }
 
-    /// <summary>Acquire on the UI thread during the synchronous event. Complete on any thread.</summary>
+    /// <summary>
+    /// Acquire on the UI thread during the synchronous event. Complete on any thread.
+    /// </summary>
+    /// <returns>A deferral that holds the decision open until completed or disposed.</returns>
+    /// <exception cref="InvalidOperationException">The caller is on another thread or the closing event has returned.</exception>
     public CloseDeferral GetDeferral()
     {
         _dispatcher.VerifyAccess();
@@ -63,11 +73,19 @@ public sealed class ClosingEventArgs : EventArgs
     }
 }
 
-/// <summary>Completes a deferred close decision once. Dispose and Complete are safe on any thread.</summary>
+/// <summary>
+/// Completes a deferred close decision once. Dispose and Complete are safe on any thread.
+/// </summary>
 public sealed class CloseDeferral : IDisposable
 {
     private ClosingEventArgs? _decision;
     internal CloseDeferral(ClosingEventArgs decision) => _decision = decision;
+    /// <summary>
+    /// Releases this deferral. Repeated calls have no further effect.
+    /// </summary>
     public void Complete() => Interlocked.Exchange(ref _decision, null)?.Complete();
+    /// <summary>
+    /// Releases this deferral, as Complete does.
+    /// </summary>
     public void Dispose() => Complete();
 }

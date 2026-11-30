@@ -158,6 +158,9 @@ fn html_document(document: &mut dyn Document) -> &mut HtmlDocument {
 /// Supplies the files a page refers to; the page calls it only on its own thread.
 pub trait ResourceLoader: Send + Sync + 'static {
     /// Returns the bytes of an absolute URI, or `None` when the application has no such file.
+    ///
+    /// # Errors
+    /// Return an error if reading a resource fails. An absent resource yields `Ok(None)`.
     fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String>;
 }
 
@@ -303,7 +306,9 @@ impl Page {
     }
 
     /// Runs a DOM transaction on the page's thread. Element access is valid only in the callback.
-    /// If the callback panics, changes already made are finalized before unwinding continues.
+    ///
+    /// # Panics
+    /// A panic from the callback propagates after pending DOM changes are finalized.
     pub fn update_dom(&mut self, callback: impl FnOnce(&mut DomAccess<'_>)) {
         self.resources.begin_callbacks();
         let mut access = DomAccess::new(&mut self.html);

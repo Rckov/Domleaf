@@ -3,14 +3,47 @@ using Domleaf.Interop;
 
 namespace Domleaf.Desktop;
 
-public enum RevealResult : uint { SelectionRequested = 1, ContainerOpened }
+/// <summary>
+/// Action accepted by the file manager.
+/// </summary>
+public enum RevealResult : uint
+{
+    /// <summary>
+    /// The file manager accepted a request to select the item.
+    /// </summary>
+    SelectionRequested = 1,
+    /// <summary>
+    /// The file manager opened the containing folder.
+    /// </summary>
+    ContainerOpened
+}
 
-/// <summary>Desktop actions submitted on the application thread. A successful launch means
-/// the system accepted the target. Cancellation cannot undo an accepted external launch.</summary>
+/// <summary>
+/// Desktop actions submitted on the application thread. A successful launch means
+/// the system accepted the target. Cancellation cannot undo an accepted external launch.
+/// </summary>
 public interface IDesktopIntegration
 {
+    /// <summary>
+    /// Asks the platform to open a URI with its registered handler.
+    /// </summary>
+    /// <param name="uri">Absolute URI to pass to the platform.</param>
+    /// <param name="cancellationToken">Token that cancels the pending operation.</param>
+    /// <returns>Completes when the platform accepts the launch request.</returns>
     Task OpenUriAsync(Uri uri, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Asks the platform to open the selected storage item.
+    /// </summary>
+    /// <param name="item">Storage item to open or reveal.</param>
+    /// <param name="cancellationToken">Token that cancels the pending operation.</param>
+    /// <returns>Completes when the platform accepts the request to open the item.</returns>
     Task OpenItemAsync(IStorageItem item, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Asks the file manager to show the selected storage item.
+    /// </summary>
+    /// <param name="item">Storage item to open or reveal.</param>
+    /// <param name="cancellationToken">Token that cancels the pending operation.</param>
+    /// <returns>Completes with the action accepted by the file manager.</returns>
     Task<RevealResult> RevealAsync(IStorageItem item, CancellationToken cancellationToken = default);
 }
 

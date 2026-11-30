@@ -6,7 +6,7 @@ using System.Runtime.CompilerServices;
 namespace Domleaf.Binding;
 
 /// <summary>
-/// The accessors of the model types, registered by generated code.
+/// Registers model accessors supplied by generated code.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class ModelAccessors
@@ -15,8 +15,11 @@ public static class ModelAccessors
     private static readonly ConditionalWeakTable<object, IModelAccessor> s_cache = [];
 
     /// <summary>
-    /// Registers the accessor factory of a model type; a type registers once.
+    /// Registers the accessor factory for a model type.
     /// </summary>
+    /// <typeparam name="TModel">Model type served by the accessor factory.</typeparam>
+    /// <param name="factory">Creates an accessor for the supplied model.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="factory"/> is null.</exception>
     /// <exception cref="InvalidOperationException">The type already has an accessor.</exception>
     public static void Register<TModel>(Func<TModel, IModelAccessor> factory) where TModel : class
     {

@@ -9,12 +9,18 @@ namespace Domleaf.Binding;
 public interface IModelAccessor
 {
     /// <summary>
-    /// Reads a property; returns false when the model has no readable property with the name.
+    /// Reads a model property by its binding name.
     /// </summary>
+    /// <param name="name">Readable model property name.</param>
+    /// <param name="value">Receives the property value on success.</param>
+    /// <returns>True if the accessor recognizes the property and reads it.</returns>
     bool TryGet(string name, out object? value);
 
     /// <summary>
-    /// Writes a property; returns false when the model has no writable property with the name or the value does not convert to its type.
+    /// Assigns a value through a writable model property.
     /// </summary>
+    /// <param name="name">Writable model property name.</param>
+    /// <param name="value">Value to assign.</param>
+    /// <returns>False if the property is missing or read-only, or the value cannot be converted. Otherwise, true.</returns>
     bool TrySet(string name, object? value);
 }

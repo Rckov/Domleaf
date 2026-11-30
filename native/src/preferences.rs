@@ -2,9 +2,15 @@ use crate::{Engine, CallError, call, owned};
 use crate::platform::windows::preferences::{Watch, current};
 use std::{cell::{Cell, RefCell}, ffi::c_void};
 
+/// Platform theme and motion preference at observation time.
 #[repr(C)]
 #[derive(Clone, Copy, Default, PartialEq)]
-pub struct Snapshot { pub theme: u32, pub motion: u32 }
+pub struct Snapshot {
+    /// Color scheme: 0 unspecified, 1 light, 2 dark.
+    pub theme: u32,
+    /// Motion preference: 0 unknown, 1 full, 2 reduced.
+    pub motion: u32
+}
 type Changed = unsafe extern "C" fn(*mut c_void, Snapshot);
 
 #[derive(Default)]
@@ -26,6 +32,8 @@ impl Preferences {
         }
     }
 }
+/// Reads the current theme and motion preferences.
+///
 /// # Safety
 /// The caller supplies writable snapshot storage on the engine thread.
 #[unsafe(no_mangle)]
@@ -37,6 +45,8 @@ pub unsafe extern "C" fn domleaf_preferences_current(engine: *mut Engine, output
         Ok(())
     })
 }
+/// Installs or replaces the preference listener on the UI thread.
+///
 /// # Safety
 /// Replaces the UI-thread listener. Its context stays live until replacement, removal or shutdown.
 #[unsafe(no_mangle)]

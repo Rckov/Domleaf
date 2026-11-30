@@ -3,27 +3,71 @@ using Domleaf.Interop;
 
 namespace Domleaf.Storage;
 
-public enum StorageWriteMode : uint { CreateNew = 1, Replace, Append }
+/// <summary>
+/// How opening a writable stream affects existing file contents.
+/// </summary>
+public enum StorageWriteMode : uint
+{
+    /// <summary>
+    /// Creates a file and fails if it already exists.
+    /// </summary>
+    CreateNew = 1,
+    /// <summary>
+    /// Creates a file or truncates the existing file.
+    /// </summary>
+    Replace,
+    /// <summary>
+    /// Opens a file for writing at the end, creating it if needed.
+    /// </summary>
+    Append
+}
 
-/// <summary>Owns a provider grant. Dispose releases it. The name, URI and optional local path remain readable.</summary>
+/// <summary>
+/// Owns a provider grant. Dispose releases it. The name, URI and optional local path remain readable.
+/// </summary>
 public interface IStorageItem : IDisposable
 {
+    /// <summary>
+    /// Display name supplied by the storage provider.
+    /// </summary>
     string Name { get; }
+    /// <summary>
+    /// Provider address of the selected item.
+    /// </summary>
     Uri Uri { get; }
-    /// <summary>Metadata remains readable after disposal. A provider may omit a filesystem path.</summary>
+    /// <summary>
+    /// Metadata remains readable after disposal. A provider may omit a filesystem path.
+    /// </summary>
+    /// <param name="path">Receives the local filesystem path if one is available.</param>
+    /// <returns>True if a local path is available.</returns>
     bool TryGetLocalPath([NotNullWhen(true)] out string? path);
 }
 
+/// <summary>
+/// A selected file with permission to request a stream.
+/// </summary>
 public interface IStorageFile : IStorageItem
 {
-    /// <summary>Submit on the application thread. The caller owns the returned sequential stream.
-    /// Stream I/O may run on other threads and outlives both the application and the item.</summary>
+    /// <summary>
+    /// Submit on the application thread. The caller owns the returned sequential stream.
+    /// Stream I/O may run on other threads and outlives both the application and the item.
+    /// </summary>
+    /// <param name="cancellationToken">Token that cancels the pending operation.</param>
+    /// <returns>Completes with a caller-owned sequential stream positioned for reading.</returns>
     Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default);
-    /// <summary>Opens a sequential stream independently owned by the caller. Creation and truncation
-    /// may take effect before cancellation wins. Closing the item or application leaves open streams usable.</summary>
+    /// <summary>
+    /// Opens a sequential stream independently owned by the caller. Creation and truncation
+    /// may take effect before cancellation wins. Closing the item or application leaves open streams usable.
+    /// </summary>
+    /// <param name="mode">How to open the file for writing.</param>
+    /// <param name="cancellationToken">Token that cancels the pending operation.</param>
+    /// <returns>Completes with a caller-owned sequential stream opened in the requested mode.</returns>
     Task<Stream> OpenWriteAsync(StorageWriteMode mode, CancellationToken cancellationToken = default);
 }
 
+/// <summary>
+/// A selected folder that can be passed to desktop operations or used as a picker starting point.
+/// </summary>
 public interface IStorageFolder : IStorageItem { }
 
 internal abstract class StorageItem : IStorageItem

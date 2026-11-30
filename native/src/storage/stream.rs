@@ -15,7 +15,9 @@ pub(crate) fn io_error(error: std::io::Error) -> CallError {
     CallError { native_code: error.raw_os_error().map(i64::from), status, message: error.to_string() }
 }
 
+/// Opaque sequential stream that can outlive the application.
 pub struct Stream { queue: Arc<Queue>, write: bool, completions: mpsc::Sender<(Callbacks, u64, Outcome)> }
+/// Caller-owned handle to a pending or completed stream operation.
 pub struct IoOperation { queue: Weak<Queue>, id: u64, cancel: AtomicBool }
 struct Queue { state: Mutex<State>, changed: Condvar }
 struct State {
@@ -169,18 +171,24 @@ unsafe fn work(kind: u32, bytes: *const u8, length: usize) -> Result<Work, CallE
     }
 }
 
+/// Acquires an additional reference to an engine-independent stream.
+///
 /// # Safety
 /// The stream must be live. The caller owns each retained reference until release.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_stream_retain(stream: *const Stream) {
     if !stream.is_null() { unsafe { Arc::increment_strong_count(stream); } }
 }
+/// Releases one stream reference.
+///
 /// # Safety
 /// Releases one owning reference. The last release requests cancellation without waiting for I/O.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_stream_release(stream: *const Stream) {
     if !stream.is_null() { unsafe { Arc::decrement_strong_count(stream); } }
 }
+/// Performs a sequential read, write or flush on the calling thread.
+///
 /// # Safety
 /// Read/write buffers are borrowed until return. Reads copy only a winning result.
 #[unsafe(no_mangle)]
@@ -203,6 +211,8 @@ pub unsafe extern "C" fn domleaf_stream_io(stream: *const Stream, kind: u32, dat
         }
     })
 }
+/// Queues stream I/O. The I/O executor delivers the result, including the borrowed bytes of a successful read.
+///
 /// # Safety
 /// Async writes copy input. Reads borrow returned byte views only within completion on the I/O executor.
 #[unsafe(no_mangle)]
@@ -217,6 +227,8 @@ pub unsafe extern "C" fn domleaf_stream_submit(stream: *const Stream, kind: u32,
         Ok(())
     })
 }
+/// Requests cancellation of a stream operation. Completed operations are unaffected.
+///
 /// # Safety
 /// Keep an owning operation reference throughout this any-thread call.
 #[unsafe(no_mangle)]
@@ -230,18 +242,24 @@ pub unsafe extern "C" fn domleaf_stream_operation_cancel(operation: *const IoOpe
             && let Some(worker) = &state.worker { crate::platform::windows::cancel_io(worker); }
     }
 }
+/// Releases the caller's stream operation handle.
+///
 /// # Safety
 /// Releases one stream operation reference without canceling the work.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_stream_operation_release(operation: *const IoOperation) {
     if !operation.is_null() { unsafe { Arc::decrement_strong_count(operation); } }
 }
+/// Reads the identifier of a submitted stream operation.
+///
 /// # Safety
 /// The caller holds a live operation reference throughout this query.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_stream_operation_id(operation: *const IoOperation) -> u64 {
     unsafe { operation.as_ref() }.map_or(0, |op| op.id)
 }
+/// Closes the stream and optionally notifies the caller when pending work has finished.
+///
 /// # Safety
 /// Closes without blocking. Optional callbacks signal actual OS resource release, independently of the engine.
 #[unsafe(no_mangle)]

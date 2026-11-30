@@ -14,6 +14,8 @@ unsafe fn submit(engine: *mut Engine, callbacks: Completion, output: *mut u64, m
     })
 }
 
+/// Requests launch of an absolute HTTP, HTTPS or mailto URI.
+///
 /// # Safety
 /// The engine and input must be valid during submission on its thread. Accepted callbacks live until release.
 #[unsafe(no_mangle)]
@@ -37,12 +39,16 @@ unsafe fn item_operation(engine: *mut Engine, item: *const Item, callbacks: Comp
         Ok(Work::Desktop { kind, target })
     }) }
 }
+/// Asks the platform to open the selected file or folder.
+///
 /// # Safety
 /// Submit a live SDK storage item on its application thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_desktop_open_item(engine: *mut Engine, item: *const Item, callbacks: Completion, output: *mut u64) -> u32 {
     unsafe { item_operation(engine, item, callbacks, output, 2) }
 }
+/// Asks the file manager to select an item or open its containing folder.
+///
 /// # Safety
 /// The result borrows a RevealResult integer during the callback. The item belongs to this engine.
 #[unsafe(no_mangle)]

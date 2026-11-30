@@ -1,13 +1,43 @@
 namespace Domleaf.Desktop;
 
-public enum PlatformTheme : uint { Unspecified, Light, Dark }
+/// <summary>
+/// Color scheme reported by the platform.
+/// </summary>
+public enum PlatformTheme : uint
+{
+    /// <summary>
+    /// The platform supplied no known theme.
+    /// </summary>
+    Unspecified,
+    /// <summary>
+    /// The platform prefers a light color scheme.
+    /// </summary>
+    Light,
+    /// <summary>
+    /// The platform prefers a dark color scheme.
+    /// </summary>
+    Dark
+}
+/// <summary>
+/// Platform preferences observed together.
+/// </summary>
+/// <param name="Theme">Color scheme reported by the platform.</param>
+/// <param name="ReducedMotion">True if reduced motion is requested, false if disabled, or null if unknown.</param>
 public sealed record PlatformPreferencesSnapshot(PlatformTheme Theme, bool? ReducedMotion);
 
-/// <summary>System appearance on the application thread. Unknown settings remain unspecified.
-/// Changed reports actual changes while the application is running.</summary>
+/// <summary>
+/// System appearance on the application thread. Unknown settings remain unspecified.
+/// Changed reports actual changes while the application is running.
+/// </summary>
 public interface IPlatformPreferences
 {
+    /// <summary>
+    /// Most recently observed platform preferences.
+    /// </summary>
     PlatformPreferencesSnapshot Current { get; }
+    /// <summary>
+    /// Raised on the application thread when a preference changes.
+    /// </summary>
     event EventHandler<PlatformPreferencesSnapshot>? Changed;
 }
 internal sealed class PlatformPreferences(Application app) : IPlatformPreferences

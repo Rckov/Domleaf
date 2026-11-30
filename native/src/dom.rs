@@ -8,68 +8,117 @@ use crate::{
     string_view,
 };
 
+/// DOM access borrowed for a single callback on the engine thread.
 pub struct EngineDocument {
     access: *mut c_void,
     thread: ThreadId,
 }
 
+/// An owned array of node identifiers. Return it to the library with domleaf_nodes_free.
 #[repr(C)]
 pub struct EngineNodes {
+    /// Start of the buffer, or null for an empty view.
     pub data: *mut u64,
+    /// Number of node identifiers.
     pub length: usize,
 }
 
+/// Two coordinates in CSS pixels.
 #[repr(C)]
 pub struct EnginePoint {
+    /// Horizontal coordinate in CSS pixels.
     pub x: f64,
+    /// Vertical coordinate in CSS pixels.
     pub y: f64,
 }
 
+/// Position and extent in CSS pixels.
 #[repr(C)]
 pub struct EngineRect {
+    /// Horizontal coordinate in CSS pixels.
     pub x: f64,
+    /// Vertical coordinate in CSS pixels.
     pub y: f64,
+    /// Width in CSS pixels.
     pub width: f64,
+    /// Height in CSS pixels.
     pub height: f64,
 }
 
+/// Event snapshot borrowed for the host callback. Only default prevention can be written back.
 #[repr(C)]
 pub struct EngineEvent {
+    /// DOM event name.
     pub event_type: EngineStringView,
+    /// Logical key value.
     pub key: EngineStringView,
+    /// Physical key code.
     pub code: EngineStringView,
+    /// Text supplied by the input event.
     pub text: EngineStringView,
+    /// Reported control value.
     pub value: EngineStringView,
+    /// Original target node identifier.
     pub target: u64,
+    /// Identifier of the node handling this event.
     pub current_target: u64,
+    /// Identifier of the pointer that produced the event.
     pub pointer_id: u64,
+    /// Modifier and lock states at dispatch.
     pub modifiers: u32,
+    /// Keyboard location, distinguishing left, right and keypad keys where available.
     pub location: u32,
+    /// Device category reported for a pointer event.
     pub pointer_type: u32,
+    /// Bit mask of pressed pointer buttons.
     pub buttons: u32,
+    /// Units used for wheel deltas.
     pub delta_mode: u32,
+    /// Button associated with this event.
     pub button: i32,
+    /// Horizontal coordinate in CSS pixels relative to the viewport.
     pub client_x: f64,
+    /// Vertical coordinate in CSS pixels relative to the viewport.
     pub client_y: f64,
+    /// Horizontal coordinate in CSS pixels relative to the document.
     pub page_x: f64,
+    /// Vertical coordinate in CSS pixels relative to the document.
     pub page_y: f64,
+    /// Horizontal coordinate in CSS pixels relative to the screen.
     pub screen_x: f64,
+    /// Vertical coordinate in CSS pixels relative to the screen.
     pub screen_y: f64,
+    /// Horizontal coordinate in CSS pixels relative to the target.
     pub offset_x: f64,
+    /// Vertical coordinate in CSS pixels relative to the target.
     pub offset_y: f64,
+    /// Horizontal wheel movement in the units given by DeltaMode.
     pub delta_x: f64,
+    /// Vertical wheel movement in the units given by DeltaMode.
     pub delta_y: f64,
+    /// Normalized pointer pressure.
     pub pressure: f64,
+    /// Normalized tangential pointer pressure.
     pub tangential_pressure: f64,
+    /// Pen tilt about the horizontal axis in degrees.
     pub tilt_x: f64,
+    /// Pen tilt about the vertical axis in degrees.
     pub tilt_y: f64,
+    /// Rotation about the pen axis in degrees.
     pub twist: f64,
+    /// Pen altitude angle in radians.
     pub altitude: f64,
+    /// Pen azimuth angle in radians.
     pub azimuth: f64,
+    /// Whether a handler can suppress the default action.
     pub cancelable: u8,
+    /// Whether the default action has been suppressed.
     pub default_prevented: u8,
+    /// Whether this key event is a repeat.
     pub repeat: u8,
+    /// Whether the event occurred during text composition.
     pub is_composing: u8,
+    /// Whether this is the primary pointer for its device type.
     pub is_primary: u8,
 }
 
@@ -133,6 +182,8 @@ unsafe fn output<T>(
     Ok(())
 }
 
+/// Releases an owned array of node identifiers.
+///
 /// # Safety
 /// `value` must be an array returned by a DOM operation, freed exactly once.
 #[unsafe(no_mangle)]
@@ -142,6 +193,8 @@ pub unsafe extern "C" fn domleaf_nodes_free(value: EngineNodes) {
     }
 }
 
+/// Finds nodes matching a CSS selector.
+///
 /// # Safety
 /// The document and node belong to the active callback; input views and output must be valid.
 #[unsafe(no_mangle)]
@@ -159,6 +212,8 @@ pub unsafe extern "C" fn domleaf_dom_query(
     })
 }
 
+/// Looks up the node's parent.
+///
 /// # Safety
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
@@ -171,6 +226,8 @@ pub unsafe extern "C" fn domleaf_dom_parent(
     })
 }
 
+/// Collects the node's direct children in document order.
+///
 /// # Safety
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
@@ -183,6 +240,8 @@ pub unsafe extern "C" fn domleaf_dom_children(
     })
 }
 
+/// Reads the element tag name.
+///
 /// # Safety
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
@@ -195,6 +254,8 @@ pub unsafe extern "C" fn domleaf_dom_tag(
     })
 }
 
+/// Reads the node's text content.
+///
 /// # Safety
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
@@ -207,6 +268,8 @@ pub unsafe extern "C" fn domleaf_dom_get_text(
     })
 }
 
+/// Replaces the node's text content.
+///
 /// # Safety
 /// The document and node belong to the active callback; text must be readable.
 #[unsafe(no_mangle)]
@@ -216,6 +279,8 @@ pub unsafe extern "C" fn domleaf_dom_set_text(
     call(|| unsafe { access(document)?.set_text(node, &read_text(text)?).map_err(CallError::failure) })
 }
 
+/// Looks up an element attribute, distinguishing an absent attribute from an empty value.
+///
 /// # Safety
 /// The document and node belong to the active callback; name and both outputs must be valid.
 #[unsafe(no_mangle)]
@@ -239,6 +304,8 @@ pub unsafe extern "C" fn domleaf_dom_get_attribute(
     })
 }
 
+/// Sets or replaces an element attribute.
+///
 /// # Safety
 /// The document and node belong to the active callback; both input views must be readable.
 #[unsafe(no_mangle)]
@@ -248,6 +315,8 @@ pub unsafe extern "C" fn domleaf_dom_set_attribute(
     call(|| unsafe { access(document)?.set_attribute(node, &read_text(name)?, Some(&read_text(value)?)).map_err(CallError::failure) })
 }
 
+/// Removes an element attribute if present.
+///
 /// # Safety
 /// The document and node belong to the active callback; name must be readable.
 #[unsafe(no_mangle)]
@@ -257,6 +326,8 @@ pub unsafe extern "C" fn domleaf_dom_remove_attribute(
     call(|| unsafe { access(document)?.set_attribute(node, &read_text(name)?, None).map_err(CallError::failure) })
 }
 
+/// Creates a detached element for insertion during the current callback.
+///
 /// # Safety
 /// The document belongs to the active callback; name and output must be valid.
 #[unsafe(no_mangle)]
@@ -270,6 +341,8 @@ pub unsafe extern "C" fn domleaf_dom_create_element(
     })
 }
 
+/// Creates a detached text node for insertion during the current callback.
+///
 /// # Safety
 /// The document belongs to the active callback; text and output must be valid.
 #[unsafe(no_mangle)]
@@ -283,6 +356,8 @@ pub unsafe extern "C" fn domleaf_dom_create_text(
     })
 }
 
+/// Inserts a node before a child or appends it.
+///
 /// # Safety
 /// The document and all node ids belong to the active callback.
 #[unsafe(no_mangle)]
@@ -292,6 +367,8 @@ pub unsafe extern "C" fn domleaf_dom_insert(
     call(|| unsafe { access(document)?.insert(parent, child, before).map_err(CallError::failure) })
 }
 
+/// Removes the node and its subtree.
+///
 /// # Safety
 /// The document and node belong to the active callback.
 #[unsafe(no_mangle)]
@@ -299,6 +376,8 @@ pub unsafe extern "C" fn domleaf_dom_remove(document: *mut EngineDocument, node:
     call(|| unsafe { access(document)?.remove(node).map_err(CallError::failure) })
 }
 
+/// Moves or clears keyboard focus.
+///
 /// # Safety
 /// The document and node belong to the active callback; zero clears focus.
 #[unsafe(no_mangle)]
@@ -306,6 +385,8 @@ pub unsafe extern "C" fn domleaf_dom_focus(document: *mut EngineDocument, node: 
     call(|| unsafe { access(document)?.focus(node).map_err(CallError::failure) })
 }
 
+/// Reads the node's bounds from the most recent layout.
+///
 /// # Safety
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
@@ -320,6 +401,8 @@ pub unsafe extern "C" fn domleaf_dom_rect(
     })
 }
 
+/// Reads the current scroll offset.
+///
 /// # Safety
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
@@ -332,6 +415,8 @@ pub unsafe extern "C" fn domleaf_dom_scroll_position(
     })
 }
 
+/// Sets a scroll offset in CSS pixels.
+///
 /// # Safety
 /// The document and node belong to the active callback; zero selects the viewport.
 #[unsafe(no_mangle)]
@@ -341,6 +426,8 @@ pub unsafe extern "C" fn domleaf_dom_scroll_to(
     call(|| unsafe { access(document)?.scroll_to(node, x, y).map_err(CallError::failure) })
 }
 
+/// Scrolls the containing view to show the node.
+///
 /// # Safety
 /// The document and node belong to the active callback.
 #[unsafe(no_mangle)]

@@ -12,8 +12,13 @@ public sealed class DomleafException : Exception
         NativeErrorCode = nativeErrorCode;
     }
 
+    /// <summary>
+    /// SDK category for the failure.
+    /// </summary>
     public DomleafErrorCode Code { get; }
 
-    /// <summary>The backend's original error number, when supplied by the platform.</summary>
+    /// <summary>
+    /// The backend's original error number, when supplied by the platform.
+    /// </summary>
     public long? NativeErrorCode { get; }
 }

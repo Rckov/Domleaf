@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Weak};
 use crate::{CallError, EngineStringView, Shared, call, string_view};
 
+/// Reference-counted storage grant supplied by a picker.
 pub struct Item {
     pub(crate) engine: Weak<Shared>,
     pub(crate) grant: Arc<PathBuf>,
@@ -22,22 +23,36 @@ impl Item {
         engine.ensure_active()
     }
 }
+/// Metadata borrowed from a retained storage grant.
 #[repr(C)]
 pub struct ItemInfo {
-    pub name: EngineStringView, pub uri: EngineStringView, pub local_path: EngineStringView, pub kind: u32,
+    /// Provider or model name.
+    pub name: EngineStringView,
+    /// Provider address of the selected item.
+    pub uri: EngineStringView,
+    /// Optional local filesystem path. An empty view means unavailable.
+    pub local_path: EngineStringView,
+    /// 1 for a file, 2 for a folder.
+    pub kind: u32,
 }
+/// Acquires an additional reference to a storage item.
+///
 /// # Safety
 /// The item must be live. Each new owning reference must be released once.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_storage_item_retain(item: *const Item) {
     if !item.is_null() { unsafe { Arc::increment_strong_count(item); } }
 }
+/// Releases one reference to a storage item.
+///
 /// # Safety
 /// Releases one caller-owned reference from any thread.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_storage_item_release(item: *const Item) {
     if !item.is_null() { unsafe { Arc::decrement_strong_count(item); } }
 }
+/// Reads provider metadata. Views remain valid while the caller retains the item.
+///
 /// # Safety
 /// The output views borrow the item; copy before releasing the caller's reference.
 #[unsafe(no_mangle)]
@@ -54,6 +69,8 @@ pub unsafe extern "C" fn domleaf_storage_item_info(item: *const Item, output: *m
 pub(crate) mod stream;
 pub(crate) use stream::Stream;
 
+/// Opens a sequential stream using the item's grant. Cancellation can follow creation or truncation.
+///
 /// # Safety
 /// Submit on the item's engine UI thread. A winning result borrows a Stream during completion;
 /// retaining it gives the caller an independent reference. Mode 0 opens for reading, 1 creates

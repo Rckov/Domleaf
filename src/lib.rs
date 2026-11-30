@@ -1,3 +1,4 @@
+//! HTML pages, callback-scoped DOM access and bindings to application models.
 mod binding;
 mod controls;
 mod dom;

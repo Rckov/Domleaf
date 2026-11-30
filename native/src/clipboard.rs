@@ -17,6 +17,8 @@ unsafe fn clipboard(engine: *mut Engine, owner: u64, text: Option<EngineStringVi
     })
 }
 
+/// Reads plain text for an open window. A successful result distinguishes an absent format from empty text.
+///
 /// # Safety
 /// Submit from the engine thread with a live owner and writable output. On acceptance the
 /// engine owns the callback context. The UTF-8 result is borrowed during completion.
@@ -25,6 +27,8 @@ pub unsafe extern "C" fn domleaf_clipboard_get_text(engine: *mut Engine, owner: 
     unsafe { clipboard(engine, owner, None, callbacks, output) }
 }
 
+/// Replaces the clipboard with the supplied plain text.
+///
 /// # Safety
 /// The read operation's ownership rules apply. Text must be readable during this call only.
 #[unsafe(no_mangle)]

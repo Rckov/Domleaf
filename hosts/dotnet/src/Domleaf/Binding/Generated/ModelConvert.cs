@@ -47,6 +47,10 @@ public static class ModelConvert
     /// <summary>
     /// Converts a value to <typeparamref name="T"/>; null converts to reference and nullable types only.
     /// </summary>
+    /// <typeparam name="T">Target type of the converted value.</typeparam>
+    /// <param name="value">Value supplied by the binding.</param>
+    /// <param name="result">Receives the converted value on success.</param>
+    /// <returns>True if the value can be represented by the target type.</returns>
     public static bool TryConvert<T>(object? value, out T result)
     {
         if (value is T same)

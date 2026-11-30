@@ -2,17 +2,41 @@ use std::sync::Arc;
 use crate::{CallError, Engine, EngineStringView, Shared, call, owned, read_text, storage::Item};
 use crate::runtime::operation::{Completion, Work};
 
+/// File type label, extensions and media types borrowed on submission.
 #[repr(C)]
 pub struct Filter {
+    /// Provider or model name.
     pub name: EngineStringView,
-    pub extensions: *const EngineStringView, pub extension_count: usize,
-    pub mime_types: *const EngineStringView, pub mime_count: usize,
+    /// Array of filename extensions without leading dots.
+    pub extensions: *const EngineStringView,
+    /// Number of extension views.
+    pub extension_count: usize,
+    /// Array of MIME type views.
+    pub mime_types: *const EngineStringView,
+    /// Number of MIME type views.
+    pub mime_count: usize,
 }
+/// Options for choosing files, folders or a save destination.
 #[repr(C)]
 pub struct PickerOptions {
-    pub kind: u32, pub multiple: u8, pub overwrite: u8,
-    pub title: EngineStringView, pub filename: EngineStringView, pub extension: EngineStringView,
-    pub folder: *const Item, pub filters: *const Filter, pub filter_count: usize,
+    /// Picker kind: file, folder or save destination.
+    pub kind: u32,
+    /// Nonzero to permit multiple selections.
+    pub multiple: u8,
+    /// Nonzero to request overwrite confirmation.
+    pub overwrite: u8,
+    /// Window or dialog caption in UTF-8.
+    pub title: EngineStringView,
+    /// Initial filename offered by the save picker.
+    pub filename: EngineStringView,
+    /// Preferred filename extension.
+    pub extension: EngineStringView,
+    /// Preferred starting folder, or null.
+    pub folder: *const Item,
+    /// Borrowed array of file type filters.
+    pub filters: *const Filter,
+    /// Number of filters in the array.
+    pub filter_count: usize,
 }
 #[repr(C)]
 pub(crate) struct Items { pub(crate) data: *const *const Item, pub(crate) length: usize }
@@ -81,6 +105,8 @@ impl Options {
             filename, extension: ext, folder, filters })
     }
 }
+/// Queues a file or folder picker for the owner window.
+///
 /// # Safety
 /// Submit on the owner's UI thread. Inputs and arrays must be readable and are copied before return.
 /// Success borrows an array of item handles during completion; retain each handle that escapes.
