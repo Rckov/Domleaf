@@ -2,28 +2,60 @@ use crate::{
     EngineAttribute, EngineBytes, EngineHostCallbacks, EngineStringView, EngineValue,
     EngineWindowOptions, EngineEvent, EngineNodes, EnginePoint, EngineRect,
 };
-use std::mem::{offset_of, size_of};
+use std::mem::{align_of, offset_of, size_of};
 
 #[test]
 fn windows_x64_c_layout() {
-    assert_eq!(size_of::<EngineBytes>(), 16);
-    assert_eq!(size_of::<EngineStringView>(), 16);
-    assert_eq!(size_of::<EngineValue>(), 48);
-    assert_eq!(offset_of!(EngineValue, integer), 8);
-    assert_eq!(offset_of!(EngineValue, text), 24);
-    assert_eq!(offset_of!(EngineValue, object), 40);
-    assert_eq!(size_of::<EngineAttribute>(), 32);
-    assert_eq!(size_of::<EngineWindowOptions>(), 56);
-    assert_eq!(offset_of!(EngineWindowOptions, icon_path), 40);
-    assert_eq!(size_of::<EngineHostCallbacks>(), 152);
-    assert_eq!(size_of::<EngineEvent>(), 272);
-    assert_eq!(offset_of!(EngineEvent, target), 80);
-    assert_eq!(offset_of!(EngineEvent, modifiers), 104);
-    assert_eq!(offset_of!(EngineEvent, client_x), 128);
-    assert_eq!(offset_of!(EngineEvent, cancelable), 264);
-    assert_eq!(size_of::<EngineNodes>(), 16);
-    assert_eq!(size_of::<EnginePoint>(), 16);
-    assert_eq!(size_of::<EngineRect>(), 32);
+    macro_rules! layout {
+        ($type:ty, $size:expr, $alignment:expr, $($field:ident = $offset:expr,)+) => {
+            assert_eq!(size_of::<$type>(), $size, stringify!($type));
+            assert_eq!(align_of::<$type>(), $alignment, stringify!($type));
+            $(assert_eq!(offset_of!($type, $field), $offset, stringify!($field));)+
+        };
+    }
+
+    layout!(EngineBytes, 16, 8,
+        data = 0, length = 8,
+    );
+    layout!(EngineStringView, 16, 8,
+        data = 0, length = 8,
+    );
+    layout!(EngineValue, 48, 8,
+        kind = 0, boolean = 4, integer = 8, number = 16, text = 24, object = 40,
+    );
+    layout!(EngineAttribute, 32, 8,
+        name = 0, value = 16,
+    );
+    layout!(EngineNodes, 16, 8,
+        data = 0, length = 8,
+    );
+    layout!(EnginePoint, 16, 8,
+        x = 0, y = 8,
+    );
+    layout!(EngineRect, 32, 8,
+        x = 0, y = 8, width = 16, height = 24,
+    );
+    layout!(EngineWindowOptions, 56, 8,
+        title = 0, width = 16, height = 20, min_width = 24, min_height = 28, chrome = 32,
+        resizable = 36, maximized = 37, icon_path = 40,
+    );
+    layout!(EngineHostCallbacks, 152, 8,
+        user_data = 0, get_property = 8, set_property = 16, can_execute = 24,
+        execute = 32, convert = 40, list_length = 48, list_item = 56, display = 64,
+        equals = 72, create_component = 80, retain = 88, release = 96,
+        error_message = 104, load_resource = 112, report = 120, dispatch_posted = 128,
+        window_closed = 136, update_dom = 144,
+    );
+    layout!(EngineEvent, 272, 8,
+        event_type = 0, key = 16, code = 32, text = 48, value = 64, target = 80,
+        current_target = 88, pointer_id = 96, modifiers = 104, location = 108,
+        pointer_type = 112, buttons = 116, delta_mode = 120, button = 124, client_x = 128,
+        client_y = 136, page_x = 144, page_y = 152, screen_x = 160, screen_y = 168,
+        offset_x = 176, offset_y = 184, delta_x = 192, delta_y = 200, pressure = 208,
+        tangential_pressure = 216, tilt_x = 224, tilt_y = 232, twist = 240,
+        altitude = 248, azimuth = 256, cancelable = 264, default_prevented = 265,
+        repeat = 266, is_composing = 267, is_primary = 268,
+    );
 }
 
 #[test]
