@@ -141,6 +141,7 @@ internal static partial class PickerProbe
         try
         {
             Stream? survivor = null;
+            Stream? survivingWriter = null;
             IStorageFile? kept = null;
             Exception? failure = null;
             using (var app = new Application(new Assets()))
@@ -193,6 +194,7 @@ internal static partial class PickerProbe
                         if (PostMessage(panel, 0x10, 0, 0) == 0 || (await cancel).Count != 0)
                             throw new InvalidDataException("User dismissal");
                         survivor = await kept.OpenReadAsync();
+                        survivingWriter = await selected.OpenWriteAsync(StorageWriteMode.Append);
                         var folders = owner.Dialogs.OpenFoldersAsync(new FolderOpenOptions { Title = title + " folder" });
                         await Task.Run(() => Select(title + " folder", directory.FullName));
                         using var folder = (await folders).Single();
@@ -253,14 +255,17 @@ internal static partial class PickerProbe
                 app.Run();
             }
             if (failure != null) throw new InvalidDataException("Windows storage integration", failure);
-            if (survivor == null || kept == null) throw new TimeoutException("Storage GUI integration");
+            if (survivor == null || survivingWriter == null || kept == null) throw new TimeoutException("Storage GUI integration");
             try { kept.OpenReadAsync(); throw new InvalidDataException("Open after application disposal"); }
             catch (ObjectDisposedException) {}
             kept.Dispose();
             using (survivor)
+            using (survivingWriter)
             {
+                survivingWriter.WriteAsync(new byte[] { 5 }).AsTask().GetAwaiter().GetResult();
+                survivingWriter.FlushAsync().GetAwaiter().GetResult();
                 byte[] data = new byte[8];
-                if (survivor.Read(data) != 4 || !data.AsSpan(0, 4).SequenceEqual(new byte[] { 1, 2, 3, 4 }))
+                if (survivor.Read(data) != 5 || !data.AsSpan(0, 5).SequenceEqual(new byte[] { 1, 2, 3, 4, 5 }))
                     throw new InvalidDataException("Stream failed after application and item disposal");
             }
             Console.WriteLine("PASS real COM Unicode file/open/save, dismissal, storage modes, EOF and independent stream lifetime");
