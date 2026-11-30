@@ -54,6 +54,9 @@
     <ClCompile Include="src\model.cpp" />
     <ClCompile Include="src\property_model.cpp" />
     <ClInclude Include="include\domleaf\application.hpp" />
+    <ClInclude Include="include\domleaf\diagnostics.hpp" />
+    <ClInclude Include="include\domleaf\model.hpp" />
+    <ClInclude Include="include\domleaf\window.hpp" />
     <ClInclude Include="include\domleaf\property_model.hpp" />
     <ClInclude Include="include\domleaf\detail\property_value.hpp" />
   </ItemGroup>

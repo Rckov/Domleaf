@@ -1,4 +1,5 @@
-#include <domleaf/application.hpp>
+#include <domleaf/diagnostics.hpp>
+#include <domleaf/model.hpp>
 
 #include <utility>
 
