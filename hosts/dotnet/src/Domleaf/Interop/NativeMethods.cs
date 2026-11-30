@@ -1,4 +1,6 @@
-﻿using System.Runtime.CompilerServices;
+using Domleaf.Windowing;
+using Domleaf.Dom;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 [assembly: DisableRuntimeMarshalling]
@@ -15,6 +17,9 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "domleaf_last_error_message")]
     internal static partial NativeBytes LastErrorMessage();
 
+    [LibraryImport(Library, EntryPoint = "domleaf_last_native_error")]
+    internal static partial byte LastNativeError(long* code);
+
     [LibraryImport(Library, EntryPoint = "domleaf_bytes_free")]
     internal static partial void FreeBytes(NativeBytes bytes);
 
@@ -27,14 +32,24 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "domleaf_window_open")]
     internal static partial uint OpenWindow(
         nint engine,
-        NativeStringView html,
         NativeStringView uri,
         ulong root,
         NativeWindowOptions* options,
         ulong* output);
 
-    [LibraryImport(Library, EntryPoint = "domleaf_window_close")]
-    internal static partial uint CloseWindow(nint engine, ulong window);
+    [LibraryImport(Library, EntryPoint = "domleaf_window_set_title")]
+    internal static partial uint SetWindowTitle(nint engine, ulong id, NativeStringView title);
+    [LibraryImport(Library, EntryPoint = "domleaf_window_resize")]
+    internal static partial uint ResizeWindow(nint engine, ulong id, double width, double height);
+    [LibraryImport(Library, EntryPoint = "domleaf_window_set_state")]
+    internal static partial uint SetWindowState(nint engine, ulong id, uint state);
+
+    [LibraryImport(Library, EntryPoint = "domleaf_window_request_close")]
+    internal static partial uint RequestClose(nint engine, ulong window, NativeCompletion callbacks, ulong* operation);
+    [LibraryImport(Library, EntryPoint = "domleaf_request_exit")]
+    internal static partial uint RequestExit(nint engine, NativeCompletion callbacks, ulong* operation);
+    [LibraryImport(Library, EntryPoint = "domleaf_window_vote")]
+    internal static partial uint Vote(nint engine, ulong window, ulong ticket, byte allow);
 
     [LibraryImport(Library, EntryPoint = "domleaf_run")]
     internal static partial uint Run(nint engine);
@@ -52,7 +67,7 @@ internal static unsafe partial class NativeMethods
     internal static partial void FreeNodes(NativeNodes nodes);
 
     [LibraryImport(Library, EntryPoint = "domleaf_window_update_dom")]
-    internal static partial uint UpdateDom(nint engine, ulong window, ulong request);
+    internal static partial uint UpdateDom(nint engine, ulong window, NativeCompletion completion, ulong* operation);
 
     [LibraryImport(Library, EntryPoint = "domleaf_dom_query")]
     internal static partial uint DomQuery(nint document, ulong root, NativeStringView selector, byte firstOnly, NativeNodes* output);

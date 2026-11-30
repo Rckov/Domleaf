@@ -1,4 +1,6 @@
-﻿using System.Collections.ObjectModel;
+using Domleaf.Binding;
+using Domleaf.Threading;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Windows.Input;
 using Domleaf;
@@ -6,7 +8,7 @@ using Domleaf;
 namespace StarterApp._1;
 
 [BindableModel]
-internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChanged, ICommand
+internal sealed partial class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChanged, ICommand
 {
     private bool _loading;
 
@@ -23,6 +25,8 @@ internal sealed class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChan
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Folder)));
         }
     } = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+    internal void Report(string diagnostic) => Status = diagnostic;
 
     public string Status
     {

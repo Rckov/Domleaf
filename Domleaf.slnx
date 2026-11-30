@@ -9,6 +9,7 @@
   </Folder>
   <Folder Name="/docs/">
     <File Path="docs/MARKUP.md" />
+    <Project Path="docs/handbook/Handbook.csproj" />
   </Folder>
   <Folder Name="/hosts/">
     <Project Path="hosts/cpp/DomleafCpp.vcxproj" Id="077bbd1c-819c-492d-af17-f2c95ef75a7d" />

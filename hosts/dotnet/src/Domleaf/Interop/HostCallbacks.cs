@@ -1,4 +1,7 @@
-﻿using System.Collections;
+using Domleaf.Windowing;
+using Domleaf.Dom;
+using Domleaf.Threading;
+using System.Collections;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows.Input;
@@ -6,9 +9,6 @@ using Domleaf.Binding;
 
 namespace Domleaf.Interop;
 
-/// <summary>
-/// Answers the callbacks of the engine on behalf of an application.
-/// </summary>
 internal sealed unsafe class HostCallbacks(Application application) : IDisposable
 {
     private const byte Success = 1;
@@ -37,11 +37,18 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         LoadResource = &LoadResource,
         Report = &Report,
         DispatchPosted = &DispatchPosted,
-        WindowClosed = &WindowClosed,
-        UpdateDom = &UpdateDom,
+        WindowEvent = &WindowEvent,
     };
 
     public void Dispose() => _values.Dispose();
+
+    [UnmanagedCallersOnly]
+    internal static void PreferencesChanged(nint context, NativePreferences value)
+    {
+        var host = From(context);
+        try { host._application.PlatformPreferences.Notify(value.Snapshot()); }
+        catch (Exception error) { host._application.Fail(error); }
+    }
 
     private ObjectRegistry Objects => _application.Objects;
 
@@ -62,7 +69,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
             string property = ValueMarshaller.Decode(name);
             if (!ModelAccessors.For(model).TryGet(property, out object? value))
             {
-                throw new InvalidOperationException($"'{model.GetType()}' has no readable property '{property}'.");
+                return host.Fail(new MissingMemberException(model.GetType().FullName, property), Diagnostics.DiagnosticCode.MissingProperty, property);
             }
 
             *result = host._values.ToNative(value);
@@ -70,7 +77,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            return host.Fail(exception, Diagnostics.DiagnosticCode.BindingReadFailed, property: ValueMarshaller.Decode(name));
         }
     }
 
@@ -89,7 +96,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            return host.Fail(exception, Diagnostics.DiagnosticCode.BindingWriteFailed, property: ValueMarshaller.Decode(name));
         }
     }
 
@@ -105,7 +112,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            return host.Fail(exception, Diagnostics.DiagnosticCode.CommandFailed);
         }
     }
 
@@ -175,7 +182,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            return host.Fail(exception, Diagnostics.DiagnosticCode.ConversionFailed);
         }
     }
 
@@ -190,7 +197,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            return host.Fail(exception, Diagnostics.DiagnosticCode.BindingReadFailed);
         }
     }
 
@@ -206,7 +213,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            return host.Fail(exception, Diagnostics.DiagnosticCode.BindingReadFailed);
         }
     }
 
@@ -225,7 +232,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            return host.Fail(exception, Diagnostics.DiagnosticCode.ConversionFailed);
         }
     }
 
@@ -240,7 +247,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            return host.Fail(exception, Diagnostics.DiagnosticCode.BindingReadFailed);
         }
     }
 
@@ -268,7 +275,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            return host.Fail(exception, Diagnostics.DiagnosticCode.BindingReadFailed);
         }
     }
 
@@ -316,7 +323,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
         catch (Exception exception)
         {
-            return host.Fail(exception);
+            return host.Fail(exception, Diagnostics.DiagnosticCode.ResourceFailed, resource: ValueMarshaller.Decode(uri));
         }
     }
 
@@ -335,12 +342,12 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static void WindowClosed(nint userData, ulong window)
+    private static void WindowEvent(nint userData, ulong window, uint kind, NativeStringView detail, double width, double height, uint state, ulong ticket)
     {
         HostCallbacks host = From(userData);
         try
         {
-            host._application.OnWindowClosed(window);
+            host._application.OnWindowEvent(window, kind, ValueMarshaller.Decode(detail), new Size(width, height), (Windowing.WindowState)state, ticket);
         }
         catch (Exception exception)
         {
@@ -349,12 +356,17 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static void UpdateDom(nint userData, ulong request, nint document)
+    private static void Report(nint userData, NativeDiagnostic* problem)
     {
         HostCallbacks host = From(userData);
         try
         {
-            host._application.OnUpdateDom(request, document);
+            static string? Optional(NativeStringView view) => view.Length == 0 ? null : ValueMarshaller.Decode(view);
+            host._application.Report(new Diagnostics.DomleafDiagnostic(problem->Code, problem->Severity,
+                ValueMarshaller.Decode(problem->Message), problem->WindowId == 0 ? null : problem->WindowId,
+                Optional(problem->ResourceUri), Optional(problem->ComponentUri), Optional(problem->BindingExpression),
+                Optional(problem->PropertyPath), problem->OperationId == 0 ? null : problem->OperationId,
+                problem->HasNativeError == 0 ? null : problem->NativeErrorCode));
         }
         catch (Exception exception)
         {
@@ -362,22 +374,18 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
     }
 
-    [UnmanagedCallersOnly]
-    private static void Report(nint userData, NativeStringView problem)
+    private byte Fail(Exception exception, Diagnostics.DiagnosticCode code = Diagnostics.DiagnosticCode.InternalFailure,
+        string? property = null, string? resource = null)
     {
-        HostCallbacks host = From(userData);
         try
         {
-            host._application.Report(ValueMarshaller.Decode(problem));
+            _application.Report(new Diagnostics.DomleafDiagnostic(code, Diagnostics.DiagnosticSeverity.Error,
+                exception.Message, ResourceUri: resource, PropertyPath: property, OriginalException: exception));
         }
-        catch (Exception exception)
+        catch (Exception diagnosticHandlerError)
         {
-            host._application.Fail(exception);
+            _application.Fail(diagnosticHandlerError);
         }
-    }
-
-    private byte Fail(Exception exception)
-    {
         _error = exception.Message;
         return Failure;
     }

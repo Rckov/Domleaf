@@ -1,4 +1,4 @@
-﻿namespace Domleaf;
+namespace Domleaf.Binding;
 
 /// <summary>
 /// Initial string attributes of the element a component model is created for.
@@ -13,6 +13,8 @@ public sealed class ComponentContext
     /// <summary>
     /// Returns the value of an attribute, or null when the element has none; names ignore case.
     /// </summary>
+    /// <param name="name">Attribute name.</param>
+    /// <returns>The attribute text, or null if the attribute is absent.</returns>
     public string? GetAttribute(string name) =>
         _attributes.TryGetValue(name, out string? value) ? value : null;
 }

@@ -1,4 +1,8 @@
-﻿using Domleaf.Handbook.Localization;
+using Domleaf.Windowing;
+using Domleaf.Dom;
+using Domleaf.Resources;
+using Domleaf.Threading;
+using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;
 
 namespace Domleaf.Handbook.Services;
@@ -21,7 +25,7 @@ internal class TopicCatalog
                 "tree-view tree-item tree-toggle aria-expanded ProjectEntry children Roots дерево иерархия файлы",
                 "<tree-view"),
             new(ui, "Input", "Data", "bind:value",
-                "input text ввод редактирование two-way двусторонняя привязка INotifyPropertyChanged PropertyModel",
+                "input text ввод редактирование two-way двусторонняя привязка INotifyPropertyChanged ObservableModel",
                 "<input"),
             new(ui, "Condition", "Data", "template if",
                 "bind:checked checkbox boolean template if видимость условие флаг",
@@ -42,7 +46,7 @@ internal class TopicCatalog
                 "async dispatcher post поток очередь фоновые операции",
                 "<button"),
             new(ui, "Window", "ApplicationGroup", "Application",
-                "show Run Quit Close close quit WindowOptions DataContext ресурсы жизненный цикл ошибки диагностика ProblemReported on_problem WindowChrome.Custom WindowChrome::custom data-window-drag data-window-action minimize maximize close рамка окна заголовок chrome title bar 窗框 标题栏"),
+                "show Run Quit Close close quit WindowOptions DataContext ресурсы жизненный цикл ошибки диагностика DiagnosticReported on_diagnostic WindowChrome.Custom WindowChrome::custom data-window-drag data-window-action minimize maximize close рамка окна заголовок chrome title bar 窗框 标题栏"),
             new(ui, "Resources", "ApplicationGroup", "memory:/",
                 "IResourceProvider EmbeddedResourceProvider ResourceLoader RCDATA csproj rc css link stylesheet memory"),
         ];

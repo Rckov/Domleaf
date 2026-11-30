@@ -1,4 +1,5 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using Domleaf.Binding;
+using CommunityToolkit.Mvvm.ComponentModel;
 using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;
 using Domleaf.Handbook.Services.Interfaces;

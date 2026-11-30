@@ -1,4 +1,4 @@
-namespace Domleaf;
+﻿namespace Domleaf;
 
 /// <summary>
 /// A width and height in CSS pixels.

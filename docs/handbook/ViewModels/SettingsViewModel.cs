@@ -1,4 +1,5 @@
-﻿using System.Runtime.CompilerServices;
+using Domleaf.Binding;
+using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;

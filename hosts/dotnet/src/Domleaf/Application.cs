@@ -1,4 +1,8 @@
-﻿using System.Reflection;
+using Domleaf.Windowing;
+using Domleaf.Dom;
+using Domleaf.Resources;
+using Domleaf.Threading;
+using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -15,18 +19,16 @@ public sealed class Application : IDisposable
     private readonly Dictionary<string, Func<object?, object?>> _converters = [with(StringComparer.Ordinal)];
     private readonly Dictionary<string, Func<ComponentContext, object>> _components = [with(StringComparer.OrdinalIgnoreCase)];
     private readonly Dictionary<ulong, Window> _windows = [];
-    private readonly Dictionary<ulong, Action<Document>> _domUpdates = [];
-    private ulong _lastDomRequest;
     private readonly HostCallbacks _callbacks;
     private readonly GCHandle _handle;
     private readonly NativeCore _core;
     private ExceptionDispatchInfo? _failure;
+    private bool _runCalled;
     private bool _running;
-    private readonly HashSet<Window> _openingWindows = [];
     private bool _disposing;
-    private bool _ended;
-    private bool _stopping;
-    private bool _disposed;
+    private volatile bool _ended;
+    private volatile bool _stopping;
+    private volatile bool _disposed;
 
     /// <summary>
     /// Creates an application on the main UI thread (STA on Windows), reading embedded resources from the entry assembly.
@@ -43,7 +45,8 @@ public sealed class Application : IDisposable
     /// <summary>
     /// Creates the application on the calling thread, which becomes its UI thread.
     /// </summary>
-    /// <exception cref="InvalidOperationException">On Windows the calling thread must be a single-threaded apartment. On other desktop platforms create the application on the process main thread.</exception>
+    /// <param name="resources">Provider for the application's pages and assets.</param>
+    /// <exception cref="InvalidOperationException">The calling Windows thread is not in a single-threaded apartment.</exception>
     /// <exception cref="DomleafException">The process already created an application.</exception>
     public Application(IResourceProvider resources)
     {
@@ -55,6 +58,8 @@ public sealed class Application : IDisposable
         }
 
         Resources = resources;
+        Desktop = new global::Domleaf.Desktop.DesktopIntegration(this);
+        PlatformPreferences = new(this);
         Dispatcher = new Dispatcher();
         Objects = new ObjectRegistry(Dispatcher);
         _callbacks = new HostCallbacks(this);
@@ -76,12 +81,30 @@ public sealed class Application : IDisposable
     /// <summary>
     /// Raised on the UI thread for a binding that failed or a file that did not load.
     /// </summary>
-    public event EventHandler<string>? ProblemReported;
+    public event EventHandler<Diagnostics.DomleafDiagnostic>? DiagnosticReported;
 
+    /// <summary>
+    /// Schedules work on the application thread.
+    /// </summary>
     public Dispatcher Dispatcher { get; }
 
-    /// <summary>Queries currently available services on the UI thread. Cancellation or application
-    /// shutdown ends the wait with a canceled task. The snapshot describes this engine only.</summary>
+    /// <summary>
+    /// Access to the platform's URI and storage-item handlers.
+    /// </summary>
+    public global::Domleaf.Desktop.IDesktopIntegration Desktop { get; }
+    internal global::Domleaf.Desktop.PlatformPreferences PlatformPreferences { get; }
+    /// <summary>
+    /// Current platform preferences and change notifications.
+    /// </summary>
+    public global::Domleaf.Desktop.IPlatformPreferences Preferences => PlatformPreferences;
+    internal void WatchPreferences(bool watch) => GetActiveCore().WatchPreferences(GCHandle.ToIntPtr(_handle), watch);
+
+    /// <summary>
+    /// Queries currently available services on the UI thread. Cancellation or application
+    /// shutdown ends the wait with a canceled task. The snapshot describes this engine only.
+    /// </summary>
+    /// <param name="cancellationToken">Token that cancels the pending operation.</param>
+    /// <returns>Completes with availability at the time of the query.</returns>
     public Task<Desktop.PlatformCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
     {
         VerifyActive();
@@ -95,6 +118,8 @@ public sealed class Application : IDisposable
     /// <summary>
     /// Registers a converter that pages apply with <c>{Value | name}</c>; a name registers once. Call on the UI thread before the message loop ends.
     /// </summary>
+    /// <param name="name">Converter name used in markup.</param>
+    /// <param name="converter">Function that converts the bound value.</param>
     /// <exception cref="ArgumentException">A converter with the name is already registered.</exception>
     public void AddConverter(string name, Func<object?, object?> converter)
     {
@@ -105,8 +130,11 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>
-    /// Registers the factory of the model bound to each element with the tag; tags ignore case and register once. Call on the UI thread before the message loop ends.
+    /// Registers a model factory for a component tag. Register each tag once on the UI thread
+    /// before the message loop ends. Tag matching ignores case.
     /// </summary>
+    /// <param name="tag">Component tag used in markup.</param>
+    /// <param name="factory">Creates a model for the component instance.</param>
     /// <exception cref="ArgumentException">A component with the tag is already registered.</exception>
     public void AddComponent(string tag, Func<ComponentContext, object> factory)
     {
@@ -117,48 +145,33 @@ public sealed class Application : IDisposable
     }
 
     /// <summary>
-    /// Opens a window; call it on the UI thread before the message loop ends.
+    /// Queues creation on the UI thread. WaitForOpenAsync observes native creation
+    /// and reports resource or platform errors after submission.
     /// </summary>
-    /// <exception cref="FileNotFoundException">The resource provider has no such page.</exception>
-    /// <exception cref="InvalidOperationException">The window is open or opening, the call is not on the UI thread or the message loop has ended.</exception>
-    public void Show(Window window)
+    /// <param name="options">Settings for this request.</param>
+    /// <returns>A handle to the pending window. Wait for opening before using its native state.</returns>
+    public Window OpenWindow(WindowOptions options)
     {
-        ArgumentNullException.ThrowIfNull(window);
         VerifyActive();
-        if (window.IsOpen || !_openingWindows.Add(window))
+        ArgumentNullException.ThrowIfNull(options);
+        ArgumentException.ThrowIfNullOrWhiteSpace(options.Page);
+        ArgumentNullException.ThrowIfNull(options.Title);
+        if (!Enum.IsDefined(options.InitialState) || !Enum.IsDefined(options.Chrome))
+            throw new ArgumentOutOfRangeException(nameof(options));
+        if (options.Owner is {} owner)
         {
-            throw new InvalidOperationException("The window is already open or opening.");
+            if (owner.OpenApplication != this) throw new ArgumentException("The owner belongs to another application.", nameof(options));
+            if (owner.Lifecycle != WindowLifecycle.Open) throw new InvalidOperationException("The owner must be open.");
         }
 
-        try
-        {
-            ShowWindow(window);
-        }
-        finally
-        {
-            _openingWindows.Remove(window);
-        }
-    }
-
-    private void ShowWindow(Window window)
-    {
+        Window window = new(this, options);
         string path = window.Page.Replace('\\', '/').TrimStart('/');
-        if (!Resources.TryLoad(path, out ReadOnlyMemory<byte> content))
-        {
-            throw new FileNotFoundException($"Page '{path}' was not found.", path);
-        }
-
-        ReadOnlySpan<byte> bytes = content.Span;
-        if (bytes.StartsWith(Encoding.UTF8.Preamble))
-        {
-            bytes = bytes[Encoding.UTF8.Preamble.Length..];
-        }
-
+        _windows.EnsureCapacity(checked(_windows.Count + 1));
         ulong root = window.DataContext is null ? 0 : Objects.Add(window.DataContext);
         ulong id;
         try
         {
-            id = _core.OpenWindow(bytes, ResourceAddress.For(path), root, window);
+            id = _core.OpenWindow(ResourceAddress.For(path), root, options);
         }
         catch
         {
@@ -170,19 +183,22 @@ public sealed class Application : IDisposable
             throw;
         }
 
-        window.Open(this, id);
+        window.SetId(id);
         _windows.Add(id, window);
+        return window;
     }
 
     /// <summary>
     /// Runs until no windows or queued requests remain, Quit is requested, or a failure ends the loop, then closes the windows still open.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The call is not on the UI thread, Show or Run is active, or the message loop has already run.</exception>
+    /// <exception cref="InvalidOperationException">The caller is on another thread or the application has already entered its message loop.</exception>
     /// <exception cref="Exception">The first exception thrown by a command, posted work or an event handler.</exception>
     public void Run()
     {
-        VerifyActive();
-        VerifyNotRunning();
+        ObjectDisposedException.ThrowIf(_disposed || _disposing, this);
+        Dispatcher.VerifyAccess();
+        if (_runCalled) throw new InvalidOperationException("The message loop can run once.");
+        _runCalled = true;
         _running = true;
         SynchronizationContext? previous = SynchronizationContext.Current;
         SynchronizationContext.SetSynchronizationContext(Dispatcher.Context);
@@ -219,12 +235,13 @@ public sealed class Application : IDisposable
         _stopping = true;
         Dispatcher.Stop();
         _core.Quit();
+        if (!_running) End()?.Throw();
     }
 
     /// <summary>
     /// Ends the message loop if it has not ended and releases the engine; call it on the UI thread.
     /// </summary>
-    /// <exception cref="InvalidOperationException">The call is not on the UI thread or Show or Run is active.</exception>
+    /// <exception cref="InvalidOperationException">The caller is on another thread or the message loop is active.</exception>
     public void Dispose()
     {
         if (_disposed || _disposing)
@@ -250,7 +267,7 @@ public sealed class Application : IDisposable
         }
     }
 
-    internal NativeCore GetClipboardCore()
+    internal NativeCore GetActiveCore()
     {
         VerifyActive();
         return _core;
@@ -258,45 +275,11 @@ public sealed class Application : IDisposable
 
 
 
-    internal void Close(Window window)
-    {
-        Dispatcher.VerifyAccess();
-        _core.CloseWindow(window.Id);
-    }
-
-    internal void UpdateDom(Window window, Action<Document> update)
-    {
-        VerifyActive();
-        ulong request = checked(++_lastDomRequest);
-        _domUpdates.Add(request, update);
-        try
-        {
-            _core.UpdateDom(window.Id, request);
-        }
-        catch
-        {
-            _domUpdates.Remove(request);
-            throw;
-        }
-    }
-
-    internal void OnUpdateDom(ulong request, nint handle)
-    {
-        if (!_domUpdates.Remove(request, out Action<Document>? update) || handle == 0)
-        {
-            return;
-        }
-
-        Document document = new(handle);
-        try
-        {
-            update(document);
-        }
-        finally
-        {
-            document.End();
-        }
-    }
+    /// <summary>
+    /// Requests graceful exit on the UI thread. A veto returns false. Forced shutdown cancels the task.
+    /// </summary>
+    /// <returns>Completes with true if the exit commits, or false if a window vetoes it.</returns>
+    public Task<bool> RequestExitAsync() => GetActiveCore().RequestExit();
 
     internal object? Convert(string name, object? value) => _converters.TryGetValue(name, out Func<object?, object?>? converter)
         ? converter(value)
@@ -305,17 +288,31 @@ public sealed class Application : IDisposable
     internal object? CreateComponent(string tag, ComponentContext context) =>
         _components.TryGetValue(tag, out Func<ComponentContext, object>? factory) ? factory(context) : null;
 
-    internal void OnWindowClosed(ulong id)
+    internal void OnWindowEvent(ulong id, uint kind, string detail, Size size, WindowState state, ulong ticket)
     {
-        if (!_windows.Remove(id, out Window? window))
+        if (!_windows.TryGetValue(id, out Window? window))
         {
             throw new InvalidOperationException($"Window {id} does not belong to this application.");
         }
 
-        window.OnClosed();
+        if (kind == 5) { window.OnClosePending(); return; }
+        if (kind == 6) { window.OnClosing(ticket); return; }
+        if (kind == 7) { window.OnVetoed(); return; }
+        if (kind == 4) { window.OnSnapshot(size, state); return; }
+        if (kind == 1)
+        {
+            window.OnSnapshot(size, state);
+            window.OnOpened();
+            return;
+        }
+
+        _windows.Remove(id);
+        if (kind == 3) window.OnFailed(detail);
+        else if (kind == 2) window.OnClosed(CancellationReason.OwnerClosed);
+        else throw new InvalidDataException($"Unknown window event {kind}.");
     }
 
-    internal void Report(string problem) => ProblemReported?.Invoke(this, problem);
+    internal void Report(Diagnostics.DomleafDiagnostic diagnostic) => DiagnosticReported?.Invoke(this, diagnostic);
 
     /// <summary>
     /// Ends the message loop so that <see cref="Run"/> rethrows the exception.
@@ -331,6 +328,14 @@ public sealed class Application : IDisposable
         }
     }
 
+    internal void VerifyWaitActive()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (_stopping || _ended) throw new InvalidOperationException("The message loop has ended.");
+    }
+
+    internal bool Stopping => _stopping || _ended;
+
     private void VerifyActive()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -343,9 +348,9 @@ public sealed class Application : IDisposable
 
     private void VerifyNotRunning()
     {
-        if (_running || _openingWindows.Count != 0)
+        if (_running)
         {
-            throw new InvalidOperationException("Wait for Show and Run to return before running or disposing the application.");
+            throw new InvalidOperationException("Wait for Run to return before running or disposing the application.");
         }
     }
 
@@ -357,8 +362,8 @@ public sealed class Application : IDisposable
         }
 
         _ended = true;
+        PlatformPreferences.Stop();
         Dispatcher.Stop();
-        _domUpdates.Clear();
         Window[] open = [.. _windows.Values];
         _windows.Clear();
         ExceptionDispatchInfo? failure = null;

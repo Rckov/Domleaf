@@ -1,4 +1,5 @@
-﻿using System.ComponentModel;
+using Domleaf.Binding;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Domleaf.Handbook.Models;

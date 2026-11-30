@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
@@ -17,9 +17,9 @@ namespace Domleaf.Generators;
 [Generator]
 public sealed class ModelAccessorGenerator : IIncrementalGenerator
 {
-    private const string AttributeName = "Domleaf.BindableModelAttribute";
+    private const string AttributeName = "Domleaf.Binding.BindableModelAttribute";
 
-    private static readonly SymbolDisplayFormat s_propertyTypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
+    internal static readonly SymbolDisplayFormat PropertyTypeFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
 
     private static readonly Lazy<string> s_accessorTemplate = new(static () =>
@@ -38,6 +38,10 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         DiagnosticSeverity.Error,
         true);
 
+    /// <summary>
+    /// Configures the compiler to generate accessors for bindable models.
+    /// </summary>
+    /// <param name="context">Context supplied by the C# compiler.</param>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         IncrementalValuesProvider<ModelInfo> models = context.SyntaxProvider.ForAttributeWithMetadataName(
@@ -60,11 +64,9 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
 
         Compilation compilation = syntax.SemanticModel.Compilation;
         INamedTypeSymbol? obsoleteAttribute = compilation.GetTypeByMetadataName("System.ObsoleteAttribute");
-        INamedTypeSymbol? observable = compilation.GetTypeByMetadataName("CommunityToolkit.Mvvm.ComponentModel.ObservablePropertyAttribute");
-        INamedTypeSymbol? relay = compilation.GetTypeByMetadataName("CommunityToolkit.Mvvm.Input.RelayCommandAttribute");
-        INamedTypeSymbol? task = compilation.GetTypeByMetadataName("System.Threading.Tasks.Task");
+        ToolkitModelDiscovery toolkit = new(compilation);
         HashSet<string> names = new(StringComparer.Ordinal);
-        List<PropertyInfo> properties = [];
+        List<DiscoveredProperty> properties = [];
         for (INamedTypeSymbol? current = type;
             current is not null && current.SpecialType != SpecialType.System_Object;
             current = current.BaseType)
@@ -76,14 +78,14 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
                 {
                     bool canWrite = property.SetMethod is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false } setter
                         && !IsObsoleteError(setter, obsoleteAttribute);
-                    properties.Add(new PropertyInfo(
+                    properties.Add(new DiscoveredProperty(
                         property.Name,
                         property.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                        canWrite ? property.Type.ToDisplayString(s_propertyTypeFormat) : null));
+                        canWrite ? property.Type.ToDisplayString(PropertyTypeFormat) : null));
                 }
                 else if (member is IFieldSymbol or IMethodSymbol && member.DeclaringSyntaxReferences.Length != 0)
                 {
-                    foreach (PropertyInfo generated in ToolkitProperties(member, observable, relay, task, compilation))
+                    foreach (DiscoveredProperty generated in toolkit.Properties(member))
                     {
                         if (names.Add(generated.Name))
                         {
@@ -98,7 +100,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         string namespaceName = type.ContainingNamespace.IsGlobalNamespace
             ? string.Empty
             : type.ContainingNamespace.ToDisplayString();
-        return new ModelInfo(namespaceName, type.Name, displayName, new EquatableArray<PropertyInfo>([.. properties]), null);
+        return new ModelInfo(namespaceName, type.Name, displayName, new EquatableArray<DiscoveredProperty>([.. properties]), null);
     }
 
     private static bool IsObsoleteError(ISymbol symbol, INamedTypeSymbol? obsoleteAttribute)
@@ -112,100 +114,6 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             }
         }
 
-        return false;
-    }
-
-    private static IEnumerable<PropertyInfo> ToolkitProperties(
-        ISymbol member, INamedTypeSymbol? observable, INamedTypeSymbol? relay, INamedTypeSymbol? task, Compilation compilation)
-    {
-        foreach (AttributeData attribute in member.GetAttributes())
-        {
-            if (attribute.AttributeClass is not { } attributeType)
-            {
-                continue;
-            }
-
-            if (member is IFieldSymbol { IsStatic: false } field && SymbolEqualityComparer.Default.Equals(attributeType, observable))
-            {
-                string name = field.Name.StartsWith("m_", StringComparison.Ordinal)
-                    ? field.Name.Substring(2) : field.Name.TrimStart('_');
-                if (name.Length != 0 && !ForwardsObsoleteError(member, compilation))
-                {
-                    name = char.ToUpperInvariant(name[0]) + name.Substring(1);
-                    yield return new PropertyInfo(name, field.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                        field.Type.ToDisplayString(s_propertyTypeFormat));
-                }
-            }
-            else if (member is IMethodSymbol method && SymbolEqualityComparer.Default.Equals(attributeType, relay))
-            {
-                string name = method.Name;
-                if (name.Length > 2 && name.StartsWith("On", StringComparison.Ordinal) && !char.IsLower(name[2]))
-                {
-                    name = name.Substring(2);
-                }
-                if (name.EndsWith("Async", StringComparison.Ordinal) && InheritsFrom(method.ReturnType, task))
-                {
-                    name = name.Substring(0, name.Length - "Async".Length);
-                }
-
-                string declaringType = method.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                if (!ForwardsObsoleteError(member, compilation))
-                {
-                    yield return new PropertyInfo(name + "Command", declaringType);
-                }
-                if (attribute.NamedArguments.Any(option => option.Key == "IncludeCancelCommand" && option.Value.Value is true))
-                {
-                    yield return new PropertyInfo(name + "CancelCommand", declaringType);
-                }
-            }
-        }
-    }
-
-    private static bool InheritsFrom(ITypeSymbol type, INamedTypeSymbol? baseType)
-    {
-        for (ITypeSymbol? current = type; current is not null; current = current.BaseType)
-        {
-            if (SymbolEqualityComparer.Default.Equals(current, baseType))
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static bool ForwardsObsoleteError(ISymbol member, Compilation compilation)
-    {
-        foreach (SyntaxReference reference in member.DeclaringSyntaxReferences)
-        {
-            var declaration = reference.GetSyntax().FirstAncestorOrSelf<MemberDeclarationSyntax>();
-            if (declaration is null)
-            {
-                continue;
-            }
-
-            foreach (AttributeListSyntax list in declaration.AttributeLists)
-            {
-                if (list.Target?.Identifier.ValueText != "property")
-                {
-                    continue;
-                }
-
-                SemanticModel model = compilation.GetSemanticModel(reference.SyntaxTree);
-                foreach (AttributeSyntax attribute in list.Attributes)
-                {
-                    SymbolInfo info = model.GetSymbolInfo(attribute);
-                    ISymbol? symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
-                    INamedTypeSymbol? type = symbol as INamedTypeSymbol ?? symbol?.ContainingType;
-                    if (type?.ToDisplayString() == "System.ObsoleteAttribute"
-                        && attribute.ArgumentList?.Arguments.Any(argument =>
-                            model.GetConstantValue(argument.Expression) is { HasValue: true, Value: true }) == true)
-                    {
-                        return true;
-                    }
-                }
-            }
-        }
         return false;
     }
 
@@ -227,7 +135,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
 
         StringBuilder readCases = new();
         StringBuilder writeCases = new();
-        foreach (PropertyInfo property in model.Properties.Items)
+        foreach (DiscoveredProperty property in model.Properties.Items)
         {
             string name = Literal(property.Name);
             string member = Identifier(property.Name);
@@ -277,7 +185,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         string NamespaceName,
         string TypeName,
         string TypeDisplayName,
-        EquatableArray<PropertyInfo> Properties,
+        EquatableArray<DiscoveredProperty> Properties,
         LocationInfo? UnsupportedAt)
     {
         public string HintName
@@ -291,7 +199,6 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         }
     }
 
-    private readonly record struct PropertyInfo(string Name, string DeclaringTypeDisplayName, string? WritableType = null);
 
     private sealed record LocationInfo(string FilePath, TextSpan Span, LinePositionSpan LineSpan)
     {

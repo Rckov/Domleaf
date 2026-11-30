@@ -1,4 +1,6 @@
-﻿using System.Diagnostics;
+using Domleaf.Windowing;
+using Domleaf.Dom;
+using System.Diagnostics;
 using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Services;
 using Domleaf.Handbook.ViewModels;
@@ -18,31 +20,35 @@ internal static class Program
         SourceWorkspaceViewModel sources = new(settings, new TopicSourceService());
         HandbookViewModel handbook = new(catalog, settings, sources);
 
-        Window window = new("Views/Handbook.html")
+        var view = new HandbookView(handbook, application.Preferences.Current);
+        application.Preferences.Changed += view.ApplyAppearance;
+        Window window = application.OpenWindow(new WindowOptions
         {
+            Page = "Views/Handbook.html",
             Title = "Domleaf",
             Chrome = WindowChrome.Custom,
-            Width = 1176,
-            Height = 820,
-            MinWidth = 720,
-            MinHeight = 480,
-            DataContext = new HandbookView(handbook)
-        };
+            ClientSize = new(1176, 820),
+            MinClientSize = new(720, 480),
+            DataContext = view
+        });
 
         RegisterExamples(application, catalog, settings);
         application.AddComponent("example-preview", _ => new ExamplePreview());
         application.AddComponent("source-workspace", _ => sources);
         application.AddComponent("code-pane", _ => new CodePane(window.Clipboard));
 
-        handbook.PageChanged += () => window.UpdateDom(document => document.QuerySelector("#reading")?.ScrollTo(0, 0));
-        application.ProblemReported += (_, message) =>
+        handbook.PageChanged += async () =>
+        {
+            try { await window.UpdateDomAsync(document => document.QuerySelector("#reading")?.ScrollTo(0, 0)); }
+            catch (DomleafOperationCanceledException error) when (error.Reason is CancellationReason.OwnerClosed or CancellationReason.ApplicationStopping) {}
+        };
+        application.DiagnosticReported += (_, message) =>
         {
             Trace.WriteLine(message);
             Console.Error.WriteLine(message);
-            handbook.ReportProblem(message);
+            handbook.ReportProblem(message.ToString());
         };
 
-        application.Show(window);
         application.Run();
     }
 

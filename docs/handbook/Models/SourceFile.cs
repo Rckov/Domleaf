@@ -1,4 +1,5 @@
-﻿namespace Domleaf.Handbook.Models;
+using Domleaf.Binding;
+namespace Domleaf.Handbook.Models;
 
 [BindableModel]
 internal record SourceToken(string Kind, string Text);

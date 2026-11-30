@@ -1,4 +1,5 @@
-﻿using System.Runtime.InteropServices;
+using Domleaf.Dom;
+using System.Runtime.InteropServices;
 
 namespace Domleaf.Interop;
 
@@ -16,9 +17,6 @@ internal unsafe struct NativeStringView
     public nuint Length;
 }
 
-/// <summary>
-/// The <c>DOMLEAF_VALUE_*</c> kinds of <see cref="NativeValue"/>.
-/// </summary>
 internal enum NativeValueKind : uint
 {
     Null,
@@ -65,23 +63,23 @@ internal unsafe struct NativeHostCallbacks
     public delegate* unmanaged<nint, ulong, void> Release;
     public delegate* unmanaged<nint, NativeStringView*, void> ErrorMessage;
     public delegate* unmanaged<nint, NativeStringView, NativeStringView*, byte*, byte> LoadResource;
-    public delegate* unmanaged<nint, NativeStringView, void> Report;
+    public delegate* unmanaged<nint, NativeDiagnostic*, void> Report;
     public delegate* unmanaged<nint, void> DispatchPosted;
-    public delegate* unmanaged<nint, ulong, void> WindowClosed;
-    public delegate* unmanaged<nint, ulong, nint, void> UpdateDom;
+    public delegate* unmanaged<nint, ulong, uint, NativeStringView, double, double, uint, ulong, void> WindowEvent;
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeWindowOptions
 {
     public NativeStringView Title;
-    public int Width;
-    public int Height;
-    public int MinWidth;
-    public int MinHeight;
+    public double Width;
+    public double Height;
+    public double MinWidth;
+    public double MinHeight;
     public uint Chrome;
     public byte Resizable;
-    public byte Maximized;
+    public byte InitialState;
+    public ulong Owner;
     public NativeStringView IconPath;
 }
 
@@ -114,4 +112,15 @@ internal struct NativeEvent
     public double ClientX, ClientY, PageX, PageY, ScreenX, ScreenY, OffsetX, OffsetY;
     public double DeltaX, DeltaY, Pressure, TangentialPressure, TiltX, TiltY, Twist, Altitude, Azimuth;
     public byte Cancelable, DefaultPrevented, Repeat, IsComposing, IsPrimary;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeDiagnostic
+{
+    public Diagnostics.DiagnosticCode Code;
+    public Diagnostics.DiagnosticSeverity Severity;
+    public NativeStringView Message, ResourceUri, ComponentUri, BindingExpression, PropertyPath;
+    public ulong WindowId, OperationId;
+    public long NativeErrorCode;
+    public byte HasNativeError;
 }

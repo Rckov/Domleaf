@@ -1,4 +1,5 @@
-﻿using CommunityToolkit.Mvvm.ComponentModel;
+using Domleaf.Binding;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace Domleaf.Handbook;
 

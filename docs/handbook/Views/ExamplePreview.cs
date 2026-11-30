@@ -1,4 +1,5 @@
-﻿namespace Domleaf.Handbook.Views;
+using Domleaf.Binding;
+namespace Domleaf.Handbook.Views;
 
 [BindableModel]
 internal class ExamplePreview

@@ -1,7 +1,7 @@
 ﻿using System.Text;
 using Domleaf.Interop;
 
-namespace Domleaf;
+namespace Domleaf.Dom;
 
 /// <summary>
 /// DOM access on the UI thread during an event or UpdateDom callback. The document and its nodes
@@ -31,11 +31,25 @@ public sealed unsafe class Document
 
     internal void End() => Handle = 0;
 
+    /// <summary>
+    /// Finds the first match for a CSS selector.
+    /// </summary>
+    /// <param name="selector">CSS selector to match.</param>
+    /// <returns>The first matching node, or null if there is no match.</returns>
     public Node? QuerySelector(string selector) => Query(0, selector, true).FirstOrDefault();
 
+    /// <summary>
+    /// Collects matches for a CSS selector in document order.
+    /// </summary>
+    /// <param name="selector">CSS selector to match.</param>
+    /// <returns>A snapshot of the matching handles, empty when there are no matches.</returns>
     public IReadOnlyList<Node> QuerySelectorAll(string selector) => Query(0, selector, false);
 
-    /// <summary>Creates a detached element. Insert it before the callback returns to keep it.</summary>
+    /// <summary>
+    /// Creates a detached element. Insert it before the callback returns to keep it.
+    /// </summary>
+    /// <param name="name">HTML tag name.</param>
+    /// <returns>The detached element in this document.</returns>
     public Node CreateElement(string name)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
@@ -45,7 +59,11 @@ public sealed unsafe class Document
         return new Node(this, node);
     }
 
-    /// <summary>Creates a detached text node. Insert it before the callback returns to keep it.</summary>
+    /// <summary>
+    /// Creates a detached text node. Insert it before the callback returns to keep it.
+    /// </summary>
+    /// <param name="value">Literal text for the new node.</param>
+    /// <returns>The detached text node in this document.</returns>
     public Node CreateText(string value)
     {
         ArgumentNullException.ThrowIfNull(value);
@@ -55,10 +73,21 @@ public sealed unsafe class Document
         return new Node(this, node);
     }
 
+    /// <summary>
+    /// Clears keyboard focus in the document.
+    /// </summary>
     public void ClearFocus() => NativeCore.Check(NativeMethods.DomFocus(Handle, 0));
 
+    /// <summary>
+    /// Current scroll offset in CSS pixels.
+    /// </summary>
     public Point ScrollPosition => GetScrollPosition(0);
 
+    /// <summary>
+    /// Sets the horizontal and vertical scroll offsets in CSS pixels.
+    /// </summary>
+    /// <param name="x">Horizontal scroll offset in CSS pixels.</param>
+    /// <param name="y">Vertical scroll offset in CSS pixels.</param>
     public void ScrollTo(double x, double y) => NativeCore.Check(NativeMethods.DomScrollTo(Handle, 0, x, y));
 
     internal Point GetScrollPosition(ulong node)

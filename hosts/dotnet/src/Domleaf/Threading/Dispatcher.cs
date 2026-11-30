@@ -1,8 +1,10 @@
-﻿using Domleaf.Interop;
+using Domleaf.Interop;
 
-namespace Domleaf;
+namespace Domleaf.Threading;
 
-/// <summary>Runs work on the application's UI thread.</summary>
+/// <summary>
+/// Runs work on the application's UI thread.
+/// </summary>
 public sealed class Dispatcher
 {
     private readonly object _gate = new();
@@ -14,8 +16,15 @@ public sealed class Dispatcher
     internal Dispatcher() => Context = new DispatcherContext(this);
 
     internal SynchronizationContext Context { get; }
+    /// <summary>
+    /// Checks whether the caller is on the application's UI thread.
+    /// </summary>
+    /// <returns>True if the calling thread owns the application.</returns>
     public bool CheckAccess() => Environment.CurrentManagedThreadId == _threadId;
 
+    /// <summary>
+    /// Checks that the caller is on the application's UI thread.
+    /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     public void VerifyAccess()
     {
@@ -25,8 +34,12 @@ public sealed class Dispatcher
         }
     }
 
-    /// <summary>Queues work from any thread. Returns false after shutdown starts.
-    /// Accepted work still in the queue can be discarded at shutdown.</summary>
+    /// <summary>
+    /// Queues work from any thread.
+    /// Accepted work still in the queue can be discarded at shutdown.
+    /// </summary>
+    /// <param name="action">Work to run on the UI thread.</param>
+    /// <returns>True if the application accepted the callback.</returns>
     public bool Post(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
@@ -38,31 +51,53 @@ public sealed class Dispatcher
         }
     }
 
-    /// <summary>Queues the action on the UI thread. Cancellation or shutdown cancels the returned task.</summary>
+    /// <summary>
+    /// Queues the action on the UI thread.
+    /// </summary>
+    /// <param name="action">Work to run on the UI thread.</param>
+    /// <param name="cancellationToken">Token that cancels the pending operation.</param>
+    /// <returns>Completes when the scheduled work finishes. Cancellation or shutdown can end the wait sooner.</returns>
     public Task InvokeAsync(Action action, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);
         return InvokeAsync(() => { action(); return true; }, cancellationToken);
     }
 
-    /// <summary>Queues the callback on the UI thread. Its result or exception completes the task.
-    /// Cancellation does not interrupt user code that has started.</summary>
+    /// <summary>
+    /// Queues the callback on the UI thread. Its result or exception completes the task.
+    /// Cancellation does not interrupt user code that has started.
+    /// </summary>
+    /// <typeparam name="T">Type of the callback result.</typeparam>
+    /// <param name="callback">Function to invoke on the UI thread.</param>
+    /// <param name="cancellationToken">Token that cancels the pending operation.</param>
+    /// <returns>Completes with the callback's result, or faults if the callback throws.</returns>
     public Task<T> InvokeAsync<T>(Func<T> callback, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(callback);
         return Submit(() => Task.FromResult(callback()), cancellationToken);
     }
 
-    /// <summary>Starts the callback on the UI thread. Shutdown or cancellation ends the public wait
-    /// even if the callback's task still has work outstanding.</summary>
+    /// <summary>
+    /// Starts the callback on the UI thread. Shutdown or cancellation ends the public wait
+    /// even if the callback's task still has work outstanding.
+    /// </summary>
+    /// <param name="callback">Function to invoke on the UI thread.</param>
+    /// <param name="cancellationToken">Token that cancels the pending operation.</param>
+    /// <returns>Completes when the scheduled work finishes. Cancellation or shutdown can end the wait sooner.</returns>
     public Task InvokeAsync(Func<Task> callback, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(callback);
         return Submit(async () => { await callback().ConfigureAwait(false); return true; }, cancellationToken);
     }
 
-    /// <summary>Starts the callback on the UI thread and observes its eventual result.
-    /// Shutdown or cancellation can finish the public task before the callback returns.</summary>
+    /// <summary>
+    /// Starts the callback on the UI thread and observes its eventual result.
+    /// Shutdown or cancellation can finish the public task before the callback returns.
+    /// </summary>
+    /// <typeparam name="T">Type of the callback result.</typeparam>
+    /// <param name="callback">Function to invoke on the UI thread.</param>
+    /// <param name="cancellationToken">Token that cancels the pending operation.</param>
+    /// <returns>Completes with the callback's result, or faults if the callback throws.</returns>
     public Task<T> InvokeAsync<T>(Func<Task<T>> callback, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(callback);

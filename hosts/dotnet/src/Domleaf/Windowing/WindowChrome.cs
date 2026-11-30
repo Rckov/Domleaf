@@ -1,4 +1,4 @@
-﻿namespace Domleaf;
+namespace Domleaf.Windowing;
 
 /// <summary>
 /// Who draws the frame and title bar of a window.
