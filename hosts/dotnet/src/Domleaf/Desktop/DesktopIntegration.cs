@@ -56,13 +56,20 @@ internal sealed class DesktopIntegration(Application app) : IDesktopIntegration
     {
         var core = app.GetActiveCore();
         ArgumentNullException.ThrowIfNull(uri);
-        if (!uri.IsAbsoluteUri) throw new ArgumentException("An absolute URI is required.", nameof(uri));
+        if (!uri.IsAbsoluteUri)
+        {
+            throw new ArgumentException("An absolute URI is required.", nameof(uri));
+        }
+
         return core.OpenUri(uri.AbsoluteUri, cancellationToken);
     }
     private ItemHandle Validate(IStorageItem item)
     {
         if (item is not StorageItem owned || owned.Application != app)
+        {
             throw new ArgumentException("Expected a storage item from this application.", nameof(item));
+        }
+
         ObjectDisposedException.ThrowIf(owned.Handle.IsClosed, owned);
         return owned.Handle;
     }

@@ -18,7 +18,10 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     private void Verify(StreamOperationKind kind)
     {
         ObjectDisposedException.ThrowIf(handle.IsClosed, this);
-        if (kind == StreamOperationKind.Read && write || kind == StreamOperationKind.Write && !write) throw new NotSupportedException("Invalid stream direction.");
+        if (kind == StreamOperationKind.Read && write || kind == StreamOperationKind.Write && !write)
+        {
+            throw new NotSupportedException("Invalid stream direction.");
+        }
     }
     public override int Read(byte[] buffer, int offset, int count)
     {
@@ -29,7 +32,11 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     {
         Verify(StreamOperationKind.Read);
         nuint read = 0;
-        fixed (byte* data = buffer) NativeCore.Check(NativeMethods.StreamIo(handle, StreamOperationKind.Read, data, (nuint)buffer.Length, &read));
+        fixed (byte* data = buffer)
+        {
+            NativeCore.Check(NativeMethods.StreamIo(handle, StreamOperationKind.Read, data, (nuint)buffer.Length, &read));
+        }
+
         return checked((int)read);
     }
     public override void Write(byte[] buffer, int offset, int count)
@@ -41,7 +48,10 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     {
         Verify(StreamOperationKind.Write);
         nuint count = 0;
-        fixed (byte* data = buffer) NativeCore.Check(NativeMethods.StreamIo(handle, StreamOperationKind.Write, data, (nuint)buffer.Length, &count));
+        fixed (byte* data = buffer)
+        {
+            NativeCore.Check(NativeMethods.StreamIo(handle, StreamOperationKind.Write, data, (nuint)buffer.Length, &count));
+        }
     }
     public override unsafe void Flush()
     {
@@ -63,7 +73,10 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     public override unsafe ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
         Verify(StreamOperationKind.Write);
-        fixed (byte* data = buffer.Span) return new(Submit(StreamOperationKind.Write, data, buffer.Length, default, cancellationToken));
+        fixed (byte* data = buffer.Span)
+        {
+            return new(Submit(StreamOperationKind.Write, data, buffer.Length, default, cancellationToken));
+        }
     }
     public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
     {
@@ -78,7 +91,11 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
 
     private unsafe Task<int> Submit(StreamOperationKind kind, byte* data, int length, Memory<byte> destination, CancellationToken token)
     {
-        if (token.IsCancellationRequested) return Task.FromCanceled<int>(token);
+        if (token.IsCancellationRequested)
+        {
+            return Task.FromCanceled<int>(token);
+        }
+
         var io = new Io(destination, token);
         var callbacks = io.Root();
         nint operation = 0;
@@ -90,7 +107,11 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) BeginClose();
+        if (disposing)
+        {
+            BeginClose();
+        }
+
         base.Dispose(disposing);
     }
     public override async ValueTask DisposeAsync()
@@ -103,7 +124,11 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     {
         lock (_gate)
         {
-            if (_closed != null) return _closed;
+            if (_closed != null)
+            {
+                return _closed;
+            }
+
             var io = new Io(default, default);
             var callbacks = io.Root();
             try { NativeCore.Check(NativeMethods.StreamClose(handle, &callbacks)); }
@@ -134,7 +159,11 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
         }
         private void Cancel()
         {
-            lock (_gate) { if (_operation != 0) NativeMethods.IoCancel(_operation); }
+            lock (_gate) { if (_operation != 0)
+                {
+                    NativeMethods.IoCancel(_operation);
+                }
+            }
         }
         [UnmanagedCallersOnly]
         private static void Finish(nint context, ulong id, NativeOperationResult* result)
@@ -150,9 +179,18 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
                 var error = new DomleafOperationCanceledException(result.Reason, token.IsCancellationRequested ? token : new CancellationToken(true));
                 Completion.SetFromTask(DomleafOperationCanceledException.CanceledTask<int>(error));
             }
-            else if (result.Outcome == 3) Completion.SetException(new DomleafException(result.Error, ValueMarshaller.Decode(result.Message), result.NativeCode));
-            else if (result.Outcome != 1) Completion.SetException(new InvalidDataException("Invalid I/O completion."));
-            else if (result.Value == null) Completion.SetResult(0);
+            else if (result.Outcome == 3)
+            {
+                Completion.SetException(new DomleafException(result.Error, ValueMarshaller.Decode(result.Message), result.NativeCode));
+            }
+            else if (result.Outcome != 1)
+            {
+                Completion.SetException(new InvalidDataException("Invalid I/O completion."));
+            }
+            else if (result.Value == null)
+            {
+                Completion.SetResult(0);
+            }
             else
             {
                 var bytes = *(NativeStringView*)result.Value;

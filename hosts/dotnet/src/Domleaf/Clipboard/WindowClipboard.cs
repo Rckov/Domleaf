@@ -10,7 +10,11 @@ internal sealed class WindowClipboard(Window window) : IClipboard
     public Task SetTextAsync(string text, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (text.Contains('\0')) throw new ArgumentException("Clipboard text contains a null character.", nameof(text));
+        if (text.Contains('\0'))
+        {
+            throw new ArgumentException("Clipboard text contains a null character.", nameof(text));
+        }
+
         return window.LiveCore().WriteClipboardAsync(window.Id, text, cancellationToken);
     }
 }

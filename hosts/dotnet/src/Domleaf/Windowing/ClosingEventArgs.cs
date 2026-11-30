@@ -30,7 +30,11 @@ public sealed class ClosingEventArgs : EventArgs
         set
         {
             _dispatcher.VerifyAccess();
-            if (_vote is null) throw new InvalidOperationException("The closing decision has ended.");
+            if (_vote is null)
+            {
+                throw new InvalidOperationException("The closing decision has ended.");
+            }
+
             _cancel |= value;
         }
     }
@@ -43,7 +47,11 @@ public sealed class ClosingEventArgs : EventArgs
     public CloseDeferral GetDeferral()
     {
         _dispatcher.VerifyAccess();
-        if (!_dispatching || _vote is null) throw new InvalidOperationException("The closing event has returned.");
+        if (!_dispatching || _vote is null)
+        {
+            throw new InvalidOperationException("The closing event has returned.");
+        }
+
         _remaining++;
         return new CloseDeferral(this);
     }
@@ -59,14 +67,22 @@ public sealed class ClosingEventArgs : EventArgs
     internal void Complete()
     {
         if (!_dispatcher.CheckAccess()) { _dispatcher.Post(Complete); return; }
-        if (_vote is null) return;
+        if (_vote is null)
+        {
+            return;
+        }
+
         _remaining--;
         FinishIfReady();
     }
 
     private void FinishIfReady()
     {
-        if (_dispatching || _remaining != 0) return;
+        if (_dispatching || _remaining != 0)
+        {
+            return;
+        }
+
         var vote = _vote;
         _vote = null;
         vote?.Invoke(!_cancel);

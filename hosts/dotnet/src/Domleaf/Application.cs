@@ -157,11 +157,21 @@ public sealed class Application : IDisposable
         ArgumentException.ThrowIfNullOrWhiteSpace(options.Page);
         ArgumentNullException.ThrowIfNull(options.Title);
         if (!Enum.IsDefined(options.InitialState) || !Enum.IsDefined(options.Chrome))
+        {
             throw new ArgumentOutOfRangeException(nameof(options));
+        }
+
         if (options.Owner is {} owner)
         {
-            if (owner.OpenApplication != this) throw new ArgumentException("The owner belongs to another application.", nameof(options));
-            if (owner.Lifecycle != WindowLifecycle.Open) throw new InvalidOperationException("The owner must be open.");
+            if (owner.OpenApplication != this)
+            {
+                throw new ArgumentException("The owner belongs to another application.", nameof(options));
+            }
+
+            if (owner.Lifecycle != WindowLifecycle.Open)
+            {
+                throw new InvalidOperationException("The owner must be open.");
+            }
         }
 
         Window window = new(this, options);
@@ -183,7 +193,7 @@ public sealed class Application : IDisposable
             throw;
         }
 
-        window.SetId(id);
+        window.Id = id;
         _windows.Add(id, window);
         return window;
     }
@@ -197,7 +207,11 @@ public sealed class Application : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed || _disposing, this);
         Dispatcher.VerifyAccess();
-        if (_runCalled) throw new InvalidOperationException("The message loop can run once.");
+        if (_runCalled)
+        {
+            throw new InvalidOperationException("The message loop can run once.");
+        }
+
         _runCalled = true;
         _running = true;
         SynchronizationContext? previous = SynchronizationContext.Current;
@@ -235,7 +249,10 @@ public sealed class Application : IDisposable
         _stopping = true;
         Dispatcher.Stop();
         _core.Quit();
-        if (!_running) End()?.Throw();
+        if (!_running)
+        {
+            End()?.Throw();
+        }
     }
 
     /// <summary>
@@ -307,9 +324,18 @@ public sealed class Application : IDisposable
         }
 
         _windows.Remove(id);
-        if (kind == 3) window.OnFailed(detail);
-        else if (kind == 2) window.OnClosed(CancellationReason.OwnerClosed);
-        else throw new InvalidDataException($"Unknown window event {kind}.");
+        if (kind == 3)
+        {
+            window.OnFailed(detail);
+        }
+        else if (kind == 2)
+        {
+            window.OnClosed(CancellationReason.OwnerClosed);
+        }
+        else
+        {
+            throw new InvalidDataException($"Unknown window event {kind}.");
+        }
     }
 
     internal void Report(Diagnostics.DomleafDiagnostic diagnostic) => DiagnosticReported?.Invoke(this, diagnostic);
@@ -331,7 +357,10 @@ public sealed class Application : IDisposable
     internal void VerifyWaitActive()
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_stopping || _ended) throw new InvalidOperationException("The message loop has ended.");
+        if (_stopping || _ended)
+        {
+            throw new InvalidOperationException("The message loop has ended.");
+        }
     }
 
     internal bool Stopping => _stopping || _ended;

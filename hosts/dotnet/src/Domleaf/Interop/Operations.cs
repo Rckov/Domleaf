@@ -70,7 +70,7 @@ internal static unsafe partial class NativeMethods
                                                   NativeCompletion callbacks, ulong* operation);
 }
 
-internal sealed unsafe partial class NativeCore
+internal unsafe partial class NativeCore
 {
     internal Task OpenUri(string uri, CancellationToken token) =>
         SubmitOperation((engine, callbacks, id) =>
@@ -131,8 +131,11 @@ internal sealed unsafe partial class NativeCore
     private Task<T> SubmitOperation<T>(Submit submit, ReadResult<T> read, CancellationToken token)
     {
         if (token.IsCancellationRequested)
+        {
             return DomleafOperationCanceledException.CanceledTask<T>(
                 new DomleafOperationCanceledException(CancellationReason.Requested, token));
+        }
+
         var operation = new Operation<T>(this, read, token);
         GCHandle root = GCHandle.Alloc(operation);
         NativeCompletion callbacks = new() { Context = GCHandle.ToIntPtr(root), Complete = &Complete, Release = &Release };
@@ -157,13 +160,22 @@ internal sealed unsafe partial class NativeCore
             {
                 lock (core._operationGate)
                 {
-                    if (core._handle != 0) Check(NativeMethods.CancelOperation(core._handle, id));
+                    if (core._handle != 0)
+                    {
+                        Check(NativeMethods.CancelOperation(core._handle, id));
+                    }
                 }
             });
             lock (_gate)
             {
-                if (_released) registration.Unregister();
-                else _registration = registration;
+                if (_released)
+                {
+                    registration.Unregister();
+                }
+                else
+                {
+                    _registration = registration;
+                }
             }
         }
 

@@ -74,7 +74,7 @@ internal static unsafe partial class NativeMethods
     internal static partial uint StreamClose(StreamHandle stream, NativeCompletion* callbacks);
 }
 
-internal sealed unsafe partial class NativeCore
+internal unsafe partial class NativeCore
 {
     internal Task<Stream> OpenStorage(ItemHandle handle, uint mode, CancellationToken token) =>
         SubmitOperation<Stream>((engine, callback, id) => NativeMethods.StorageOpen(engine, handle, mode, callback, id),
@@ -89,7 +89,10 @@ internal sealed unsafe partial class NativeCore
         if (folder != null)
         {
             if (folder is not StorageFolder supplied || supplied.Application != window.OpenApplication)
+            {
                 throw new ArgumentException("The folder must belong to this application.", nameof(folder));
+            }
+
             ObjectDisposedException.ThrowIf(supplied.Handle.IsClosed, supplied);
             folderHandle = supplied.Handle;
         }
@@ -122,13 +125,20 @@ internal sealed unsafe partial class NativeCore
                 try
                 {
                     for (int i = 0; i < (int)list.Length; i++)
+                    {
                         result.Add((T)(IStorageItem)StorageItem.FromBorrowed(window.OpenApplication, list.Data[i]));
+                    }
+
                     return result.AsReadOnly();
                 }
-                catch { foreach (var item in result) item.Dispose(); throw; }
+                catch { foreach (var item in result) { item.Dispose(); } throw; }
             }, token);
         }
-        finally { if (held) folderHandle!.DangerousRelease(); }
+        finally { if (held)
+            {
+                folderHandle!.DangerousRelease();
+            }
+        }
     }
 
     private sealed class PickerMemory : IDisposable
@@ -145,16 +155,33 @@ internal sealed unsafe partial class NativeCore
         {
             ArgumentNullException.ThrowIfNull(values);
             var result = new NativeStringView[values.Count];
-            for (int i = 0; i < result.Length; i++) result[i] = Text(values[i]);
+            for (int i = 0; i < result.Length; i++)
+            {
+                result[i] = Text(values[i]);
+            }
+
             return result;
         }
         internal T* Pin<T>(T[] array) where T : unmanaged
         {
-            if (array.Length == 0) return null;
+            if (array.Length == 0)
+            {
+                return null;
+            }
+
             var handle = GCHandle.Alloc(array, GCHandleType.Pinned);
             _pins.Add(handle);
             return (T*)handle.AddrOfPinnedObject();
         }
-        public void Dispose() { foreach (var handle in _pins) handle.Free(); foreach (var text in _strings) text.Dispose(); }
+        public void Dispose() { foreach (var handle in _pins)
+            {
+                handle.Free();
+            }
+
+            foreach (var text in _strings)
+            {
+                text.Dispose();
+            }
+        }
     }
 }

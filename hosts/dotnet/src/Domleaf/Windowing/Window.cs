@@ -39,7 +39,10 @@ public sealed class Window
     {
         var core = _application.GetActiveCore();
         if (!IsOpen && !(allowOpening && Lifecycle == WindowLifecycle.Opening))
+        {
             throw new InvalidOperationException("The window is not open.");
+        }
+
         return core;
     }
 
@@ -131,9 +134,14 @@ public sealed class Window
         ClientSize = size;
         State = state;
         if (previousSize is {} oldSize && oldSize != size)
+        {
             SizeChanged?.Invoke(this, new SizeChangedEventArgs(oldSize, size));
+        }
+
         if (previousState is {} oldState && oldState != state)
+        {
             StateChanged?.Invoke(this, new StateChangedEventArgs(oldState, state));
+        }
     }
 
     private readonly TaskCompletionSource<bool> _opening = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -174,7 +182,7 @@ public sealed class Window
     /// <summary>
     /// Identifier assigned to the window by its application.
     /// </summary>
-    public ulong Id { get { _application.Dispatcher.VerifyAccess(); return field; } private set; }
+    public ulong Id { get { _application.Dispatcher.VerifyAccess(); return field; } internal set; }
 
     /// <summary>
     /// Requests closure on the UI thread. Concurrent requests share the decision. Forced shutdown cancels pending requests.
@@ -183,9 +191,17 @@ public sealed class Window
     public Task<bool> RequestCloseAsync()
     {
         var core = _application.GetActiveCore();
-        if (Lifecycle is WindowLifecycle.Closed or WindowLifecycle.Failed) return Task.FromResult(true);
+        if (Lifecycle is WindowLifecycle.Closed or WindowLifecycle.Failed)
+        {
+            return Task.FromResult(true);
+        }
+
         var task = core.RequestClose(Id);
-        if (Lifecycle == WindowLifecycle.Opening) OnClosed(CancellationReason.Requested);
+        if (Lifecycle == WindowLifecycle.Opening)
+        {
+            OnClosed(CancellationReason.Requested);
+        }
+
         return task;
     }
 
@@ -198,7 +214,7 @@ public sealed class Window
     internal void OnVetoed() => Lifecycle = WindowLifecycle.Open;
     internal void OnClosing(ulong ticket)
     {
-        var args = new ClosingEventArgs(_application.Dispatcher, allow => { if (!_application.Stopping) _application.GetActiveCore().Vote(Id, ticket, allow); });
+        var args = new ClosingEventArgs(_application.Dispatcher, allow => { if (!_application.Stopping) { _application.GetActiveCore().Vote(Id, ticket, allow); } });
         _decision = args;
         try { Closing?.Invoke(this, args); }
         catch { args.Stop(); throw; }
@@ -229,19 +245,26 @@ public sealed class Window
     {
         ArgumentNullException.ThrowIfNull(update);
         if (typeof(Task).IsAssignableFrom(typeof(T)))
+        {
             throw new ArgumentException("DOM callbacks must finish synchronously.", nameof(update));
+        }
+
         return LiveCore(true).UpdateDomAsync(Id, update, cancellationToken);
     }
-
-    internal void SetId(ulong id) => Id = id;
 
     internal void OnClosed(CancellationReason reason = CancellationReason.ApplicationStopping)
     {
         _decision?.Stop();
         bool opened = IsOpen;
         Lifecycle = WindowLifecycle.Closed;
-        if (opened) Closed?.Invoke(this, EventArgs.Empty);
-        else _opening.TrySetFromTask(DomleafOperationCanceledException.CanceledTask<bool>(
+        if (opened)
+        {
+            Closed?.Invoke(this, EventArgs.Empty);
+        }
+        else
+        {
+            _opening.TrySetFromTask(DomleafOperationCanceledException.CanceledTask<bool>(
             new DomleafOperationCanceledException(reason, new CancellationToken(true))));
+        }
     }
 }

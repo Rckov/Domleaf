@@ -74,7 +74,11 @@ public static class ModelConvert
         else
         {
             string? text = Convert.ToString(value, CultureInfo.InvariantCulture);
-            if (text is null) return false;
+            if (text is null)
+            {
+                return false;
+            }
+
             if (s_parsers.TryGetValue(target, out Func<string, object?>? parse))
             {
                 parsed = parse(text);
@@ -95,8 +99,16 @@ public static class ModelConvert
 
     private static bool? ParseBoolean(ReadOnlySpan<char> text)
     {
-        if (Ascii.EqualsIgnoreCase(text, "true")) return true;
-        if (Ascii.EqualsIgnoreCase(text, "false")) return false;
+        if (Ascii.EqualsIgnoreCase(text, "true"))
+        {
+            return true;
+        }
+
+        if (Ascii.EqualsIgnoreCase(text, "false"))
+        {
+            return false;
+        }
+
         return null;
     }
 

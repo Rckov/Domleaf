@@ -53,14 +53,21 @@ internal sealed class PlatformPreferences(Application app) : IPlatformPreference
         add
         {
             app.GetActiveCore();
-            if (_changed == null && value != null) app.WatchPreferences(true);
+            if (_changed == null && value != null)
+            {
+                app.WatchPreferences(true);
+            }
+
             _changed += value;
         }
         remove
         {
             app.GetActiveCore();
             _changed -= value;
-            if (_changed == null) app.WatchPreferences(false);
+            if (_changed == null)
+            {
+                app.WatchPreferences(false);
+            }
         }
     }
     internal void Notify(PlatformPreferencesSnapshot value) => _changed?.Invoke(this, value);

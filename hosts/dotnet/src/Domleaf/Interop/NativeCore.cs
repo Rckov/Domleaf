@@ -78,7 +78,11 @@ internal sealed unsafe partial class NativeCore : IDisposable
     public bool TryWake()
     {
         uint status = NativeMethods.Wake(_handle);
-        if (status == (uint)DomleafErrorCode.InvalidState) return false;
+        if (status == (uint)DomleafErrorCode.InvalidState)
+        {
+            return false;
+        }
+
         Check(status);
         return true;
     }

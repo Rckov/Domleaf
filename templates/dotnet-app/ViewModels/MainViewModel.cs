@@ -8,7 +8,7 @@ using Domleaf;
 namespace StarterApp._1;
 
 [BindableModel]
-internal sealed partial class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChanged, ICommand
+internal partial class MainViewModel(Dispatcher dispatcher) : INotifyPropertyChanged, ICommand
 {
     private bool _loading;
 

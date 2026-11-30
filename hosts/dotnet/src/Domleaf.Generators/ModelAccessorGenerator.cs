@@ -137,7 +137,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         StringBuilder writeCases = new();
         foreach (DiscoveredProperty property in model.Properties.Items)
         {
-            string name = Literal(property.Name);
+            string name = SymbolDisplay.FormatLiteral(property.Name, quote: true);
             string member = Identifier(property.Name);
             string receiver = $"(({property.DeclaringTypeDisplayName})_model)";
             readCases.AppendLine($$"""
@@ -175,8 +175,6 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             .Replace("\r\n", "\n");
         context.AddSource(model.HintName, SourceText.From(source, Encoding.UTF8));
     }
-
-    private static string Literal(string name) => SymbolDisplay.FormatLiteral(name, true);
 
     private static string Identifier(string name) =>
         SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;

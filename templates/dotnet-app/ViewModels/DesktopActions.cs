@@ -5,7 +5,7 @@ using Domleaf.Windowing;
 
 namespace StarterApp._1;
 
-internal sealed partial class MainViewModel
+internal partial class MainViewModel
 {
     private IStorageFile? _document;
     private byte[] _contents = [];

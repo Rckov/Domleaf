@@ -46,7 +46,7 @@ internal static class Program
         {
             Trace.WriteLine(message);
             Console.Error.WriteLine(message);
-            handbook.ReportProblem(message.ToString());
+            handbook.Problem = message.ToString();
         };
 
         application.Run();

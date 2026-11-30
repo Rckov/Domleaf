@@ -122,7 +122,11 @@ internal sealed class StorageFile(Application app, ItemHandle handle, string nam
     {
         var core = Application.GetActiveCore();
         ObjectDisposedException.ThrowIf(Handle.IsClosed, this);
-        if (mode.HasValue && !Enum.IsDefined(mode.Value)) throw new ArgumentOutOfRangeException(nameof(mode));
+        if (mode.HasValue && !Enum.IsDefined(mode.Value))
+        {
+            throw new ArgumentOutOfRangeException(nameof(mode));
+        }
+
         return core.OpenStorage(Handle, mode.HasValue ? (uint)mode.Value : 0, token);
     }
 }

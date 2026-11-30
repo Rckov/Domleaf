@@ -141,7 +141,11 @@ internal sealed class WindowDialogs(Window window) : IWindowDialogs
     {
         var core = window.LiveCore();
         ArgumentNullException.ThrowIfNull(options);
-        if (options.SuggestedFileName is "" || options.DefaultExtension is "") throw new ArgumentException("Empty save hint.", nameof(options));
+        if (options.SuggestedFileName is "" || options.DefaultExtension is "")
+        {
+            throw new ArgumentException("Empty save hint.", nameof(options));
+        }
+
         var task = core.PickItems<IStorageFile>(window, 3, options.Title, false,
             options.SuggestedStartFolder, options.FileTypeChoices, options.SuggestedFileName, options.DefaultExtension,
             options.ConfirmOverwrite, cancellationToken);
@@ -155,7 +159,11 @@ internal sealed class WindowDialogs(Window window) : IWindowDialogs
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(options.Title);
         ArgumentNullException.ThrowIfNull(options.Text);
-        if (!Enum.IsDefined(options.Buttons)) throw new ArgumentOutOfRangeException(nameof(options));
+        if (!Enum.IsDefined(options.Buttons))
+        {
+            throw new ArgumentOutOfRangeException(nameof(options));
+        }
+
         if (options.DefaultButton is {} choice && !(options.Buttons switch
         {
             MessageButtons.Ok => choice == MessageResult.Ok,
@@ -163,7 +171,11 @@ internal sealed class WindowDialogs(Window window) : IWindowDialogs
             MessageButtons.YesNo => choice is MessageResult.Yes or MessageResult.No,
             MessageButtons.YesNoCancel => choice is MessageResult.Yes or MessageResult.No or MessageResult.Cancel,
             _ => false
-        })) throw new ArgumentException("DefaultButton must be one of the offered choices.", nameof(options));
+        }))
+        {
+            throw new ArgumentException("DefaultButton must be one of the offered choices.", nameof(options));
+        }
+
         return core.ShowMessage(window.Id, options, cancellationToken);
     }
 }

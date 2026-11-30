@@ -313,7 +313,7 @@ impl BindingRuntime {
             for target in &batch {
                 match target {
                     Target::Availability(node) => self.refresh_availability(document, *node),
-                    Target::Value(id) => self.refresh_value(document, *id),
+                    Target::Value(id) => self.read_value(document, *id, Readback::Model),
                     Target::Property(id) => self.invalidate_selection(*id),
                     Target::ComponentInput(id) => self.refresh_input(*id),
                     Target::Block(_) => {}
@@ -904,7 +904,7 @@ impl BindingRuntime {
             row_changed: false,
         };
         let id = self.instances.values.attach(binding);
-        self.refresh_value(document, id);
+        self.read_value(document, id, Readback::Model);
         Target::Value(id)
     }
 
@@ -956,10 +956,6 @@ impl BindingRuntime {
         let id = self.templates.blocks.attach(block);
         self.refresh_block(document, id);
         Target::Block(id)
-    }
-
-    fn refresh_value(&mut self, document: &mut HtmlDocument, id: usize) {
-        self.read_value(document, id, Readback::Model);
     }
 
     fn read_value(&mut self, document: &mut HtmlDocument, id: usize, mode: Readback) {

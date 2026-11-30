@@ -17,7 +17,7 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "domleaf_preferences_listen")]
     internal static partial uint PreferencesListen(nint engine, nint context, delegate* unmanaged<nint, NativePreferences, void> changed);
 }
-internal sealed unsafe partial class NativeCore
+internal unsafe partial class NativeCore
 {
     internal PlatformPreferencesSnapshot CurrentPreferences()
     {

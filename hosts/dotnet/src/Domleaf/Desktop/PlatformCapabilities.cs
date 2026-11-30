@@ -102,7 +102,11 @@ public sealed class PlatformCapabilities
     /// <exception cref="ArgumentOutOfRangeException">The capability is undefined.</exception>
     public bool IsAvailable(PlatformCapability capability)
     {
-        if (!Enum.IsDefined(capability)) throw new ArgumentOutOfRangeException(nameof(capability));
+        if (!Enum.IsDefined(capability))
+        {
+            throw new ArgumentOutOfRangeException(nameof(capability));
+        }
+
         return (_available & (1UL << (int)capability)) != 0;
     }
 }

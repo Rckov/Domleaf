@@ -78,9 +78,7 @@ internal partial class HandbookViewModel : ObservableObject
         }
     }
 
-    public string Problem { get; private set => SetProperty(ref field, value); } = "";
-
-    internal void ReportProblem(string message) => Problem = message;
+    public string Problem { get; internal set => SetProperty(ref field, value); } = "";
 
     [RelayCommand]
     private void ShowGallery() => ShowCatalog("gallery");

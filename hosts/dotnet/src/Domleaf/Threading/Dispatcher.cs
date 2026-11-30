@@ -45,7 +45,11 @@ public sealed class Dispatcher
         ArgumentNullException.ThrowIfNull(action);
         lock (_gate)
         {
-            if (_core is null || !_core.TryWake()) return false;
+            if (_core is null || !_core.TryWake())
+            {
+                return false;
+            }
+
             _pending.Enqueue(action);
             return true;
         }
@@ -108,10 +112,16 @@ public sealed class Dispatcher
     {
         lock (_gate)
         {
-            if (_core is null) throw new InvalidOperationException("The dispatcher has stopped.");
+            if (_core is null)
+            {
+                throw new InvalidOperationException("The dispatcher has stopped.");
+            }
+
             if (token.IsCancellationRequested)
+            {
                 return DomleafOperationCanceledException.CanceledTask<T>(
                     new DomleafOperationCanceledException(CancellationReason.Requested, token));
+            }
 
             TaskCompletionSource<T> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
             var requested = token.Register(() => Cancel(CancellationReason.Requested, token));
@@ -122,7 +132,10 @@ public sealed class Dispatcher
             {
                 var delivery = _core.DispatchAsync(() =>
                 {
-                    if (!completion.Task.IsCompleted) _ = RunAsync();
+                    if (!completion.Task.IsCompleted)
+                    {
+                        _ = RunAsync();
+                    }
                 }, token);
                 _ = ObserveDeliveryAsync(delivery);
             }
@@ -163,7 +176,10 @@ public sealed class Dispatcher
     {
         await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         requested.Unregister();
-        lock (_gate) _active.Remove(stop);
+        lock (_gate)
+        {
+            _active.Remove(stop);
+        }
     }
 
     internal void Start(NativeCore core)
@@ -199,7 +215,11 @@ public sealed class Dispatcher
         {
             _core = null;
             _pending.Clear();
-            foreach (Action stop in _active) stop();
+            foreach (Action stop in _active)
+            {
+                stop();
+            }
+
             _active.Clear();
         }
     }
