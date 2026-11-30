@@ -15,10 +15,10 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
     public override void SetLength(long value) => throw new NotSupportedException();
 
-    private void Verify(uint kind)
+    private void Verify(StreamOperationKind kind)
     {
         ObjectDisposedException.ThrowIf(handle.IsClosed, this);
-        if (kind == 1 && write || kind == 2 && !write) throw new NotSupportedException("Invalid stream direction.");
+        if (kind == StreamOperationKind.Read && write || kind == StreamOperationKind.Write && !write) throw new NotSupportedException("Invalid stream direction.");
     }
     public override int Read(byte[] buffer, int offset, int count)
     {
@@ -27,9 +27,9 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     }
     public override unsafe int Read(Span<byte> buffer)
     {
-        Verify(1);
+        Verify(StreamOperationKind.Read);
         nuint read = 0;
-        fixed (byte* data = buffer) NativeCore.Check(NativeMethods.StreamIo(handle, 1, data, (nuint)buffer.Length, &read));
+        fixed (byte* data = buffer) NativeCore.Check(NativeMethods.StreamIo(handle, StreamOperationKind.Read, data, (nuint)buffer.Length, &read));
         return checked((int)read);
     }
     public override void Write(byte[] buffer, int offset, int count)
@@ -39,21 +39,21 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     }
     public override unsafe void Write(ReadOnlySpan<byte> buffer)
     {
-        Verify(2);
+        Verify(StreamOperationKind.Write);
         nuint count = 0;
-        fixed (byte* data = buffer) NativeCore.Check(NativeMethods.StreamIo(handle, 2, data, (nuint)buffer.Length, &count));
+        fixed (byte* data = buffer) NativeCore.Check(NativeMethods.StreamIo(handle, StreamOperationKind.Write, data, (nuint)buffer.Length, &count));
     }
     public override unsafe void Flush()
     {
-        Verify(3);
+        Verify(StreamOperationKind.Flush);
         nuint count = 0;
-        NativeCore.Check(NativeMethods.StreamIo(handle, 3, null, 0, &count));
+        NativeCore.Check(NativeMethods.StreamIo(handle, StreamOperationKind.Flush, null, 0, &count));
     }
 
     public override unsafe ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        Verify(1);
-        return new(Submit(1, null, buffer.Length, buffer, cancellationToken));
+        Verify(StreamOperationKind.Read);
+        return new(Submit(StreamOperationKind.Read, null, buffer.Length, buffer, cancellationToken));
     }
     public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
     {
@@ -62,8 +62,8 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     }
     public override unsafe ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
     {
-        Verify(2);
-        fixed (byte* data = buffer.Span) return new(Submit(2, data, buffer.Length, default, cancellationToken));
+        Verify(StreamOperationKind.Write);
+        fixed (byte* data = buffer.Span) return new(Submit(StreamOperationKind.Write, data, buffer.Length, default, cancellationToken));
     }
     public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
     {
@@ -72,11 +72,11 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     }
     public override unsafe Task FlushAsync(CancellationToken cancellationToken)
     {
-        Verify(3);
-        return Submit(3, null, 0, default, cancellationToken);
+        Verify(StreamOperationKind.Flush);
+        return Submit(StreamOperationKind.Flush, null, 0, default, cancellationToken);
     }
 
-    private unsafe Task<int> Submit(uint kind, byte* data, int length, Memory<byte> destination, CancellationToken token)
+    private unsafe Task<int> Submit(StreamOperationKind kind, byte* data, int length, Memory<byte> destination, CancellationToken token)
     {
         if (token.IsCancellationRequested) return Task.FromCanceled<int>(token);
         var io = new Io(destination, token);

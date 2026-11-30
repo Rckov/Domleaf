@@ -1,7 +1,5 @@
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
-using Microsoft.CodeAnalysis.Text;
 
 namespace Domleaf.Generators;
 
@@ -26,7 +24,7 @@ internal sealed class ToolkitModelDiscovery(Compilation compilation)
             {
                 string name = field.Name.StartsWith("m_", StringComparison.Ordinal)
                     ? field.Name.Substring(2) : field.Name.TrimStart('_');
-                if (name.Length != 0 && !ForwardsObsoleteError(member, compilation))
+                if (name.Length != 0 && !ForwardsObsoleteError(member))
                 {
                     name = char.ToUpperInvariant(name[0]) + name.Substring(1);
                     yield return new DiscoveredProperty(name, field.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
@@ -46,7 +44,7 @@ internal sealed class ToolkitModelDiscovery(Compilation compilation)
                 }
 
                 string declaringType = method.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                if (!ForwardsObsoleteError(member, compilation))
+                if (!ForwardsObsoleteError(member))
                 {
                     yield return new DiscoveredProperty(name + "Command", declaringType);
                 }
@@ -71,7 +69,7 @@ internal sealed class ToolkitModelDiscovery(Compilation compilation)
         return false;
     }
 
-    private static bool ForwardsObsoleteError(ISymbol member, Compilation compilation)
+    private bool ForwardsObsoleteError(ISymbol member)
     {
         foreach (SyntaxReference reference in member.DeclaringSyntaxReferences)
         {
@@ -89,21 +87,22 @@ internal sealed class ToolkitModelDiscovery(Compilation compilation)
                 }
 
                 SemanticModel model = compilation.GetSemanticModel(reference.SyntaxTree);
-                foreach (AttributeSyntax attribute in list.Attributes)
+                if (list.Attributes.Any(attribute => IsObsoleteError(model, attribute)))
                 {
-                    SymbolInfo info = model.GetSymbolInfo(attribute);
-                    ISymbol? symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
-                    INamedTypeSymbol? type = symbol as INamedTypeSymbol ?? symbol?.ContainingType;
-                    if (type?.ToDisplayString() == "System.ObsoleteAttribute"
-                        && attribute.ArgumentList?.Arguments.Any(argument =>
-                            model.GetConstantValue(argument.Expression) is { HasValue: true, Value: true }) == true)
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
         }
         return false;
     }
 
+    private static bool IsObsoleteError(SemanticModel model, AttributeSyntax attribute)
+    {
+        SymbolInfo info = model.GetSymbolInfo(attribute);
+        ISymbol? symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+        INamedTypeSymbol? type = symbol as INamedTypeSymbol ?? symbol?.ContainingType;
+        return type?.ToDisplayString() == "System.ObsoleteAttribute"
+            && attribute.ArgumentList?.Arguments.Any(argument =>
+                model.GetConstantValue(argument.Expression) is { HasValue: true, Value: true }) == true;
+    }
 }

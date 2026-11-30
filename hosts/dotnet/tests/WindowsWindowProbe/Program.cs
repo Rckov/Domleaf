@@ -50,18 +50,26 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args is ["clipboard-read"]) return ClipboardProbe.Verify(write: false);
-        if (args is ["clipboard-private-child", var station]) return ClipboardProbe.Child(station);
-        if (args is ["clipboard-private"]) return ClipboardProbe.Run();
-        if (args is ["clipboard-private-cpp"]) return ClipboardProbe.Run(cpp: true);
-        if (args is ["picker"]) return PickerProbe.Run();
-        if (args is ["picker-force"]) return PickerProbe.ForceStop();
-        if (args is ["preferences"] && OperatingSystem.IsWindows()) return PreferenceProbe.Run();
-        if (args is ["desktop"]) return PickerProbe.Run(desktop: true);
-        if (args is ["generator"]) return GeneratorProbe.Run();
-        if (args is ["message"]) return MessageProbe.Run();
-        if (args is ["diagnostics"]) return VerifyDiagnostics();
-        if (args.Length == 1) return VerifyForceStop(args[0]);
+        return args switch
+        {
+            ["clipboard-read"] => ClipboardProbe.Verify(write: false),
+            ["clipboard-private-child", var station] => ClipboardProbe.Child(station),
+            ["clipboard-private"] => ClipboardProbe.Run(),
+            ["clipboard-private-cpp"] => ClipboardProbe.Run(cpp: true),
+            ["picker"] => PickerProbe.Run(),
+            ["picker-force"] => PickerProbe.ForceStop(),
+            ["preferences"] when OperatingSystem.IsWindows() => PreferenceProbe.Run(),
+            ["desktop"] => PickerProbe.Run(desktop: true),
+            ["generator"] => GeneratorProbe.Run(),
+            ["message"] => MessageProbe.Run(),
+            ["diagnostics"] => VerifyDiagnostics(),
+            [var mode] => VerifyForceStop(mode),
+            _ => VerifyWindowLifecycle()
+        };
+    }
+
+    private static int VerifyWindowLifecycle()
+    {
         var assets = new Assets();
         using var app = new Application(assets);
         var owner = app.OpenWindow(new WindowOptions { Page = "probe.html", DataContext = new ProbeModel() });

@@ -70,9 +70,15 @@ public static class ModelConvert
         else
         {
             string? text = Convert.ToString(value, CultureInfo.InvariantCulture);
-            parsed = text is null ? null : s_parsers.TryGetValue(target, out Func<string, object?>? parse)
-                ? parse(text)
-                : target.IsEnum && Enum.TryParse(target, text, true, out object? member) ? member : null;
+            if (text is null) return false;
+            if (s_parsers.TryGetValue(target, out Func<string, object?>? parse))
+            {
+                parsed = parse(text);
+            }
+            else if (!target.IsEnum || !Enum.TryParse(target, text, true, out parsed))
+            {
+                return false;
+            }
         }
         if (parsed is null)
         {
@@ -83,9 +89,12 @@ public static class ModelConvert
         return true;
     }
 
-    private static bool? ParseBoolean(ReadOnlySpan<char> text) =>
-        Ascii.EqualsIgnoreCase(text, "true") ? true :
-        Ascii.EqualsIgnoreCase(text, "false") ? false : null;
+    private static bool? ParseBoolean(ReadOnlySpan<char> text)
+    {
+        if (Ascii.EqualsIgnoreCase(text, "true")) return true;
+        if (Ascii.EqualsIgnoreCase(text, "false")) return false;
+        return null;
+    }
 
     private static object? Integer<TNumber>(object value) where TNumber : struct, IBinaryInteger<TNumber>
     {
