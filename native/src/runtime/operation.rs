@@ -29,6 +29,7 @@ pub(crate) enum Work {
 
 /// Receives the operation ID and a result borrowed for the duration of the callback.
 pub type Complete = unsafe extern "C" fn(*mut c_void, u64, *const OperationResult);
+
 /// Releases the accepted operation's context after completion.
 pub type Release = unsafe extern "C" fn(*mut c_void);
 
@@ -38,8 +39,10 @@ pub type Release = unsafe extern "C" fn(*mut c_void);
 pub struct Completion {
     /// Caller context delivered to completion and release.
     pub context: *mut c_void,
+
     /// Receives the terminal result once for each accepted request.
     pub complete: Option<Complete>,
+
     /// Releases the context after the completion callback returns.
     pub release: Option<Release>,
 }
@@ -49,16 +52,22 @@ pub struct Completion {
 pub struct OperationResult {
     /// Terminal state: succeeded, canceled or failed.
     pub outcome: u32,
+
     /// Cause of cancellation for a canceled request.
     pub reason: u32,
+
     /// SDK status code for a failed operation.
     pub error: u32,
+
     /// Human-readable description.
     pub message: EngineStringView,
+
     /// Payload borrowed until the completion callback returns.
     pub value: *const c_void,
+
     /// Error code supplied by the platform.
     pub native_error: i64,
+
     /// Nonzero if a native error number is available.
     pub has_native_error: u8,
 }
@@ -68,6 +77,7 @@ pub struct OperationResult {
 pub struct Capabilities {
     /// Availability mask with one bit per capability.
     pub available: u64,
+
     /// Nonzero if the save picker can omit its overwrite prompt.
     pub can_disable_overwrite_confirmation: u8,
 }

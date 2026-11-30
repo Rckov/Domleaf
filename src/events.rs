@@ -14,74 +14,109 @@ use keyboard_types::Modifiers;
 pub struct Event {
     /// DOM event name.
     pub name: &'static str,
+
     /// Original target node identifier.
     pub target: u64,
+
     /// Identifier of the node handling this event.
     pub current_target: u64,
+
     /// Whether a handler can suppress the default action.
     pub cancelable: bool,
+
     /// Whether the default action has been suppressed.
     pub default_prevented: bool,
+
     /// Logical key value.
     pub key: String,
+
     /// Physical key code.
     pub code: String,
+
     /// Text supplied by the input event.
     pub text: String,
+
     /// Reported control value.
     pub value: String,
+
     /// Modifier and lock states at dispatch.
     pub modifiers: u32,
+
     /// Keyboard location, distinguishing left, right and keypad keys where available.
     pub location: u32,
+
     /// Whether this key event is a repeat.
     pub repeat: bool,
+
     /// Whether the event occurred during text composition.
     pub is_composing: bool,
+
     /// Device category reported for a pointer event.
     pub pointer_type: u32,
+
     /// Identifier of the pointer that produced the event.
     pub pointer_id: u64,
+
     /// Whether this is the primary pointer for its device type.
     pub is_primary: bool,
+
     /// Button associated with this event.
     pub button: i32,
+
     /// Bit mask of pressed pointer buttons.
     pub buttons: u32,
+
     /// Horizontal coordinate in CSS pixels relative to the viewport.
     pub client_x: f64,
+
     /// Vertical coordinate in CSS pixels relative to the viewport.
     pub client_y: f64,
+
     /// Horizontal coordinate in CSS pixels relative to the document.
     pub page_x: f64,
+
     /// Vertical coordinate in CSS pixels relative to the document.
     pub page_y: f64,
+
     /// Horizontal coordinate in CSS pixels relative to the screen.
     pub screen_x: f64,
+
     /// Vertical coordinate in CSS pixels relative to the screen.
     pub screen_y: f64,
+
     /// Horizontal coordinate in CSS pixels relative to the target.
     pub offset_x: f64,
+
     /// Vertical coordinate in CSS pixels relative to the target.
     pub offset_y: f64,
+
     /// Horizontal wheel movement in the units given by DeltaMode.
     pub delta_x: f64,
+
     /// Vertical wheel movement in the units given by DeltaMode.
     pub delta_y: f64,
+
     /// Units used for wheel deltas.
     pub delta_mode: u32,
+
     /// Normalized pointer pressure.
     pub pressure: f64,
+
     /// Normalized tangential pointer pressure.
     pub tangential_pressure: f64,
+
     /// Pen tilt about the horizontal axis in degrees.
     pub tilt_x: f64,
+
     /// Pen tilt about the vertical axis in degrees.
     pub tilt_y: f64,
+
     /// Rotation about the pen axis in degrees.
     pub twist: f64,
+
     /// Pen altitude angle in radians.
     pub altitude: f64,
+
     /// Pen azimuth angle in radians.
     pub azimuth: f64,
 }

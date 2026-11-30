@@ -47,6 +47,7 @@ unsafe fn item_operation(engine: *mut Engine, item: *const Item, callbacks: Comp
 pub unsafe extern "C" fn domleaf_desktop_open_item(engine: *mut Engine, item: *const Item, callbacks: Completion, output: *mut u64) -> u32 {
     unsafe { item_operation(engine, item, callbacks, output, 2) }
 }
+
 /// Asks the file manager to select an item or open its containing folder.
 ///
 /// # Safety

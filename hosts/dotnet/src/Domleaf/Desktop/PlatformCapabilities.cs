@@ -9,54 +9,67 @@ public enum PlatformCapability : uint
     /// Choose a single file.
     /// </summary>
     OpenFile = 0,
+
     /// <summary>
     /// Choose multiple files.
     /// </summary>
     OpenFiles = 1,
+
     /// <summary>
     /// Choose a single folder.
     /// </summary>
     OpenFolder = 2,
+
     /// <summary>
     /// Choose multiple folders.
     /// </summary>
     OpenFolders = 3,
+
     /// <summary>
     /// Choose a file destination.
     /// </summary>
     SaveFile = 4,
+
     /// <summary>
     /// Show a window-owned message.
     /// </summary>
     MessageDialog = 5,
+
     /// <summary>
     /// Open a selected file for reading.
     /// </summary>
     ReadStorage = 6,
+
     /// <summary>
     /// Open a selected file for writing.
     /// </summary>
     WriteStorage = 7,
+
     /// <summary>
     /// Launch a URI in its registered handler.
     /// </summary>
     OpenUri = 8,
+
     /// <summary>
     /// Open a selected item with its registered handler.
     /// </summary>
     OpenItem = 9,
+
     /// <summary>
     /// Show an item in its file manager.
     /// </summary>
     RevealItem = 10,
+
     /// <summary>
     /// Read or replace plain text on the clipboard.
     /// </summary>
     ClipboardText = 11,
+
     /// <summary>
     /// Read the platform color scheme.
     /// </summary>
     Theme = 12,
+
     /// <summary>
     /// Read the platform preference for reduced motion.
     /// </summary>

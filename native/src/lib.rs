@@ -277,10 +277,13 @@ pub unsafe extern "C" fn domleaf_window_set_state(engine: *mut Engine, id: u64, 
 pub struct EngineMessageOptions {
     /// Window or dialog caption in UTF-8.
     pub title: EngineStringView,
+
     /// Message shown to the user.
     pub text: EngineStringView,
+
     /// Button combination offered by the dialog.
     pub buttons: u32,
+
     /// Initially selected message button, or zero for the default.
     pub default_button: u32,
 }

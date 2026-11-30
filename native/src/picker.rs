@@ -7,34 +7,47 @@ use crate::runtime::operation::{Completion, Work};
 pub struct Filter {
     /// Provider or model name.
     pub name: EngineStringView,
+
     /// Array of filename extensions without leading dots.
     pub extensions: *const EngineStringView,
+
     /// Number of extension views.
     pub extension_count: usize,
+
     /// Array of MIME type views.
     pub mime_types: *const EngineStringView,
+
     /// Number of MIME type views.
     pub mime_count: usize,
 }
+
 /// Options for choosing files, folders or a save destination.
 #[repr(C)]
 pub struct PickerOptions {
     /// Picker kind: file, folder or save destination.
     pub kind: u32,
+
     /// Nonzero to permit multiple selections.
     pub multiple: u8,
+
     /// Nonzero to request overwrite confirmation.
     pub overwrite: u8,
+
     /// Window or dialog caption in UTF-8.
     pub title: EngineStringView,
+
     /// Initial filename offered by the save picker.
     pub filename: EngineStringView,
+
     /// Preferred filename extension.
     pub extension: EngineStringView,
+
     /// Preferred starting folder, or null.
     pub folder: *const Item,
+
     /// Borrowed array of file type filters.
     pub filters: *const Filter,
+
     /// Number of filters in the array.
     pub filter_count: usize,
 }

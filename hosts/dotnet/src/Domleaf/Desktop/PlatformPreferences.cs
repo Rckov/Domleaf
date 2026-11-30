@@ -9,15 +9,18 @@ public enum PlatformTheme : uint
     /// The platform supplied no known theme.
     /// </summary>
     Unspecified,
+
     /// <summary>
     /// The platform prefers a light color scheme.
     /// </summary>
     Light,
+
     /// <summary>
     /// The platform prefers a dark color scheme.
     /// </summary>
     Dark
 }
+
 /// <summary>
 /// Platform preferences observed together.
 /// </summary>
@@ -35,6 +38,7 @@ public interface IPlatformPreferences
     /// Most recently observed platform preferences.
     /// </summary>
     PlatformPreferencesSnapshot Current { get; }
+
     /// <summary>
     /// Raised on the application thread when a preference changes.
     /// </summary>

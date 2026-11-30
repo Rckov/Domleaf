@@ -84,6 +84,7 @@ public sealed class CloseDeferral : IDisposable
     /// Releases this deferral. Repeated calls have no further effect.
     /// </summary>
     public void Complete() => Interlocked.Exchange(ref _decision, null)?.Complete();
+
     /// <summary>
     /// Releases this deferral, as Complete does.
     /// </summary>

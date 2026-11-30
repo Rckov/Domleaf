@@ -11,6 +11,7 @@ public sealed class SizeChangedEventArgs(Size previous, Size current) : EventArg
     /// Value before the change.
     /// </summary>
     public Size Previous { get; } = previous;
+
     /// <summary>
     /// Value after the change.
     /// </summary>
@@ -28,6 +29,7 @@ public sealed class StateChangedEventArgs(WindowState previous, WindowState curr
     /// Value before the change.
     /// </summary>
     public WindowState Previous { get; } = previous;
+
     /// <summary>
     /// Value after the change.
     /// </summary>

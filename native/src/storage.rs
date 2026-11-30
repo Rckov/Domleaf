@@ -28,13 +28,17 @@ impl Item {
 pub struct ItemInfo {
     /// Provider or model name.
     pub name: EngineStringView,
+
     /// Provider address of the selected item.
     pub uri: EngineStringView,
+
     /// Optional local filesystem path. An empty view means unavailable.
     pub local_path: EngineStringView,
+
     /// 1 for a file, 2 for a folder.
     pub kind: u32,
 }
+
 /// Acquires an additional reference to a storage item.
 ///
 /// # Safety
@@ -43,6 +47,7 @@ pub struct ItemInfo {
 pub unsafe extern "C" fn domleaf_storage_item_retain(item: *const Item) {
     if !item.is_null() { unsafe { Arc::increment_strong_count(item); } }
 }
+
 /// Releases one reference to a storage item.
 ///
 /// # Safety
@@ -51,6 +56,7 @@ pub unsafe extern "C" fn domleaf_storage_item_retain(item: *const Item) {
 pub unsafe extern "C" fn domleaf_storage_item_release(item: *const Item) {
     if !item.is_null() { unsafe { Arc::decrement_strong_count(item); } }
 }
+
 /// Reads provider metadata. Views remain valid while the caller retains the item.
 ///
 /// # Safety

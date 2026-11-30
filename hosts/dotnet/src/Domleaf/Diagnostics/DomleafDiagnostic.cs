@@ -9,50 +9,62 @@ public enum DiagnosticCode : uint
     /// The document contains invalid markup.
     /// </summary>
     InvalidMarkup = 1,
+
     /// <summary>
     /// A binding names a property that the model does not expose.
     /// </summary>
     MissingProperty = 2,
+
     /// <summary>
     /// Reading a bound value failed.
     /// </summary>
     BindingReadFailed = 3,
+
     /// <summary>
     /// Writing a bound value failed.
     /// </summary>
     BindingWriteFailed = 4,
+
     /// <summary>
     /// Converting a bound value failed.
     /// </summary>
     ConversionFailed = 5,
+
     /// <summary>
     /// The requested resource was absent.
     /// </summary>
     ResourceMissing = 6,
+
     /// <summary>
     /// The resource provider reported an error.
     /// </summary>
     ResourceFailed = 7,
+
     /// <summary>
     /// A command failed during evaluation or execution.
     /// </summary>
     CommandFailed = 8,
+
     /// <summary>
     /// The requested platform service is unavailable.
     /// </summary>
     PlatformUnavailable = 9,
+
     /// <summary>
     /// The platform service reported a failure.
     /// </summary>
     PlatformFailed = 10,
+
     /// <summary>
     /// The operation is invalid in the current context.
     /// </summary>
     InvalidOperation = 11,
+
     /// <summary>
     /// The caller used a thread-affine operation from another thread.
     /// </summary>
     WrongThread = 12,
+
     /// <summary>
     /// The engine encountered an internal error.
     /// </summary>
@@ -68,10 +80,12 @@ public enum DiagnosticSeverity : uint
     /// An informational message.
     /// </summary>
     Information = 1,
+
     /// <summary>
     /// A condition that may require attention.
     /// </summary>
     Warning = 2,
+
     /// <summary>
     /// An operation failed.
     /// </summary>

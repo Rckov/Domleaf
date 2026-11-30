@@ -10,6 +10,7 @@ use crate::dom::{attribute_name, html_name};
 pub struct DomPoint {
     /// Horizontal coordinate in CSS pixels.
     pub x: f64,
+
     /// Vertical coordinate in CSS pixels.
     pub y: f64,
 }
@@ -19,10 +20,13 @@ pub struct DomPoint {
 pub struct DomRect {
     /// Horizontal coordinate in CSS pixels.
     pub x: f64,
+
     /// Vertical coordinate in CSS pixels.
     pub y: f64,
+
     /// Width in CSS pixels.
     pub width: f64,
+
     /// Height in CSS pixels.
     pub height: f64,
 }

@@ -11,10 +11,12 @@ public enum CancellationReason : uint
     /// The caller requested cancellation.
     /// </summary>
     Requested = 1,
+
     /// <summary>
     /// The owning window closed.
     /// </summary>
     OwnerClosed = 2,
+
     /// <summary>
     /// The application began shutting down.
     /// </summary>

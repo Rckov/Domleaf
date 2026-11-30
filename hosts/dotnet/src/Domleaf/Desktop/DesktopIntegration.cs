@@ -12,6 +12,7 @@ public enum RevealResult : uint
     /// The file manager accepted a request to select the item.
     /// </summary>
     SelectionRequested = 1,
+
     /// <summary>
     /// The file manager opened the containing folder.
     /// </summary>
@@ -31,6 +32,7 @@ public interface IDesktopIntegration
     /// <param name="cancellationToken">Token that cancels the pending operation.</param>
     /// <returns>Completes when the platform accepts the launch request.</returns>
     Task OpenUriAsync(Uri uri, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Asks the platform to open the selected storage item.
     /// </summary>
@@ -38,6 +40,7 @@ public interface IDesktopIntegration
     /// <param name="cancellationToken">Token that cancels the pending operation.</param>
     /// <returns>Completes when the platform accepts the request to open the item.</returns>
     Task OpenItemAsync(IStorageItem item, CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Asks the file manager to show the selected storage item.
     /// </summary>

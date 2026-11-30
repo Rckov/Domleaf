@@ -15,21 +15,25 @@ pub trait ModelHost {
     /// # Errors
     /// The host cannot read the property or the name is unknown.
     fn get_property(&self, object: u64, name: &str) -> Result<Value, String>;
+
     /// Writes a value from a two-way binding to a named property.
     ///
     /// # Errors
     /// The host cannot write or convert the value.
     fn set_property(&self, object: u64, name: &str, value: &Value) -> Result<(), String>;
+
     /// Checks whether a command accepts the current argument.
     ///
     /// # Errors
     /// The host cannot evaluate command availability.
     fn can_execute(&self, command: u64, parameter: &Value) -> Result<bool, String>;
+
     /// Invokes the command with its binding argument.
     ///
     /// # Errors
     /// The command fails or requires an event.
     fn execute(&self, command: u64, parameter: &Value) -> Result<(), String>;
+
     /// Invokes a command with callback-scoped event and DOM access. The default implementation delegates to [`execute`](Self::execute).
     ///
     /// # Errors
@@ -43,31 +47,37 @@ pub trait ModelHost {
     ) -> Result<(), String> {
         self.execute(command, parameter)
     }
+
     /// Applies a named converter to a binding value.
     ///
     /// # Errors
     /// The converter is unavailable or rejects the value.
     fn convert(&self, converter: &str, value: &Value) -> Result<Value, String>;
+
     /// Returns the item count, or `None` for a noncollection model.
     ///
     /// # Errors
     /// The host cannot read the collection length.
     fn list_length(&self, object: u64) -> Result<Option<usize>, String>;
+
     /// Reads the item at a zero-based index.
     ///
     /// # Errors
     /// The host cannot supply the item.
     fn list_item(&self, object: u64, index: usize) -> Result<Value, String>;
+
     /// Formats an object for text bindings.
     ///
     /// # Errors
     /// The host cannot format the object.
     fn display(&self, object: u64) -> Result<String, String>;
+
     /// Compares distinct object identifiers using host equality.
     ///
     /// # Errors
     /// The host cannot compare the objects.
     fn equals(&self, left: u64, right: u64) -> Result<bool, String>;
+
     /// Creates the model for a component tag using its initial attributes. An unregistered tag yields `None`.
     ///
     /// # Errors
@@ -77,10 +87,13 @@ pub trait ModelHost {
         tag: &str,
         attributes: &[(String, String)],
     ) -> Result<Option<Value>, String>;
+
     /// Acquires one reference to a host object.
     fn retain(&self, object: u64);
+
     /// Releases one reference previously owned by the engine.
     fn release(&self, object: u64);
+
     /// Delivers a diagnostic with the available page and binding context.
     fn report(&self, problem: &crate::Diagnostic);
 }
@@ -137,14 +150,19 @@ pub enum Value {
     #[default]
     /// An absent binding value.
     Null,
+
     /// A boolean value.
     Bool(bool),
+
     /// A signed integer.
     Int(i64),
+
     /// A floating-point number.
     Float(f64),
+
     /// Owned UTF-8 text.
     Text(String),
+
     /// A counted reference to a host model.
     Object(ObjectRef),
 }

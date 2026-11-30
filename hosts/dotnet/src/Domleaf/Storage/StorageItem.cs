@@ -12,10 +12,12 @@ public enum StorageWriteMode : uint
     /// Creates a file and fails if it already exists.
     /// </summary>
     CreateNew = 1,
+
     /// <summary>
     /// Creates a file or truncates the existing file.
     /// </summary>
     Replace,
+
     /// <summary>
     /// Opens a file for writing at the end, creating it if needed.
     /// </summary>
@@ -31,10 +33,12 @@ public interface IStorageItem : IDisposable
     /// Display name supplied by the storage provider.
     /// </summary>
     string Name { get; }
+
     /// <summary>
     /// Provider address of the selected item.
     /// </summary>
     Uri Uri { get; }
+
     /// <summary>
     /// Metadata remains readable after disposal. A provider may omit a filesystem path.
     /// </summary>
@@ -55,6 +59,7 @@ public interface IStorageFile : IStorageItem
     /// <param name="cancellationToken">Token that cancels the pending operation.</param>
     /// <returns>Completes with a caller-owned sequential stream positioned for reading.</returns>
     Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default);
+
     /// <summary>
     /// Opens a sequential stream independently owned by the caller. Creation and truncation
     /// may take effect before cancellation wins. Closing the item or application leaves open streams usable.

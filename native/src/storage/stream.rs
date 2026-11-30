@@ -17,6 +17,7 @@ pub(crate) fn io_error(error: std::io::Error) -> CallError {
 
 /// Opaque sequential stream that can outlive the application.
 pub struct Stream { queue: Arc<Queue>, write: bool, completions: mpsc::Sender<(Callbacks, u64, Outcome)> }
+
 /// Caller-owned handle to a pending or completed stream operation.
 pub struct IoOperation { queue: Weak<Queue>, id: u64, cancel: AtomicBool }
 struct Queue { state: Mutex<State>, changed: Condvar }
@@ -179,6 +180,7 @@ unsafe fn work(kind: u32, bytes: *const u8, length: usize) -> Result<Work, CallE
 pub unsafe extern "C" fn domleaf_stream_retain(stream: *const Stream) {
     if !stream.is_null() { unsafe { Arc::increment_strong_count(stream); } }
 }
+
 /// Releases one stream reference.
 ///
 /// # Safety
@@ -187,6 +189,7 @@ pub unsafe extern "C" fn domleaf_stream_retain(stream: *const Stream) {
 pub unsafe extern "C" fn domleaf_stream_release(stream: *const Stream) {
     if !stream.is_null() { unsafe { Arc::decrement_strong_count(stream); } }
 }
+
 /// Performs a sequential read, write or flush on the calling thread.
 ///
 /// # Safety
@@ -211,6 +214,7 @@ pub unsafe extern "C" fn domleaf_stream_io(stream: *const Stream, kind: u32, dat
         }
     })
 }
+
 /// Queues stream I/O. The I/O executor delivers the result, including the borrowed bytes of a successful read.
 ///
 /// # Safety
@@ -227,6 +231,7 @@ pub unsafe extern "C" fn domleaf_stream_submit(stream: *const Stream, kind: u32,
         Ok(())
     })
 }
+
 /// Requests cancellation of a stream operation. Completed operations are unaffected.
 ///
 /// # Safety
@@ -242,6 +247,7 @@ pub unsafe extern "C" fn domleaf_stream_operation_cancel(operation: *const IoOpe
             && let Some(worker) = &state.worker { crate::platform::windows::cancel_io(worker); }
     }
 }
+
 /// Releases the caller's stream operation handle.
 ///
 /// # Safety
@@ -250,6 +256,7 @@ pub unsafe extern "C" fn domleaf_stream_operation_cancel(operation: *const IoOpe
 pub unsafe extern "C" fn domleaf_stream_operation_release(operation: *const IoOperation) {
     if !operation.is_null() { unsafe { Arc::decrement_strong_count(operation); } }
 }
+
 /// Reads the identifier of a submitted stream operation.
 ///
 /// # Safety
@@ -258,6 +265,7 @@ pub unsafe extern "C" fn domleaf_stream_operation_release(operation: *const IoOp
 pub unsafe extern "C" fn domleaf_stream_operation_id(operation: *const IoOperation) -> u64 {
     unsafe { operation.as_ref() }.map_or(0, |op| op.id)
 }
+
 /// Closes the stream and optionally notifies the caller when pending work has finished.
 ///
 /// # Safety

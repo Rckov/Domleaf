@@ -8,6 +8,7 @@ use std::{cell::{Cell, RefCell}, ffi::c_void};
 pub struct Snapshot {
     /// Color scheme: 0 unspecified, 1 light, 2 dark.
     pub theme: u32,
+
     /// Motion preference: 0 unknown, 1 full, 2 reduced.
     pub motion: u32
 }
@@ -45,6 +46,7 @@ pub unsafe extern "C" fn domleaf_preferences_current(engine: *mut Engine, output
         Ok(())
     })
 }
+
 /// Installs or replaces the preference listener on the UI thread.
 ///
 /// # Safety

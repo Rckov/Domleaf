@@ -10,6 +10,7 @@ class Dispatcher final {
 public:
     /// Copy construction is disabled.
     Dispatcher(const Dispatcher&) = delete;
+
     /// Copy assignment is disabled.
     Dispatcher& operator=(const Dispatcher&) = delete;
 

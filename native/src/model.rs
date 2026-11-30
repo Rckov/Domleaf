@@ -10,14 +10,19 @@ use crate::{EngineDocument, EngineEvent, EngineStringView, read_slice, read_text
 
 /// The binding value is null.
 pub const DOMLEAF_VALUE_NULL: u32 = 0;
+
 /// The boolean field contains the value.
 pub const DOMLEAF_VALUE_BOOL: u32 = 1;
+
 /// The signed integer field contains the value.
 pub const DOMLEAF_VALUE_INT: u32 = 2;
+
 /// The floating-point field contains the value.
 pub const DOMLEAF_VALUE_FLOAT: u32 = 3;
+
 /// The text field contains borrowed UTF-8.
 pub const DOMLEAF_VALUE_TEXT: u32 = 4;
+
 /// The object field identifies a host model.
 pub const DOMLEAF_VALUE_OBJECT: u32 = 5;
 
@@ -27,14 +32,19 @@ pub const DOMLEAF_VALUE_OBJECT: u32 = 5;
 pub struct EngineValue {
     /// Tag identifying the active value field.
     pub kind: u32,
+
     /// Boolean payload. Zero means false.
     pub boolean: u8,
+
     /// Signed integer payload.
     pub integer: i64,
+
     /// Floating-point payload.
     pub number: f64,
+
     /// Borrowed UTF-8 text payload.
     pub text: EngineStringView,
+
     /// Nonzero host model identifier.
     pub object: u64,
 }
@@ -45,6 +55,7 @@ pub struct EngineValue {
 pub struct EngineAttribute {
     /// Attribute name in UTF-8.
     pub name: EngineStringView,
+
     /// Attribute value in UTF-8.
     pub value: EngineStringView,
 }
@@ -60,15 +71,20 @@ type LoadResource =
 pub struct EngineHostCallbacks {
     /// Caller-owned context passed to each callback.
     pub user_data: UserData,
+
     /// Reads the named model property.
     pub get_property: unsafe extern "C" fn(UserData, u64, EngineStringView, *mut EngineValue) -> u8,
+
     /// Assigns a value to the named model property.
     pub set_property:
         unsafe extern "C" fn(UserData, u64, EngineStringView, *const EngineValue) -> u8,
+
     /// Writes whether the command accepts this argument.
     pub can_execute: unsafe extern "C" fn(UserData, u64, *const EngineValue, *mut u8) -> u8,
+
     /// Invokes the command. Event and document are null for an invocation without a DOM event.
     pub execute: unsafe extern "C" fn(UserData, u64, *const EngineValue, *mut EngineEvent, *mut EngineDocument) -> u8,
+
     /// Converts a binding value using the named converter.
     pub convert: unsafe extern "C" fn(
         UserData,
@@ -76,14 +92,19 @@ pub struct EngineHostCallbacks {
         *const EngineValue,
         *mut EngineValue,
     ) -> u8,
+
     /// Writes the collection length, or -1 for a noncollection model.
     pub list_length: unsafe extern "C" fn(UserData, u64, *mut i64) -> u8,
+
     /// Writes the item at a zero-based index.
     pub list_item: unsafe extern "C" fn(UserData, u64, u64, *mut EngineValue) -> u8,
+
     /// Formats a model object as UTF-8.
     pub display: unsafe extern "C" fn(UserData, u64, *mut EngineStringView) -> u8,
+
     /// Compares two model objects using host equality.
     pub equals: unsafe extern "C" fn(UserData, u64, u64, *mut u8) -> u8,
+
     /// Writes the component model, or a null value for an unregistered tag.
     pub create_component: unsafe extern "C" fn(
         UserData,
@@ -92,18 +113,25 @@ pub struct EngineHostCallbacks {
         usize,
         *mut EngineValue,
     ) -> u8,
+
     /// Acquires one reference to the host object.
     pub retain: unsafe extern "C" fn(UserData, u64),
+
     /// Releases one acquired reference.
     pub release: unsafe extern "C" fn(UserData, u64),
+
     /// Supplies the UTF-8 explanation for a failed host callback.
     pub error_message: ErrorMessage,
+
     /// Supplies resource bytes and a separate presence flag. Empty resources can be present.
     pub load_resource: LoadResource,
+
     /// Receives a diagnostic borrowed for this callback.
     pub report: unsafe extern "C" fn(UserData, *const NativeDiagnostic),
+
     /// Handles a wake request on the engine thread.
     pub dispatch_posted: unsafe extern "C" fn(UserData),
+
     /// Reports a lifecycle transition, state update or close decision on the engine thread.
     pub window_event: unsafe extern "C" fn(UserData, u64, u32, EngineStringView, f64, f64, u32, u64),
 }
@@ -147,24 +175,34 @@ fn callback_error(context: UserData, error_message: ErrorMessage) -> String {
 pub struct NativeDiagnostic {
     /// Category of the reported condition.
     pub code: u32,
+
     /// Diagnostic severity.
     pub severity: u32,
+
     /// Human-readable description.
     pub message: EngineStringView,
+
     /// Resource address, when known.
     pub resource_uri: EngineStringView,
+
     /// Address of the component definition, when known.
     pub component_uri: EngineStringView,
+
     /// Binding expression associated with the diagnostic.
     pub binding_expression: EngineStringView,
+
     /// Model property involved, when known.
     pub property_path: EngineStringView,
+
     /// Associated window identifier, or zero when absent.
     pub window_id: u64,
+
     /// Associated operation identifier, or zero when absent.
     pub operation_id: u64,
+
     /// Platform error number when the presence flag is set.
     pub native_error_code: i64,
+
     /// Nonzero if a native error number is available.
     pub has_native_error: u8,
 }

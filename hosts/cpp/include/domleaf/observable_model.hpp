@@ -27,6 +27,7 @@ public:
     /// @throws Error If the model or application has expired, or the caller is on another thread.
     /// @return A copy of the stored value.
     T get() const { auto slot = checked(); return slot->value; }
+
     /// Stores a value and invalidates bindings to this property.
     /// @param value Value to store.
     /// @throws Error If the model or application has expired, or the caller is on another thread.
@@ -54,14 +55,18 @@ public:
     /// Associates the model with its application.
     /// @param app Application that owns this model.
     explicit ObservableModel(Application& app) : runtime_(app) {}
+
     /// Copy construction is disabled.
     ObservableModel(const ObservableModel&) = delete;
+
     /// Copy assignment is disabled.
     ObservableModel& operator=(const ObservableModel&) = delete;
+
     /// Reads a registered property.
     /// @param name Name of the property exposed to bindings.
     /// @return The value exposed to bindings.
     DOMLEAF_HOST_API Value get(std::string_view name) const override;
+
     /// Writes a registered, writable property and notifies bindings.
     /// @param name Name of the property exposed to bindings.
     /// @param value Value to store.
@@ -87,6 +92,7 @@ protected:
             });
         return handle;
     }
+
     /// Defines a read-only property evaluated by its getter.
     /// @tparam Getter Read-only property getter type.
     /// @param name Name of the property exposed to bindings.
@@ -96,6 +102,7 @@ protected:
     void define_computed(std::string name, Getter getter) {
         add(std::move(name), [get = std::move(getter)]() mutable { return detail::write_property_value(std::invoke(get)); }, {});
     }
+
     /// Defines a command that markup can invoke by name.
     /// @tparam Action Callable type.
     /// @param action Callable to execute.
@@ -109,6 +116,7 @@ protected:
         define_computed(std::move(name), [command] { return command; });
         return command;
     }
+
     /// Requests reevaluation of bindings that depend on the command.
     /// @param command Command whose availability has changed.
     void invalidate_command(const std::shared_ptr<Command>& command) {
