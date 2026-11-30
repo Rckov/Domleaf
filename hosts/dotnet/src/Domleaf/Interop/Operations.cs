@@ -100,7 +100,10 @@ internal unsafe partial class NativeCore
         return SubmitOperation((engine, callbacks, id) => NativeMethods.UpdateDom(engine, window, callbacks, id), value =>
         {
             var document = new Document((nint)value);
-            try { return update(document); }
+            try
+            {
+                return update(document);
+            }
             finally { document.End(); }
         }, token);
     }
@@ -111,7 +114,13 @@ internal unsafe partial class NativeCore
         {
             using Utf8String title = new(options.Title);
             using Utf8String text = new(options.Text);
-            NativeMessageOptions input = new() { Title = title.View, Text = text.View, Buttons = options.Buttons, DefaultButton = options.DefaultButton ?? 0 };
+            NativeMessageOptions input = new()
+            {
+                Title = title.View,
+                Text = text.View,
+                Buttons = options.Buttons,
+                DefaultButton = options.DefaultButton ?? 0
+            };
             return NativeMethods.ShowMessage(engine, owner, &input, callbacks, id);
         }, static value => *(MessageResult*)value, token);
     }
@@ -166,9 +175,17 @@ internal unsafe partial class NativeCore
 
         var operation = new Operation<T>(this, read, token);
         GCHandle root = GCHandle.Alloc(operation);
-        NativeCompletion callbacks = new() { Context = GCHandle.ToIntPtr(root), Complete = &Complete, Release = &Release };
+        NativeCompletion callbacks = new()
+        {
+            Context = GCHandle.ToIntPtr(root),
+            Complete = &Complete,
+            Release = &Release
+        };
         ulong id = 0;
-        try { Check(submit(_handle, callbacks, &id)); }
+        try
+        {
+            Check(submit(_handle, callbacks, &id));
+        }
         catch { root.Free(); throw; }
         operation.Register(id);
         return operation.Completion.Task;

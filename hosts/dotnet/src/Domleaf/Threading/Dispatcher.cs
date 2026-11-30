@@ -16,6 +16,7 @@ public sealed class Dispatcher
     internal Dispatcher() => Context = new DispatcherContext(this);
 
     internal SynchronizationContext Context { get; }
+
     /// <summary>
     /// Checks whether the caller is on the application's UI thread.
     /// </summary>
@@ -151,12 +152,18 @@ public sealed class Dispatcher
 
             async Task ObserveDeliveryAsync(Task delivery)
             {
-                try { await delivery.ConfigureAwait(false); }
+                try
+                {
+                    await delivery.ConfigureAwait(false);
+                }
                 catch (OperationCanceledException error)
                 {
                     completion.TrySetFromTask(DomleafOperationCanceledException.CanceledTask<T>(error));
                 }
-                catch (Exception error) { completion.TrySetException(error); }
+                catch (Exception error)
+                {
+                    completion.TrySetException(error);
+                }
             }
 
             void Cancel(CancellationReason reason, CancellationToken cancellationToken) =>
@@ -165,7 +172,10 @@ public sealed class Dispatcher
 
             async Task RunAsync()
             {
-                try { completion.TrySetResult(await callback().ConfigureAwait(false)); }
+                try
+                {
+                    completion.TrySetResult(await callback().ConfigureAwait(false));
+                }
                 catch (OperationCanceledException error)
                 {
                     completion.TrySetFromTask(DomleafOperationCanceledException.CanceledTask<T>(error));

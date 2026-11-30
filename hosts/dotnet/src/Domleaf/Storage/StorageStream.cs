@@ -11,7 +11,11 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     public override bool CanWrite => write && !handle.IsClosed;
     public override bool CanSeek => false;
     public override long Length => throw new NotSupportedException();
-    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+    public override long Position
+    {
+        get => throw new NotSupportedException();
+        set => throw new NotSupportedException();
+    }
     public override long Seek(long offset, SeekOrigin origin)
     {
         throw new NotSupportedException();
@@ -106,8 +110,15 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
         var io = new Io(destination, token);
         var callbacks = io.Root();
         nint operation = 0;
-        try { NativeCore.Check(NativeMethods.StreamSubmit(handle, kind, data, (nuint)length, callbacks, &operation)); }
-        catch { GCHandle.FromIntPtr(callbacks.Context).Free(); throw; }
+        try
+        {
+            NativeCore.Check(NativeMethods.StreamSubmit(handle, kind, data, (nuint)length, callbacks, &operation));
+        }
+        catch
+        {
+            GCHandle.FromIntPtr(callbacks.Context).Free();
+            throw;
+        }
         io.Register(operation);
         return io.Completion.Task;
     }
@@ -138,8 +149,15 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
 
             var io = new Io(default, default);
             var callbacks = io.Root();
-            try { NativeCore.Check(NativeMethods.StreamClose(handle, &callbacks)); }
-            catch { GCHandle.FromIntPtr(callbacks.Context).Free(); throw; }
+            try
+            {
+                NativeCore.Check(NativeMethods.StreamClose(handle, &callbacks));
+            }
+            catch
+            {
+                GCHandle.FromIntPtr(callbacks.Context).Free();
+                throw;
+            }
             handle.Dispose();
             return _closed = io.Completion.Task;
         }
@@ -155,14 +173,23 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
 
         internal NativeCompletion Root()
         {
-            return new() { Context = GCHandle.ToIntPtr(GCHandle.Alloc(this)), Complete = &Finish, Release = &Release };
+            return new()
+            {
+                Context = GCHandle.ToIntPtr(GCHandle.Alloc(this)),
+                Complete = &Finish,
+                Release = &Release
+            };
         }
 
         internal void Register(nint operation)
         {
             lock (_gate)
             {
-                if (_released) { NativeMethods.IoRelease(operation); return; }
+                if (_released)
+                {
+                    NativeMethods.IoRelease(operation);
+                    return;
+                }
                 _operation = operation;
                 _registration = token.Register(Cancel);
             }
@@ -181,8 +208,14 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
         private static void Finish(nint context, ulong id, NativeOperationResult* result)
         {
             var io = (Io)GCHandle.FromIntPtr(context).Target!;
-            try { io.Finish(*result); }
-            catch (Exception error) { io.Completion.TrySetException(error); }
+            try
+            {
+                io.Finish(*result);
+            }
+            catch (Exception error)
+            {
+                io.Completion.TrySetException(error);
+            }
         }
         private void Finish(NativeOperationResult result)
         {
@@ -220,7 +253,11 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
             {
                 io._released = true;
                 io._registration.Unregister();
-                if (io._operation != 0) { NativeMethods.IoRelease(io._operation); io._operation = 0; }
+                if (io._operation != 0)
+                {
+                    NativeMethods.IoRelease(io._operation);
+                    io._operation = 0;
+                }
             }
             root.Free();
         }

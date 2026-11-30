@@ -26,7 +26,11 @@ public sealed class ClosingEventArgs : EventArgs
     /// <exception cref="InvalidOperationException">The caller is on another thread, or the decision has ended and the caller sets the property.</exception>
     public bool Cancel
     {
-        get { _dispatcher.VerifyAccess(); return _cancel; }
+        get
+        {
+            _dispatcher.VerifyAccess();
+            return _cancel;
+        }
         set
         {
             _dispatcher.VerifyAccess();
@@ -69,7 +73,11 @@ public sealed class ClosingEventArgs : EventArgs
 
     internal void Complete()
     {
-        if (!_dispatcher.CheckAccess()) { _dispatcher.Post(Complete); return; }
+        if (!_dispatcher.CheckAccess())
+        {
+            _dispatcher.Post(Complete);
+            return;
+        }
         if (_vote is null)
         {
             return;

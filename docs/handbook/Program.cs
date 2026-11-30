@@ -39,7 +39,10 @@ internal static class Program
 
         handbook.PageChanged += async () =>
         {
-            try { await window.UpdateDomAsync(document => document.QuerySelector("#reading")?.ScrollTo(0, 0)); }
+            try
+            {
+                await window.UpdateDomAsync(document => document.QuerySelector("#reading")?.ScrollTo(0, 0));
+            }
             catch (DomleafOperationCanceledException error) when (error.Reason is CancellationReason.OwnerClosed or CancellationReason.ApplicationStopping) { }
         };
         application.DiagnosticReported += (_, message) =>

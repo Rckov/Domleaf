@@ -52,7 +52,10 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     internal static void PreferencesChanged(nint context, NativePreferences value)
     {
         var host = From(context);
-        try { host._application.PlatformPreferences.Notify(value.Snapshot()); }
+        try
+        {
+            host._application.PlatformPreferences.Notify(value.Snapshot());
+        }
         catch (Exception error) { host._application.Fail(error); }
     }
 

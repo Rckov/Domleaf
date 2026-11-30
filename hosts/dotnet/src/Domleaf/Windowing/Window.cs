@@ -64,13 +64,18 @@ public sealed class Window
     /// Owning window, or null for an independent window.
     /// </summary>
     public Window? Owner { get; }
+
     private string _title;
     /// <summary>
     /// Caption displayed by the platform.
     /// </summary>
     public string Title
     {
-        get { OpenApplication.Dispatcher.VerifyAccess(); return _title; }
+        get
+        {
+            OpenApplication.Dispatcher.VerifyAccess();
+            return _title;
+        }
         set
         {
             ArgumentNullException.ThrowIfNull(value);
@@ -110,12 +115,28 @@ public sealed class Window
     /// <summary>
     /// Current client area in CSS pixels, or null before a native size is available.
     /// </summary>
-    public Size? ClientSize { get { OpenApplication.Dispatcher.VerifyAccess(); return field; } private set; }
+    public Size? ClientSize
+    {
+        get
+        {
+            OpenApplication.Dispatcher.VerifyAccess();
+            return field;
+        }
+        private set;
+    }
 
     /// <summary>
     /// Observed native presentation, or null before the first snapshot.
     /// </summary>
-    public WindowState? State { get { OpenApplication.Dispatcher.VerifyAccess(); return field; } private set; }
+    public WindowState? State
+    {
+        get
+        {
+            OpenApplication.Dispatcher.VerifyAccess();
+            return field;
+        }
+        private set;
+    }
 
     /// <summary>
     /// Raised when the client area changes size.
@@ -164,7 +185,10 @@ public sealed class Window
 
     private async Task WaitWithCancellation(CancellationToken token)
     {
-        try { await _opening.Task.WaitAsync(token).ConfigureAwait(false); }
+        try
+        {
+            await _opening.Task.WaitAsync(token).ConfigureAwait(false);
+        }
         catch (OperationCanceledException exception) when (exception is not DomleafOperationCanceledException && token.IsCancellationRequested)
         {
             throw new DomleafOperationCanceledException(CancellationReason.Requested, token);
@@ -187,7 +211,15 @@ public sealed class Window
     /// <summary>
     /// Identifier assigned to the window by its application.
     /// </summary>
-    public ulong Id { get { OpenApplication.Dispatcher.VerifyAccess(); return field; } internal set; }
+    public ulong Id
+    {
+        get
+        {
+            OpenApplication.Dispatcher.VerifyAccess();
+            return field;
+        }
+        internal set;
+    }
 
     /// <summary>
     /// Requests closure on the UI thread. Concurrent requests share the decision. Forced shutdown cancels pending requests.
@@ -229,8 +261,15 @@ public sealed class Window
     {
         var args = new ClosingEventArgs(OpenApplication.Dispatcher, allow => { if (!OpenApplication.Stopping) { OpenApplication.GetActiveCore().Vote(Id, ticket, allow); } });
         _decision = args;
-        try { Closing?.Invoke(this, args); }
-        catch { args.Stop(); throw; }
+        try
+        {
+            Closing?.Invoke(this, args);
+        }
+        catch
+        {
+            args.Stop();
+            throw;
+        }
         args.EndDispatch();
     }
 

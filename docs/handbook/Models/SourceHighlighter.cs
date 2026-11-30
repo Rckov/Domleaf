@@ -138,7 +138,12 @@ internal static class SourceHighlighter
         {
             if (kind == "punctuation")
             {
-                depth += text switch { "{" => 1, "}" => -1, _ => 0 };
+                depth += text switch
+                {
+                    "{" => 1,
+                    "}" => -1,
+                    _ => 0
+                };
             }
 
             string style = kind == "word" ? (depth == 0 ? "tag" : "plain") : kind;

@@ -93,6 +93,7 @@ public sealed class Application : IDisposable
     /// </summary>
     public global::Domleaf.Desktop.IDesktopIntegration Desktop { get; }
     internal global::Domleaf.Desktop.PlatformPreferences PlatformPreferences { get; }
+
     /// <summary>
     /// Current platform preferences and change notifications.
     /// </summary>
@@ -323,10 +324,26 @@ public sealed class Application : IDisposable
             throw new InvalidOperationException($"Window {id} does not belong to this application.");
         }
 
-        if (kind == 5) { window.OnClosePending(); return; }
-        if (kind == 6) { window.OnClosing(ticket); return; }
-        if (kind == 7) { window.OnVetoed(); return; }
-        if (kind == 4) { window.OnSnapshot(size, state); return; }
+        if (kind == 5)
+        {
+            window.OnClosePending();
+            return;
+        }
+        if (kind == 6)
+        {
+            window.OnClosing(ticket);
+            return;
+        }
+        if (kind == 7)
+        {
+            window.OnVetoed();
+            return;
+        }
+        if (kind == 4)
+        {
+            window.OnSnapshot(size, state);
+            return;
+        }
         if (kind == 1)
         {
             window.OnSnapshot(size, state);

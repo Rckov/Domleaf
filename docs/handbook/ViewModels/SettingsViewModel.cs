@@ -26,8 +26,12 @@ internal class SettingsViewModel : ObservableObject
     }
 
     public UiText Ui { get; private set; }
+    
     [AllowNull]
-    public string SaveProblem { get => field is { } key ? Ui[key] : ""; private set; }
+    public string SaveProblem
+    {
+        get => field is { } key ? Ui[key] : ""; private set;
+    }
 
     public string Language
     {
@@ -40,7 +44,10 @@ internal class SettingsViewModel : ObservableObject
             }
 
             Ui = new UiText(value);
-            Save(_settings with { Language = value });
+            Save(_settings with
+            {
+                Language = value
+            });
             OnPropertyChanged(nameof(Ui));
         }
     }
@@ -57,7 +64,10 @@ internal class SettingsViewModel : ObservableObject
 
             if (value != Theme)
             {
-                Save(_settings with { Theme = value });
+                Save(_settings with
+                {
+                    Theme = value
+                });
             }
         }
     }

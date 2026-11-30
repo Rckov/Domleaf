@@ -10,7 +10,12 @@ internal struct NativePreferences
     internal uint Motion;
     internal readonly PlatformPreferencesSnapshot Snapshot()
     {
-        return new(Theme, Motion switch { 1 => false, 2 => true, _ => null });
+        return new(Theme, Motion switch
+        {
+            1 => false,
+            2 => true,
+            _ => null
+        });
     }
 }
 internal static unsafe partial class NativeMethods

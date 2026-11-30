@@ -89,7 +89,11 @@ internal sealed unsafe partial class NativeCore : IDisposable
         int length = Encoding.UTF8.GetBytes(property, buffer);
         fixed (byte* data = buffer)
         {
-            NativeStringView view = new() { Data = length == 0 ? null : data, Length = (nuint)length };
+            NativeStringView view = new()
+            {
+                Data = length == 0 ? null : data,
+                Length = (nuint)length
+            };
             Check(NativeMethods.ModelChanged(_handle, target, view));
         }
     }

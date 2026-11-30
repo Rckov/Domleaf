@@ -6,7 +6,12 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Domleaf.Interop;
 
-internal enum StreamOperationKind : uint { Read = 1, Write = 2, Flush = 3 }
+internal enum StreamOperationKind : uint
+{
+    Read = 1,
+    Write = 2,
+    Flush = 3
+}
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct NativeItemInfo
@@ -34,17 +39,28 @@ internal unsafe struct NativePickerOptions
     internal nuint FilterCount;
 }
 [StructLayout(LayoutKind.Sequential)]
-internal unsafe struct NativeStorageItems { internal nint* Data; internal nuint Length; }
+internal unsafe struct NativeStorageItems
+{
+    internal nint* Data; internal nuint Length;
+}
 
 internal sealed class ItemHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
     internal ItemHandle(nint borrowed) : base(true) { NativeMethods.ItemRetain(borrowed); SetHandle(borrowed); }
-    protected override bool ReleaseHandle() { NativeMethods.ItemRelease(handle); return true; }
+    protected override bool ReleaseHandle()
+    {
+        NativeMethods.ItemRelease(handle);
+        return true;
+    }
 }
 internal sealed class StreamHandle : SafeHandleZeroOrMinusOneIsInvalid
 {
     internal StreamHandle(nint borrowed) : base(true) { NativeMethods.StreamRetain(borrowed); SetHandle(borrowed); }
-    protected override bool ReleaseHandle() { NativeMethods.StreamRelease(handle); return true; }
+    protected override bool ReleaseHandle()
+    {
+        NativeMethods.StreamRelease(handle);
+        return true;
+    }
 }
 internal static unsafe partial class NativeMethods
 {

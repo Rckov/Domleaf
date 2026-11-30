@@ -73,7 +73,9 @@ public interface IStorageFile : IStorageItem
 /// <summary>
 /// A selected folder that can be passed to desktop operations or used as a picker starting point.
 /// </summary>
-public interface IStorageFolder : IStorageItem { }
+public interface IStorageFolder : IStorageItem
+{
+}
 
 internal abstract class StorageItem : IStorageItem
 {
@@ -82,11 +84,21 @@ internal abstract class StorageItem : IStorageItem
     private readonly string? _path;
     protected StorageItem(Application app, ItemHandle handle, string name, Uri uri, string? path)
     {
-        Application = app; Handle = handle; Name = name; Uri = uri; _path = path;
+        Application = app;
+        Handle = handle;
+        Name = name;
+        Uri = uri;
+        _path = path;
     }
+
     public string Name { get; }
     public Uri Uri { get; }
-    public bool TryGetLocalPath([NotNullWhen(true)] out string? path) { path = _path; return path != null; }
+
+    public bool TryGetLocalPath([NotNullWhen(true)] out string? path)
+    {
+        path = _path;
+        return path != null;
+    }
     public void Dispose()
     {
         Handle.Dispose();
