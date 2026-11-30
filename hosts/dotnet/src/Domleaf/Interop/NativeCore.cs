@@ -7,7 +7,7 @@ namespace Domleaf.Interop;
 /// <summary>
 /// Owns the native engine and turns failing statuses into <see cref="DomleafException"/>.
 /// </summary>
-internal sealed unsafe class NativeCore : IDisposable
+internal sealed unsafe partial class NativeCore : IDisposable
 {
     private const uint AbiVersion = 8;
     private const uint OkStatus = 0;
@@ -66,26 +66,6 @@ internal sealed unsafe class NativeCore : IDisposable
 
     public void UpdateDom(ulong window, ulong request) => Check(NativeMethods.UpdateDom(_handle, window, request));
 
-    internal void RequestClipboard(ulong window, ulong request, string? text)
-    {
-        try
-        {
-            if (text is null)
-            {
-                Check(NativeMethods.ClipboardGetText(_handle, window, request, &HostCallbacks.ClipboardResult));
-            }
-            else
-            {
-                using Utf8String value = new(text);
-                Check(NativeMethods.ClipboardSetText(_handle, window, request, value.View, &HostCallbacks.ClipboardResult));
-            }
-        }
-        catch (EntryPointNotFoundException error)
-        {
-            throw new NotSupportedException("This native Domleaf engine does not provide text clipboard access.", error);
-        }
-    }
-
     public void CloseWindow(ulong window) => Check(NativeMethods.CloseWindow(_handle, window));
 
     public void Run() => Check(NativeMethods.Run(_handle));
@@ -113,7 +93,13 @@ internal sealed unsafe class NativeCore : IDisposable
     /// <summary>
     /// Asks the UI thread to run posted work; any thread may call it.
     /// </summary>
-    public void Wake() => Check(NativeMethods.Wake(_handle));
+    public bool TryWake()
+    {
+        uint status = NativeMethods.Wake(_handle);
+        if (status == (uint)DomleafErrorCode.InvalidState) return false;
+        Check(status);
+        return true;
+    }
 
     public void Dispose()
     {
@@ -122,9 +108,11 @@ internal sealed unsafe class NativeCore : IDisposable
             return;
         }
 
-        nint handle = _handle;
-        Check(NativeMethods.Free(handle));
-        _handle = 0;
+        lock (_operationGate)
+        {
+            Check(NativeMethods.Free(_handle));
+            _handle = 0;
+        }
     }
 
     internal static void Check(uint status)

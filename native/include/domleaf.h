@@ -11,8 +11,8 @@ extern "C" {
 /* Shows HTML pages in windows and binds them to application objects.
  *
  * The engine belongs to the thread that calls domleaf_new; domleaf_run and domleaf_free must come
- * from that thread. domleaf_window_open, domleaf_window_close, domleaf_model_changed, domleaf_wake
- * and domleaf_quit only queue work and may come from any thread, also from inside a callback.
+ * from that thread. domleaf_quit stops acceptance immediately on the engine thread.
+ * domleaf_model_changed and domleaf_wake may queue work from another thread while the engine lives.
  *
  * Text is UTF-8 without a terminator. Objects are nonzero ids chosen by the application; the
  * engine counts its references to them with retain and release. All supplied pointers must be
@@ -158,6 +158,58 @@ typedef struct DomleafWindowOptions {
 } DomleafWindowOptions;
 
 uint32_t domleaf_abi_version(void);
+
+#define DOMLEAF_OPERATION_SUCCEEDED 1u
+#define DOMLEAF_OPERATION_CANCELED 2u
+#define DOMLEAF_OPERATION_FAILED 3u
+#define DOMLEAF_CANCEL_REQUESTED 1u
+#define DOMLEAF_CANCEL_OWNER_CLOSED 2u
+#define DOMLEAF_CANCEL_APPLICATION_STOPPING 3u
+
+typedef struct DomleafOperationResult {
+    uint32_t outcome, reason, error;
+    DomleafStringView message;
+    const void *value;
+} DomleafOperationResult;
+
+typedef struct DomleafCompletion {
+    void *context;
+    void (*complete)(void *context, uint64_t operation, const DomleafOperationResult *result);
+    void (*release)(void *context);
+} DomleafCompletion;
+
+typedef uint32_t DomleafCapability;
+#define DOMLEAF_OPEN_FILE 0u
+#define DOMLEAF_OPEN_FILES 1u
+#define DOMLEAF_OPEN_FOLDER 2u
+#define DOMLEAF_OPEN_FOLDERS 3u
+#define DOMLEAF_SAVE_FILE 4u
+#define DOMLEAF_MESSAGE_DIALOG 5u
+#define DOMLEAF_READ_STORAGE 6u
+#define DOMLEAF_WRITE_STORAGE 7u
+#define DOMLEAF_OPEN_URI 8u
+#define DOMLEAF_OPEN_ITEM 9u
+#define DOMLEAF_REVEAL_ITEM 10u
+#define DOMLEAF_CLIPBOARD_TEXT 11u
+#define DOMLEAF_THEME 12u
+#define DOMLEAF_REDUCED_MOTION 13u
+
+typedef struct DomleafCapabilities {
+    uint64_t available;
+    uint8_t can_disable_overwrite_confirmation;
+} DomleafCapabilities;
+
+/* Submit on the engine thread. Both callbacks are required. On rejection *operation is zero
+ * and the caller owns context. Acceptance transfers context and yields a nonzero ID.
+ * On a later engine turn, or during shutdown, complete runs once on the engine thread,
+ * then release runs once. The result and its payload are borrowed until complete returns.
+ * For a successful query value points to DomleafCapabilities. Bit N corresponds to capability N. */
+DomleafStatus domleaf_get_capabilities(Domleaf *engine, DomleafCompletion callbacks, uint64_t *operation);
+/* Any-thread submission. A successful completion is invoked on the engine thread, never
+ * inline on the submit stack. Another thread can complete and release context before return. */
+DomleafStatus domleaf_dispatch(Domleaf *engine, DomleafCompletion callbacks, uint64_t *operation);
+/* Any thread may request cancellation while the engine lives. A late cancellation is harmless. */
+DomleafStatus domleaf_operation_cancel(Domleaf *engine, uint64_t operation);
 /* Returns the message of the last failed call on this thread; free with domleaf_bytes_free. */
 DomleafBytes domleaf_last_error_message(void);
 void domleaf_bytes_free(DomleafBytes bytes);
@@ -183,17 +235,13 @@ DomleafStatus domleaf_window_open(
     uint64_t *output);
 DomleafStatus domleaf_window_close(Domleaf *engine, uint64_t window);
 
-/* Queued text clipboard operations on an open window. Each callback runs on the engine thread,
- * using the host's user_data and the supplied request id. On success, value is borrowed UTF-8
- * (null data for no text or a completed write). On failure it is a borrowed UTF-8 diagnostic.
- * Requests still pending when the window closes or the event loop ends are discarded.
- * Set copies its input before returning. Keep the callback valid until completion or shutdown. */
-typedef void (*DomleafClipboardResult)(void *user_data, uint64_t window, uint64_t request,
-                                       DomleafStatus status, DomleafStringView value);
-DomleafStatus domleaf_clipboard_get_text(Domleaf *engine, uint64_t window, uint64_t request,
-                                         DomleafClipboardResult complete);
-DomleafStatus domleaf_clipboard_set_text(Domleaf *engine, uint64_t window, uint64_t request,
-                                         DomleafStringView text, DomleafClipboardResult complete);
+/* Submit on the UI thread for an open owner. Both operations follow DomleafCompletion
+ * ownership. On successful read, value is null for no plain text, otherwise it points
+ * to a borrowed DomleafStringView (possibly empty). Write success has no payload.
+ * Input text is copied before returning; embedded NUL is invalid. */
+DomleafStatus domleaf_clipboard_get_text(Domleaf *engine, uint64_t owner, DomleafCompletion callbacks, uint64_t *operation);
+DomleafStatus domleaf_clipboard_set_text(Domleaf *engine, uint64_t owner, DomleafStringView text, DomleafCompletion callbacks, uint64_t *operation);
+
 /* Runs once until every window is closed and queued requests are processed, or domleaf_quit
  * is called. Returns if no windows or requests remain, including on an empty start. */
 DomleafStatus domleaf_run(Domleaf *engine);

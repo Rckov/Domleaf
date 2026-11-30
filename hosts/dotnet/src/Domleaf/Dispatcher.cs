@@ -6,8 +6,9 @@ namespace Domleaf;
 public sealed class Dispatcher
 {
     private readonly object _gate = new();
-    private readonly Queue<(Action Run, Action? Abandon)> _pending = new();
+    private readonly Queue<Action> _pending = new();
     private readonly int _threadId = Environment.CurrentManagedThreadId;
+    private readonly HashSet<Action> _active = [];
     private NativeCore? _core;
 
     internal Dispatcher() => Context = new DispatcherContext(this);
@@ -24,77 +25,110 @@ public sealed class Dispatcher
         }
     }
 
-    /// <summary>Queues an action. Returns false after shutdown. Exceptions from the action propagate to Application.Run.</summary>
+    /// <summary>Queues work from any thread. Returns false after shutdown starts.
+    /// Accepted work still in the queue can be discarded at shutdown.</summary>
     public bool Post(Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        return Enqueue(action, null);
+        lock (_gate)
+        {
+            if (_core is null || !_core.TryWake()) return false;
+            _pending.Enqueue(action);
+            return true;
+        }
     }
 
-    /// <summary>Queues work, including calls made on the UI thread. Await the task for completion or failure.</summary>
-    /// <exception cref="ObjectDisposedException">The dispatcher stops before the callback runs.</exception>
-    public Task InvokeAsync(Action action)
+    /// <summary>Queues the action on the UI thread. Cancellation or shutdown cancels the returned task.</summary>
+    public Task InvokeAsync(Action action, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(action);
-        return InvokeAsync(() =>
-        {
-            action();
-            return true;
-        });
+        return InvokeAsync(() => { action(); return true; }, cancellationToken);
     }
 
-    /// <summary>Queues a function and returns its result. The task faults if the dispatcher stops before execution.</summary>
-    public Task<T> InvokeAsync<T>(Func<T> callback)
+    /// <summary>Queues the callback on the UI thread. Its result or exception completes the task.
+    /// Cancellation does not interrupt user code that has started.</summary>
+    public Task<T> InvokeAsync<T>(Func<T> callback, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(callback);
-        TaskCompletionSource<T> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        if (!Enqueue(Run, Abandon))
-        {
-            Abandon();
-        }
-
-        return completion.Task;
-
-        void Run()
-        {
-            try
-            {
-                completion.SetResult(callback());
-            }
-            catch (OperationCanceledException error)
-            {
-                completion.SetCanceled(error.CancellationToken);
-            }
-            catch (Exception error)
-            {
-                completion.SetException(error);
-            }
-        }
-
-        void Abandon() => completion.SetException(new ObjectDisposedException(nameof(Dispatcher)));
+        return Submit(() => Task.FromResult(callback()), cancellationToken);
     }
 
-    /// <summary>Starts an asynchronous callback on the UI thread and awaits its returned task.
-    /// Finish UI-bound continuations before ending the message loop.</summary>
-    public Task InvokeAsync(Func<Task> callback) => InvokeAsync<Task>(callback).Unwrap();
+    /// <summary>Starts the callback on the UI thread. Shutdown or cancellation ends the public wait
+    /// even if the callback's task still has work outstanding.</summary>
+    public Task InvokeAsync(Func<Task> callback, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        return Submit(async () => { await callback().ConfigureAwait(false); return true; }, cancellationToken);
+    }
 
-    /// <summary>Starts an asynchronous callback on the UI thread and returns its eventual result.
-    /// Finish UI-bound continuations before ending the message loop.</summary>
-    public Task<T> InvokeAsync<T>(Func<Task<T>> callback) => InvokeAsync<Task<T>>(callback).Unwrap();
+    /// <summary>Starts the callback on the UI thread and observes its eventual result.
+    /// Shutdown or cancellation can finish the public task before the callback returns.</summary>
+    public Task<T> InvokeAsync<T>(Func<Task<T>> callback, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        return Submit(callback, cancellationToken);
+    }
 
-    private bool Enqueue(Action run, Action? abandon)
+    private Task<T> Submit<T>(Func<Task<T>> callback, CancellationToken token)
     {
         lock (_gate)
         {
-            if (_core is null)
+            if (_core is null) throw new InvalidOperationException("The dispatcher has stopped.");
+            if (token.IsCancellationRequested)
+                return DomleafOperationCanceledException.CanceledTask<T>(
+                    new DomleafOperationCanceledException(CancellationReason.Requested, token));
+
+            TaskCompletionSource<T> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            var requested = token.Register(() => Cancel(CancellationReason.Requested, token));
+            Action stop = () => Cancel(CancellationReason.ApplicationStopping, new CancellationToken(true));
+            _active.Add(stop);
+            _ = ReleaseRegistrationsAsync(completion.Task, requested, stop);
+            try
             {
-                return false;
+                var delivery = _core.DispatchAsync(() =>
+                {
+                    if (!completion.Task.IsCompleted) _ = RunAsync();
+                }, token);
+                _ = ObserveDeliveryAsync(delivery);
+            }
+            catch (Exception error)
+            {
+                completion.TrySetException(error);
+                throw;
+            }
+            return completion.Task;
+
+            async Task ObserveDeliveryAsync(Task delivery)
+            {
+                try { await delivery.ConfigureAwait(false); }
+                catch (OperationCanceledException error)
+                {
+                    completion.TrySetFromTask(DomleafOperationCanceledException.CanceledTask<T>(error));
+                }
+                catch (Exception error) { completion.TrySetException(error); }
             }
 
-            _core.Wake();
-            _pending.Enqueue((run, abandon));
-            return true;
+            void Cancel(CancellationReason reason, CancellationToken cancellationToken) =>
+                completion.TrySetFromTask(DomleafOperationCanceledException.CanceledTask<T>(
+                    new DomleafOperationCanceledException(reason, cancellationToken)));
+
+            async Task RunAsync()
+            {
+                try { completion.TrySetResult(await callback().ConfigureAwait(false)); }
+                catch (OperationCanceledException error)
+                {
+                    completion.TrySetFromTask(DomleafOperationCanceledException.CanceledTask<T>(error));
+                }
+                catch (Exception error) { completion.TrySetException(error); }
+            }
         }
+    }
+
+    private async Task ReleaseRegistrationsAsync(Task task, CancellationTokenRegistration requested, Action stop)
+    {
+        await task.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        requested.Unregister();
+        lock (_gate) _active.Remove(stop);
     }
 
     internal void Start(NativeCore core)
@@ -118,7 +152,7 @@ public sealed class Dispatcher
         Action? run;
         lock (_gate)
         {
-            run = _pending.TryDequeue(out var item) ? item.Run : null;
+            _pending.TryDequeue(out run);
         }
 
         run?.Invoke();
@@ -129,10 +163,9 @@ public sealed class Dispatcher
         lock (_gate)
         {
             _core = null;
-            while (_pending.TryDequeue(out var item))
-            {
-                item.Abandon?.Invoke();
-            }
+            _pending.Clear();
+            foreach (Action stop in _active) stop();
+            _active.Clear();
         }
     }
 

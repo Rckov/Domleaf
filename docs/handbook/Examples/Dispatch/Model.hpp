@@ -9,7 +9,7 @@ public:
         bind("Draft", draft_);
         bind_read_only("Delivered", [this] { return delivered_; });
         bind_command("Enqueue", [this, &app](const domleaf::Value&) {
-            app.post([self = shared_from_this(), message = draft_, &app] {
+            app.dispatcher().post([self = shared_from_this(), message = draft_, &app] {
                 self->delivered_ = message;
                 app.changed(*self, "Delivered");
             });

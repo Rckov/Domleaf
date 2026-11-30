@@ -1,6 +1,8 @@
 use std::ffi::c_void;
 use std::ptr;
 use std::rc::{Rc, Weak};
+use std::sync::{Arc, Weak as SyncWeak};
+use std::thread::{self, ThreadId};
 
 use domleaf_core::{DomAccess, Event, ModelHost, ObjectRef, ResourceLoader, Value};
 
@@ -32,6 +34,9 @@ pub struct EngineAttribute {
 }
 
 type UserData = *mut c_void;
+type ErrorMessage = unsafe extern "C" fn(UserData, *mut EngineStringView);
+type LoadResource =
+    unsafe extern "C" fn(UserData, EngineStringView, *mut EngineStringView, *mut u8) -> u8;
 
 #[derive(Clone, Copy)]
 #[repr(C)]
@@ -61,9 +66,8 @@ pub struct EngineHostCallbacks {
     ) -> u8,
     pub retain: unsafe extern "C" fn(UserData, u64),
     pub release: unsafe extern "C" fn(UserData, u64),
-    pub error_message: unsafe extern "C" fn(UserData, *mut EngineStringView),
-    pub load_resource:
-        unsafe extern "C" fn(UserData, EngineStringView, *mut EngineStringView, *mut u8) -> u8,
+    pub error_message: ErrorMessage,
+    pub load_resource: LoadResource,
     pub report: unsafe extern "C" fn(UserData, EngineStringView),
     pub dispatch_posted: unsafe extern "C" fn(UserData),
     pub window_closed: unsafe extern "C" fn(UserData, u64),
@@ -92,16 +96,21 @@ fn check(callbacks: &EngineHostCallbacks, status: u8) -> Result<(), String> {
     if status == 1 {
         return Ok(());
     }
+    Err(callback_error(callbacks.user_data, callbacks.error_message))
+}
+
+fn callback_error(context: UserData, error_message: ErrorMessage) -> String {
     let mut message = EMPTY;
-    unsafe { (callbacks.error_message)(callbacks.user_data, &mut message) };
+    unsafe { error_message(context, &mut message) };
     match copy(message) {
-        Ok(text) if !text.is_empty() => Err(text),
-        _ => Err("the application callback failed".to_owned()),
+        Ok(text) if !text.is_empty() => text,
+        _ => "the application callback failed".to_owned(),
     }
 }
 
 pub(crate) struct NativeModelHost {
     this: Weak<NativeModelHost>,
+    lifetime: Arc<()>,
     pub(crate) callbacks: EngineHostCallbacks,
 }
 
@@ -109,8 +118,19 @@ impl NativeModelHost {
     pub(crate) fn new(callbacks: EngineHostCallbacks) -> Rc<Self> {
         Rc::new_cyclic(|this| Self {
             this: this.clone(),
+            lifetime: Arc::new(()),
             callbacks,
         })
+    }
+
+    pub(crate) fn loader(&self) -> NativeLoader {
+        NativeLoader {
+            owner: thread::current().id(),
+            lifetime: Arc::downgrade(&self.lifetime),
+            context: self.callbacks.user_data,
+            load: self.callbacks.load_resource,
+            error_message: self.callbacks.error_message,
+        }
     }
 
     pub(crate) fn object(&self, id: u64) -> Value {
@@ -302,25 +322,70 @@ impl ModelHost for NativeModelHost {
     }
 }
 
-pub(crate) struct NativeLoader(pub(crate) EngineHostCallbacks);
+pub(crate) struct NativeLoader {
+    owner: ThreadId,
+    lifetime: SyncWeak<()>,
+    context: UserData,
+    load: LoadResource,
+    error_message: ErrorMessage,
+}
 
 unsafe impl Send for NativeLoader {}
 unsafe impl Sync for NativeLoader {}
 
 impl ResourceLoader for NativeLoader {
     fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String> {
-        let callbacks = &self.0;
+        if thread::current().id() != self.owner {
+            return Err("Resource callbacks require the engine thread.".to_owned());
+        }
+        if self.lifetime.upgrade().is_none() {
+            return Err("The resource provider has been released.".to_owned());
+        }
         let mut bytes = EMPTY;
         let mut found = 0;
         let status = unsafe {
-            (callbacks.load_resource)(callbacks.user_data, string_view(uri), &mut bytes, &mut found)
+            (self.load)(self.context, string_view(uri), &mut bytes, &mut found)
         };
-        check(callbacks, status)?;
+        if status != 1 {
+            return Err(callback_error(self.context, self.error_message));
+        }
         if found == 0 {
             return Ok(None);
         }
         let data =
             unsafe { read_slice(bytes.data, bytes.length) }.map_err(|error| error.message)?;
         Ok(Some(data.to_vec()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn resource_callbacks_require_a_live_host_on_its_owner_thread() {
+        unsafe extern "C" fn load(context: UserData, _: EngineStringView, _: *mut EngineStringView, _: *mut u8) -> u8 {
+            unsafe { &*context.cast::<AtomicUsize>() }.fetch_add(1, Ordering::Relaxed);
+            1
+        }
+        unsafe extern "C" fn error(_: UserData, _: *mut EngineStringView) {}
+
+        let calls = AtomicUsize::new(0);
+        let lifetime = Arc::new(());
+        let loader = NativeLoader {
+            owner: thread::current().id(),
+            lifetime: Arc::downgrade(&lifetime),
+            context: ptr::from_ref(&calls).cast_mut().cast(),
+            load,
+            error_message: error,
+        };
+        assert_eq!(loader.load("memory:/test"), Ok(None));
+        thread::scope(|scope| {
+            assert!(scope.spawn(|| loader.load("memory:/test")).join().unwrap().is_err());
+        });
+        drop(lifetime);
+        assert!(loader.load("memory:/test").is_err());
+        assert_eq!(calls.load(Ordering::Relaxed), 1);
     }
 }

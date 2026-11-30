@@ -1,6 +1,9 @@
 #pragma once
 
 #include <domleaf/diagnostics.hpp>
+#include <domleaf/desktop.hpp>
+#include <domleaf/dispatcher.hpp>
+#include <domleaf/operation.hpp>
 #include <domleaf/model.hpp>
 #include <domleaf/window.hpp>
 
@@ -40,10 +43,10 @@ public:
     using Converter = std::function<Value(const Value&)>;
     using ProblemHandler = std::function<void(std::string_view)>;
     using ClosedHandler = std::function<void(WindowId)>;
-    using ClipboardResult = std::variant<std::optional<std::string>, Error>;
-    using ClipboardHandler = std::function<void(ClipboardResult)>;
 
     explicit DOMLEAF_HOST_API Application(ResourceLoader resources = load_embedded_resource);
+    // On acceptance, delivers one snapshot or cancellation on the UI thread, including during shutdown.
+    DOMLEAF_HOST_API Operation get_capabilities(Completion<PlatformCapabilities> complete);
     DOMLEAF_HOST_API ~Application();
     Application(const Application&) = delete;
     Application& operator=(const Application&) = delete;
@@ -60,13 +63,11 @@ public:
     // The engine retains the root until it closes the page or discards the pending open.
     DOMLEAF_HOST_API WindowId show(std::string_view uri, ModelPtr root = {}, const WindowOptions& options = {});
     DOMLEAF_HOST_API void close(WindowId window);
-    // Both operations complete on the UI thread. A read returns UTF-8, nullopt when no
-    // plain text is offered, or Error. A successful write returns nullopt. The window
-    // closing or the loop ending discards outstanding handlers, as for update_dom().
-    DOMLEAF_HOST_API void get_clipboard_text(WindowId window, ClipboardHandler complete);
-    // Copies UTF-8 text before returning. Embedded NUL is invalid. Without a completion
-    // handler, clipboard write failures go to the application's problem handler.
-    DOMLEAF_HOST_API void set_clipboard_text(WindowId window, std::string_view text, ClipboardHandler complete = {});
+    // Read success carries UTF-8 text or nullopt when plain text is absent. Closing the
+    // owner or stopping the engine cancels an accepted operation on the UI thread.
+    DOMLEAF_HOST_API Operation get_clipboard_text(WindowId window, Completion<std::optional<std::string>> complete);
+    // Copies UTF-8 before returning. Embedded NUL is rejected before acceptance.
+    DOMLEAF_HOST_API Operation set_clipboard_text(WindowId window, std::string_view value, Completion<void> complete);
     // Always queued on the UI thread. Closed windows discard the callback. Document and
     // node access expire when it returns; exceptions end run() like other posted actions.
     DOMLEAF_HOST_API void update_dom(WindowId window, std::function<void(Document&)> action);
@@ -79,14 +80,13 @@ public:
     // Notify on the UI thread. An empty property invalidates the whole object or collection.
     // A model with no references from the engine needs no notification.
     DOMLEAF_HOST_API void changed(const Model& model, std::string_view property = {});
-    // Queue work from any thread. An empty action throws std::invalid_argument.
-    // Returns false for valid work once the UI loop has ended.
-    // Accepted work still pending when the loop ends is discarded.
-    DOMLEAF_HOST_API bool post(std::function<void()> action);
+    Dispatcher& dispatcher() noexcept { return dispatcher_; }
 
 private:
+    friend class Dispatcher;
     struct State;
     std::unique_ptr<State> state_;
+    Dispatcher dispatcher_;
 };
 
 }

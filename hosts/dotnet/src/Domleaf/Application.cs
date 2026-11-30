@@ -25,6 +25,7 @@ public sealed class Application : IDisposable
     private readonly HashSet<Window> _openingWindows = [];
     private bool _disposing;
     private bool _ended;
+    private bool _stopping;
     private bool _disposed;
 
     /// <summary>
@@ -78,6 +79,14 @@ public sealed class Application : IDisposable
     public event EventHandler<string>? ProblemReported;
 
     public Dispatcher Dispatcher { get; }
+
+    /// <summary>Queries currently available services on the UI thread. Cancellation or application
+    /// shutdown ends the wait with a canceled task. The snapshot describes this engine only.</summary>
+    public Task<Desktop.PlatformCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default)
+    {
+        VerifyActive();
+        return _core.GetCapabilitiesAsync(cancellationToken);
+    }
 
     internal IResourceProvider Resources { get; }
 
@@ -207,6 +216,8 @@ public sealed class Application : IDisposable
     public void Quit()
     {
         VerifyActive();
+        _stopping = true;
+        Dispatcher.Stop();
         _core.Quit();
     }
 
@@ -245,13 +256,7 @@ public sealed class Application : IDisposable
         return _core;
     }
 
-    internal void OnClipboardResult(ulong window, ulong request, DomleafErrorCode status, string? text)
-    {
-        if (_windows.TryGetValue(window, out Window? owner))
-        {
-            owner.CompleteClipboard(request, status, text);
-        }
-    }
+
 
     internal void Close(Window window)
     {
@@ -318,8 +323,10 @@ public sealed class Application : IDisposable
     internal void Fail(Exception exception)
     {
         _failure ??= ExceptionDispatchInfo.Capture(exception);
-        if (!_ended)
+        if (!_ended && !_stopping)
         {
+            _stopping = true;
+            Dispatcher.Stop();
             _core.Quit();
         }
     }
@@ -328,7 +335,7 @@ public sealed class Application : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         Dispatcher.VerifyAccess();
-        if (_ended)
+        if (_ended || _stopping)
         {
             throw new InvalidOperationException("The message loop has ended.");
         }

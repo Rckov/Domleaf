@@ -13,6 +13,18 @@
 #include <utility>
 
 namespace domleaf {
+struct detail::OperationOwner {
+    std::mutex mutex;
+    ::Domleaf* engine = nullptr;
+};
+
+void Operation::cancel() const {
+    if (auto owner = owner_.lock()) {
+        std::lock_guard lock(owner->mutex);
+        if (owner->engine) detail::check(domleaf_operation_cancel(owner->engine, id_));
+    }
+}
+
 namespace {
 
 using detail::bytes;
@@ -48,12 +60,12 @@ struct Application::State {
     detail::PlatformBootstrap bootstrap;
     ResourceLoader resources;
     ::Domleaf* engine = nullptr;
+    std::shared_ptr<detail::OperationOwner> operation_owner = std::make_shared<detail::OperationOwner>();
     std::unordered_map<std::uint64_t, Reference> models;
     std::unordered_map<const Model*, std::uint64_t> ids;
     std::uint64_t next_id = 0;
     std::uint64_t next_request = 0;
     std::unordered_map<std::uint64_t, std::function<void(Document&)>> dom_requests;
-    std::unordered_map<WindowId, std::unordered_map<std::uint64_t, ClipboardHandler>> clipboard_requests;
     std::map<std::string, Component, std::less<>> components;
     std::map<std::string, Converter, std::less<>> converters;
     std::shared_ptr<const ProblemHandler> problem;
@@ -66,6 +78,7 @@ struct Application::State {
     std::vector<std::function<void()>> queue;
     // Changes on the UI thread under queue_mutex. Other threads also read it under the mutex.
     Loop loop = Loop::ready;
+    bool stopping = false;
 
     explicit State(ResourceLoader loader) : resources(std::move(loader)) {
         if (!resources) {
@@ -76,13 +89,19 @@ struct Application::State {
         }
         auto callbacks = table();
         check(domleaf_new(&callbacks, &engine));
+        operation_owner->engine = engine;
     }
 
     ~State() {
-        if (loop == Loop::running || std::this_thread::get_id() != ui_thread ||
-            domleaf_free(engine) != DOMLEAF_STATUS_OK) {
+        if (loop == Loop::running || std::this_thread::get_id() != ui_thread) {
             std::terminate();
         }
+        {
+            std::lock_guard lock(operation_owner->mutex);
+            operation_owner->engine = nullptr;
+        }
+        stopping = true;
+        if (domleaf_free(engine) != DOMLEAF_STATUS_OK) std::terminate();
     }
 
     void verify_thread() const {
@@ -93,8 +112,8 @@ struct Application::State {
 
     void verify_active() const {
         verify_thread();
-        if (loop == Loop::ended) {
-            throw std::logic_error("The Domleaf application has ended.");
+        if (stopping || loop == Loop::ended) {
+            throw Error(ErrorCode::invalid_state, "The Domleaf application has ended.");
         }
     }
 
@@ -235,55 +254,52 @@ struct Application::State {
                 callback(host);
             }
         } catch (...) {
-            host.failure = std::current_exception();
-            domleaf_quit(host.engine);
+            if (!host.failure) host.failure = std::current_exception();
+            std::lock_guard lock(host.queue_mutex);
+            if (!host.stopping) {
+                host.stopping = true;
+                domleaf_quit(host.engine);
+            }
         }
     }
 
-    static void clipboard_complete(void* context, WindowId window, std::uint64_t request,
-                                   DomleafStatus status, DomleafStringView value) noexcept {
-        dispatch(context, [&](State& host) {
-            auto open = host.clipboard_requests.find(window);
-            if (open == host.clipboard_requests.end()) {
-                return;
-            }
-            auto pending = open->second.extract(request);
-            if (pending.empty()) {
-                return;
-            }
-            auto& complete = pending.mapped();
-            if (status != DOMLEAF_STATUS_OK) {
-                if (complete) {
-                    complete(Error(static_cast<ErrorCode>(status), std::string(text(value))));
-                } else if (auto handler = host.problem) {
-                    (*handler)(text(value));
+    template<class T, class Read, class Submit>
+    Operation submit(Completion<T> complete, Read read, Submit submit_native) {
+        if (!complete) throw Error(ErrorCode::invalid_argument, "Missing operation callback.");
+        struct Context {
+            State& host;
+            Completion<T> complete;
+            Read read;
+        };
+        auto context = std::make_unique<Context>(Context{*this, std::move(complete), std::move(read)});
+        DomleafCompletion callbacks{
+            context.get(),
+            [](void* pointer, std::uint64_t, const DomleafOperationResult* result) noexcept {
+                auto& request = *static_cast<Context*>(pointer);
+                try {
+                    if (result->outcome == DOMLEAF_OPERATION_SUCCEEDED) {
+                        request.complete(request.read(result->value));
+                    } else if (result->outcome == DOMLEAF_OPERATION_CANCELED) {
+                        request.complete(static_cast<CancellationReason>(result->reason));
+                    } else {
+                        request.complete(Error(static_cast<ErrorCode>(result->error), std::string(text(result->message))));
+                    }
+                } catch (...) {
+                    auto& host = request.host;
+                    if (!host.failure) host.failure = std::current_exception();
+                    std::lock_guard lock(host.queue_mutex);
+                    if (!host.stopping) {
+                        host.stopping = true;
+                        domleaf_quit(host.engine);
+                    }
                 }
-            } else if (complete) {
-                std::optional<std::string> result;
-                if (value.data) {
-                    result.emplace(text(value));
-                }
-                complete(std::move(result));
-            }
-        });
-    }
-
-    void clipboard(WindowId window, std::optional<std::string_view> value, ClipboardHandler complete) {
-        verify_active();
-        auto open = clipboard_requests.find(window);
-        if (open == clipboard_requests.end()) {
-            throw std::invalid_argument("Clipboard access requires an open window.");
-        }
-        const auto request = ++next_request;
-        auto& pending = open->second;
-        pending.emplace(request, std::move(complete));
-        const auto status = value
-            ? domleaf_clipboard_set_text(engine, window, request, bytes(*value), clipboard_complete)
-            : domleaf_clipboard_get_text(engine, window, request, clipboard_complete);
-        if (status != DOMLEAF_STATUS_OK) {
-            pending.erase(request);
-            check(status);
-        }
+            },
+            [](void* pointer) noexcept { delete static_cast<Context*>(pointer); }
+        };
+        std::uint64_t id = 0;
+        check(submit_native(engine, callbacks, &id));
+        context.release();
+        return Operation(operation_owner, id);
     }
 
     DomleafHostCallbacks table() noexcept {
@@ -366,7 +382,6 @@ struct Application::State {
             },
             .window_closed = [](void* ctx, auto id) noexcept {
                 dispatch(ctx, [&](State& h) {
-                    h.clipboard_requests.erase(id);
                     if (auto handler = h.closed) {
                         (*handler)(id);
                     }
@@ -387,9 +402,17 @@ struct Application::State {
 };
 
 Application::Application(ResourceLoader resources)
-    : state_(std::make_unique<State>(std::move(resources))) {}
+    : state_(std::make_unique<State>(std::move(resources))), dispatcher_(*this) {}
 
 Application::~Application() = default;
+
+Operation Application::get_capabilities(Completion<PlatformCapabilities> complete) {
+    state_->verify_active();
+    return state_->submit<PlatformCapabilities>(std::move(complete), [](const void* payload) {
+        const auto& value = *static_cast<const DomleafCapabilities*>(payload);
+        return PlatformCapabilities(value.available, value.can_disable_overwrite_confirmation != 0);
+    }, domleaf_get_capabilities);
+}
 
 void Application::add_component(std::string tag, Component factory) {
     state_->verify_active();
@@ -447,7 +470,6 @@ WindowId Application::show(std::string_view uri, ModelPtr root, const WindowOpti
         host.release(model_id);
     }
     check(status);
-    host.clipboard_requests.try_emplace(id);
     return id;
 }
 
@@ -456,20 +478,29 @@ void Application::close(WindowId window) {
     check(domleaf_window_close(state_->engine, window));
 }
 
-void Application::get_clipboard_text(WindowId window, ClipboardHandler complete) {
-    if (!complete) {
-        throw std::invalid_argument("A clipboard read requires a completion handler.");
-    }
-    state_->clipboard(window, std::nullopt, std::move(complete));
+Operation Application::get_clipboard_text(WindowId window, Completion<std::optional<std::string>> complete) {
+    state_->verify_active();
+    return state_->submit<std::optional<std::string>>(std::move(complete), [](const void* payload) -> std::optional<std::string> {
+        if (!payload) return std::nullopt;
+        return std::string(text(*static_cast<const DomleafStringView*>(payload)));
+    }, [window](auto* engine, auto callbacks, auto* id) {
+        return domleaf_clipboard_get_text(engine, window, callbacks, id);
+    });
 }
 
-void Application::set_clipboard_text(WindowId window, std::string_view value, ClipboardHandler complete) {
-    state_->clipboard(window, value, std::move(complete));
+Operation Application::set_clipboard_text(WindowId window, std::string_view value, Completion<void> complete) {
+    state_->verify_active();
+    return state_->submit<void>(std::move(complete), [](const void*) { return std::monostate{}; },
+        [window, value](auto* engine, auto callbacks, auto* id) {
+            return domleaf_clipboard_set_text(engine, window, bytes(value), callbacks, id);
+        });
 }
 
 void Application::quit() {
-    state_->verify_thread();
+    state_->verify_active();
+    std::lock_guard lock(state_->queue_mutex);
     check(domleaf_quit(state_->engine));
+    state_->stopping = true;
 }
 
 void Application::update_dom(WindowId window, std::function<void(Document&)> action) {
@@ -489,7 +520,7 @@ void Application::update_dom(WindowId window, std::function<void(Document&)> act
 
 void Application::run() {
     auto& host = *state_;
-    host.verify_thread();
+    host.verify_active();
     {
         std::lock_guard lock(host.queue_mutex);
         if (host.loop != State::Loop::ready) {
@@ -505,7 +536,6 @@ void Application::run() {
         abandoned.swap(host.queue);
     }
     host.dom_requests.clear();
-    host.clipboard_requests.clear();
     if (host.failure) {
         std::rethrow_exception(host.failure);
     }
@@ -514,19 +544,23 @@ void Application::run() {
 
 void Application::changed(const Model& model, std::string_view property) {
     auto& host = *state_;
-    host.verify_thread();
+    host.verify_active();
     if (const auto entry = host.ids.find(&model); entry != host.ids.end()) {
         check(domleaf_model_changed(host.engine, entry->second, bytes(property)));
     }
 }
 
-bool Application::post(std::function<void()> action) {
+Operation Dispatcher::schedule(Completion<void> complete) {
+    return app_.state_->submit<void>(std::move(complete), [](const void*) { return std::monostate{}; }, domleaf_dispatch);
+}
+
+bool Dispatcher::post(std::function<void()> action) {
     if (!action) {
         throw std::invalid_argument("Posting work requires an action.");
     }
-    auto& host = *state_;
+    auto& host = *app_.state_;
     std::unique_lock lock(host.queue_mutex);
-    if (host.loop == State::Loop::ended) {
+    if (host.stopping || host.loop == Application::State::Loop::ended) {
         return false;
     }
     host.queue.push_back(std::move(action));
@@ -535,6 +569,7 @@ bool Application::post(std::function<void()> action) {
         action.swap(host.queue.back());
         host.queue.pop_back();
         lock.unlock();
+        if (status == DOMLEAF_STATUS_INVALID_STATE) return false;
         check(status);
     }
     return true;

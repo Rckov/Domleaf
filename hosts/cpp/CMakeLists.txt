@@ -53,7 +53,8 @@ target_link_libraries(domleaf_cpp
     PUBLIC "$<BUILD_INTERFACE:domleaf_native>" "$<INSTALL_INTERFACE:Domleaf::Native>")
 if(WIN32)
     target_sources(domleaf_cpp PRIVATE src/platform/windows/bootstrap.cpp)
-    target_link_libraries(domleaf_cpp PRIVATE ole32)
+    target_link_libraries(domleaf_cpp PRIVATE ole32 delayimp)
+    target_link_options(domleaf_cpp PRIVATE /DELAYLOAD:Domleaf.dll)
 endif()
 set_target_properties(domleaf_cpp PROPERTIES EXPORT_NAME Cpp OUTPUT_NAME Domleaf.Host)
 

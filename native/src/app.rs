@@ -19,9 +19,9 @@ use winit::icon::Icon;
 use winit::platform::macos::ApplicationHandlerExtMacOS;
 use winit::window::{ResizeDirection, Window, WindowAttributes, WindowId};
 
-use crate::clipboard::ClipboardRequest;
+use crate::runtime::operation::Work;
 use crate::{
-    CallError, DOMLEAF_CHROME_CUSTOM, DOMLEAF_CHROME_NATIVE, EngineWindowOptions, NativeLoader,
+    CallError, DOMLEAF_CHROME_CUSTOM, DOMLEAF_CHROME_NATIVE, EngineWindowOptions,
     NativeModelHost, PendingRequests, Request, Shared, read_text,
 };
 
@@ -96,7 +96,7 @@ pub(crate) struct App {
     host: Rc<NativeModelHost>,
     shared: Arc<Shared>,
     windows: HashMap<WindowId, OpenWindow>,
-    clipboard_reads: HashMap<AsyncRequestSerial, ClipboardRequest>,
+    clipboard_reads: HashMap<AsyncRequestSerial, (u64, u64)>,
     ready: bool,
 }
 
@@ -130,9 +130,26 @@ impl App {
         let mut changed = false;
         let host = Rc::clone(&self.host);
         let release = |root| host.release(root);
-        for request in PendingRequests::new(self.shared.take(), &release) {
+        let mut pending = PendingRequests::new(self.shared.take(), &release);
+        while !self.shared.stopping() {
+            let Some(request) = pending.next() else { break };
             match request {
-                Request::Clipboard(request, text) => self.clipboard(event_loop, request, text),
+                Request::Operation(id) => match self.shared.start_operation(id) {
+                    Some(Work::Dispatch) => self.shared.finish_operation(id, Ok(std::ptr::null())),
+                    Some(Work::Capabilities) => {
+                        let snapshot = crate::runtime::operation::Capabilities {
+                            available: u64::from(event_loop.clipboard().is_ok()) << 11,
+                            can_disable_overwrite_confirmation: 0,
+                        };
+                        self.shared.finish_operation(id, Ok(std::ptr::from_ref(&snapshot).cast()));
+                    }
+                    Some(Work::Clipboard { owner, text }) => self.clipboard(event_loop, id, owner, text),
+                    None => {}
+                },
+                Request::CancelOperation(id) => {
+                    self.clipboard_reads.retain(|_, (_, operation)| *operation != id);
+                    self.shared.finish_operation(id, Ok(std::ptr::null()));
+                }
                 Request::Open {
                     id,
                     html,
@@ -172,7 +189,6 @@ impl App {
                         unsafe { (callbacks.update_dom)(callbacks.user_data, request, std::ptr::null_mut()) };
                     }
                 }
-                Request::Quit => event_loop.exit(),
             }
         }
         if changed {
@@ -180,7 +196,7 @@ impl App {
                 view.poll();
             }
         }
-        if self.windows.is_empty() && !self.shared.has_pending() {
+        if self.shared.stopping() || (self.windows.is_empty() && self.shared.stop_if_idle()) {
             event_loop.exit();
         }
     }
@@ -188,23 +204,16 @@ impl App {
     fn clipboard(
         &mut self,
         event_loop: &dyn ActiveEventLoop,
-        request: ClipboardRequest,
+        id: u64,
+        owner: u64,
         text: Option<String>,
     ) {
-        if !self
-            .windows
-            .values()
-            .any(|window| window.id == request.window)
-        {
-            return;
-        }
-        let host = self.host.callbacks.user_data;
         if let Some(text) = text {
             let data = DataTransferSendBuilder::new(text)
                 .with_type(TypeHint::Plaintext, |text, _| Some(text.clone()))
                 .build();
-            request.finish(
-                host,
+            self.finish_clipboard(
+                id,
                 event_loop
                     .set_clipboard(data)
                     .map(|()| None)
@@ -225,10 +234,21 @@ impl App {
         };
         match read() {
             Ok(Some(serial)) => {
-                self.clipboard_reads.insert(serial, request);
+                self.clipboard_reads.insert(serial, (owner, id));
             }
-            Ok(None) => request.finish(host, Ok(None)),
-            Err(error) => request.finish(host, Err(error.to_string())),
+            Ok(None) => self.finish_clipboard(id, Ok(None)),
+            Err(error) => self.finish_clipboard(id, Err(error.to_string())),
+        }
+    }
+
+    fn finish_clipboard(&self, id: u64, result: Result<Option<String>, String>) {
+        match result {
+            Ok(value) => {
+                let text = value.as_deref().map(crate::string_view);
+                let payload = text.as_ref().map_or(std::ptr::null(), |view| std::ptr::from_ref(view).cast());
+                self.shared.finish_operation(id, Ok(payload));
+            }
+            Err(message) => self.shared.finish_operation(id, Err(&message)),
         }
     }
 
@@ -254,7 +274,7 @@ impl App {
         let page = Page::new(
             html,
             uri,
-            Arc::new(NativeLoader(self.host.callbacks)),
+            Arc::new(self.host.loader()),
             host,
             root,
         );
@@ -279,6 +299,7 @@ impl App {
             },
         );
         self.shell.windows.insert(window, view);
+        self.shared.opened(id);
     }
 
     fn resizes(&mut self, window: WindowId, event: &WindowEvent) -> bool {
@@ -331,8 +352,8 @@ impl App {
     fn close(&mut self, window: WindowId) {
         drop(self.shell.windows.remove(&window));
         if let Some(window) = self.windows.remove(&window) {
-            self.clipboard_reads
-                .retain(|_, request| request.window != window.id);
+            self.shared.close_owner(window.id);
+            self.clipboard_reads.retain(|_, (owner, _)| *owner != window.id);
             self.closed(window.id);
         }
     }
@@ -369,8 +390,9 @@ impl ApplicationHandler for App {
                 .as_ref()
                 .is_err_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
             {
-                entry.remove().finish(
-                    self.host.callbacks.user_data,
+                let (_, id) = entry.remove();
+                self.finish_clipboard(
+                    id,
                     text.map(Some).map_err(|e| e.to_string()),
                 );
             }

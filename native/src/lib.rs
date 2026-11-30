@@ -1,6 +1,6 @@
 #![allow(non_snake_case, reason = "The cdylib must be named Domleaf.dll.")]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ptr;
 use std::rc::Rc;
 use std::sync::mpsc::Receiver;
@@ -32,10 +32,28 @@ pub use dom::{EngineDocument, EngineEvent, EngineNodes, EnginePoint, EngineRect}
 use app::{App, WindowOptions};
 
 pub struct Engine {
+    busy: Cell<bool>,
     thread: ThreadId,
     shared: Arc<Shared>,
     host: Rc<NativeModelHost>,
     event_loop: RefCell<Option<(EventLoop, Receiver<BlitzShellEvent>)>>,
+}
+
+impl Engine {
+    fn finish(&self) {
+        self.shared.stop();
+        self.shared.cancel_pending();
+        drop(PendingRequests::new(self.shared.take(), &|root| self.host.release(root)));
+    }
+}
+
+struct RunCleanup<'a>(&'a Engine);
+
+impl Drop for RunCleanup<'_> {
+    fn drop(&mut self) {
+        self.0.finish();
+        self.0.busy.set(false);
+    }
 }
 
 unsafe fn shared<'engine>(engine: *mut Engine) -> Result<&'engine Shared, CallError> {
@@ -80,6 +98,7 @@ pub unsafe extern "C" fn domleaf_new(
         event_loop.set_control_flow(ControlFlow::Wait);
         let (proxy, events) = BlitzShellProxy::new(event_loop.create_proxy());
         let engine = Engine {
+            busy: Cell::new(false),
             thread: thread::current().id(),
             shared: Arc::new(Shared::new(proxy)),
             host: NativeModelHost::new(unsafe { callbacks.read() }),
@@ -99,9 +118,11 @@ pub unsafe extern "C" fn domleaf_free(engine: *mut Engine) -> u32 {
         if engine.is_null() {
             return Ok(());
         }
-        unsafe { owned(engine) }?;
+        if unsafe { owned(engine) }?.busy.replace(true) {
+            return Err(CallError { status: DOMLEAF_STATUS_INVALID_STATE, message: "The engine is running or releasing callbacks.".into() });
+        }
         let engine = unsafe { Box::from_raw(engine) };
-        drop(PendingRequests::new(engine.shared.take(), &|root| engine.host.release(root)));
+        engine.finish();
         Ok(())
     })
 }
@@ -120,21 +141,16 @@ pub unsafe extern "C" fn domleaf_window_open(
     output: *mut u64,
 ) -> u32 {
     call(|| {
-        let shared = unsafe { shared(engine) }?;
+        let shared = &unsafe { owned(engine) }?.shared;
         if options.is_null() || output.is_null() {
             return Err(CallError::invalid("options and output must not be null"));
         }
+        unsafe { output.write(0) };
+        shared.ensure_active()?;
         let options = unsafe { WindowOptions::read(options.read()) }?;
         let html = unsafe { read_text(html) }?;
         let uri = unsafe { read_text(uri) }?;
-        let id = shared.next_window_id()?;
-        shared.send(Request::Open {
-            id,
-            html,
-            uri,
-            root,
-            options,
-        });
+        let id = shared.open(html, uri, root, options)?;
         unsafe { output.write(id) };
         Ok(())
     })
@@ -146,7 +162,7 @@ pub unsafe extern "C" fn domleaf_window_open(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_window_close(engine: *mut Engine, window: u64) -> u32 {
     call(|| {
-        unsafe { shared(engine) }?.send(Request::Close { id: window });
+        unsafe { owned(engine) }?.shared.send(Request::Close { id: window })?;
         Ok(())
     })
 }
@@ -156,7 +172,7 @@ pub unsafe extern "C" fn domleaf_window_close(engine: *mut Engine, window: u64) 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_window_update_dom(engine: *mut Engine, window: u64, request: u64) -> u32 {
     call(|| {
-        unsafe { shared(engine) }?.send(Request::UpdateDom { window, request });
+        unsafe { owned(engine) }?.shared.send(Request::UpdateDom { window, request })?;
         Ok(())
     })
 }
@@ -175,7 +191,7 @@ pub unsafe extern "C" fn domleaf_model_changed(
         unsafe { shared(engine) }?.send(Request::Changed {
             object,
             property: (!property.is_empty()).then_some(property),
-        });
+        })?;
         Ok(())
     })
 }
@@ -186,7 +202,7 @@ pub unsafe extern "C" fn domleaf_model_changed(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_wake(engine: *mut Engine) -> u32 {
     call(|| {
-        unsafe { shared(engine) }?.send(Request::Posted);
+        unsafe { shared(engine) }?.send(Request::Posted)?;
         Ok(())
     })
 }
@@ -197,7 +213,9 @@ pub unsafe extern "C" fn domleaf_wake(engine: *mut Engine) -> u32 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_quit(engine: *mut Engine) -> u32 {
     call(|| {
-        unsafe { shared(engine) }?.send(Request::Quit);
+        let engine = unsafe { owned(engine) }?;
+        engine.shared.ensure_active()?;
+        engine.shared.stop();
         Ok(())
     })
 }
@@ -209,11 +227,14 @@ pub unsafe extern "C" fn domleaf_quit(engine: *mut Engine) -> u32 {
 pub unsafe extern "C" fn domleaf_run(engine: *mut Engine) -> u32 {
     call(|| {
         let engine = unsafe { owned(engine) }?;
+        engine.shared.ensure_active()?;
         let (event_loop, events) = engine
             .event_loop
             .borrow_mut()
             .take()
-            .ok_or_else(|| CallError::failure("the engine has already run".to_owned()))?;
+            .ok_or_else(|| CallError { status: DOMLEAF_STATUS_INVALID_STATE, message: "The engine has already run.".into() })?;
+        engine.busy.set(true);
+        let _cleanup = RunCleanup(engine);
         let app = App::new(
             Rc::clone(&engine.host),
             Arc::clone(&engine.shared),

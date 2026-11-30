@@ -1,0 +1,208 @@
+use std::collections::BTreeMap;
+use std::ffi::c_void;
+use std::ptr;
+
+use crate::{CallError, Engine, EngineStringView, call, owned, shared, string_view};
+
+pub(crate) enum Work {
+    Dispatch,
+    Capabilities,
+    Clipboard { owner: u64, text: Option<String> },
+}
+
+pub type Complete = unsafe extern "C" fn(*mut c_void, u64, *const OperationResult);
+pub type Release = unsafe extern "C" fn(*mut c_void);
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct Completion {
+    pub context: *mut c_void,
+    pub complete: Option<Complete>,
+    pub release: Option<Release>,
+}
+
+#[repr(C)]
+pub struct OperationResult {
+    pub outcome: u32,
+    pub reason: u32,
+    pub error: u32,
+    pub message: EngineStringView,
+    pub value: *const c_void,
+}
+
+#[repr(C)]
+pub struct Capabilities {
+    pub available: u64,
+    pub can_disable_overwrite_confirmation: u8,
+}
+
+pub(crate) struct Operation {
+    context: *mut c_void,
+    complete: Complete,
+    release: Release,
+    work: Option<Work>,
+    owner: Option<u64>,
+    canceled: Option<u32>,
+}
+
+unsafe impl Send for Operation {}
+
+impl Operation {
+    pub(super) fn finish(self, id: u64, value: Result<*const c_void, &str>) {
+        let (outcome, error, message, payload) = match (self.canceled, value) {
+            (Some(_), _) => (2, 0, "", ptr::null()),
+            (None, Ok(payload)) => (1, 0, "", payload),
+            (None, Err(message)) => (3, crate::DOMLEAF_STATUS_PLATFORM_FAILURE, message, ptr::null()),
+        };
+        let result = OperationResult {
+            outcome,
+            reason: self.canceled.unwrap_or(0),
+            error,
+            message: string_view(message),
+            value: payload,
+        };
+        unsafe {
+            (self.complete)(self.context, id, &result);
+            (self.release)(self.context);
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Operations {
+    last: u64,
+    entries: BTreeMap<u64, Operation>,
+}
+
+impl Operations {
+    pub(super) fn accept(&mut self, callbacks: Completion, work: Work) -> Result<u64, CallError> {
+        let complete = callbacks.complete.ok_or_else(|| CallError::invalid("Missing completion callback."))?;
+        let release = callbacks.release.ok_or_else(|| CallError::invalid("Missing context release callback."))?;
+        let id = self.last.checked_add(1).ok_or_else(|| CallError::failure("Operation IDs exhausted.".into()))?;
+        let owner = match &work { Work::Capabilities | Work::Dispatch => None, Work::Clipboard { owner, .. } => Some(*owner) };
+        self.entries.insert(id, Operation { context: callbacks.context, complete, release, work: Some(work), owner, canceled: None });
+        self.last = id;
+        Ok(id)
+    }
+
+    pub(super) fn start(&mut self, id: u64) -> Option<Work> {
+        let entry = self.entries.get_mut(&id)?;
+        if entry.canceled.is_some() { return None; }
+        entry.work.take()
+    }
+
+    pub(super) fn cancel(&mut self, id: u64) -> bool {
+        let Some(entry) = self.entries.get_mut(&id) else { return false };
+        if entry.canceled.is_some() { return false; }
+        entry.canceled = Some(1);
+        true
+    }
+
+    pub(super) fn take(&mut self, id: u64) -> Option<Operation> {
+        self.entries.remove(&id)
+    }
+
+    pub(super) fn shutdown(&mut self) -> BTreeMap<u64, Operation> {
+        self.stop();
+        std::mem::take(&mut self.entries)
+    }
+
+    pub(super) fn stop(&mut self) {
+        for entry in self.entries.values_mut() { entry.canceled.get_or_insert(3); }
+    }
+
+    pub(super) fn close_owner(&mut self, owner: u64) -> Vec<(u64, Operation)> {
+        self.entries.extract_if(.., |_, op| {
+            if op.owner != Some(owner) { return false; }
+            op.canceled.get_or_insert(2);
+            true
+        }).collect()
+    }
+}
+
+/// # Safety
+/// The engine belongs to the caller's UI thread. Output must be writable.
+/// Acceptance transfers the callback context until release on the UI thread.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_get_capabilities(engine: *mut Engine, callbacks: Completion, output: *mut u64) -> u32 {
+    call(|| {
+        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        unsafe { output.write(0) };
+        let engine = unsafe { owned(engine) }?;
+        let id = engine.shared.submit_operation(callbacks, Work::Capabilities)?;
+        unsafe { output.write(id) };
+        Ok(())
+    })
+}
+
+/// # Safety
+/// The engine must remain live throughout this any-thread call. A completed ID is a no-op.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_operation_cancel(engine: *mut Engine, id: u64) -> u32 {
+    call(|| {
+        if id == 0 { return Err(CallError::invalid("Invalid operation ID.")); }
+        unsafe { shared(engine) }?.cancel_operation(id);
+        Ok(())
+    })
+}
+
+/// # Safety
+/// Submit from any thread while the engine lives. Output must be writable. Context must be
+/// ready before submission: the engine thread can deliver and release it before this call returns.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_dispatch(engine: *mut Engine, callbacks: Completion, output: *mut u64) -> u32 {
+    call(|| {
+        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        unsafe { output.write(0) };
+        let id = unsafe { shared(engine) }?.submit_operation(callbacks, Work::Dispatch)?;
+        unsafe { output.write(id) };
+        Ok(())
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Default)]
+    struct Calls {
+        outcome: u32,
+        reason: u32,
+        complete: usize,
+        release: usize,
+    }
+
+    unsafe extern "C" fn complete(context: *mut c_void, _: u64, result: *const OperationResult) {
+        let calls = unsafe { &mut *context.cast::<Calls>() };
+        let result = unsafe { &*result };
+        calls.outcome = result.outcome;
+        calls.reason = result.reason;
+        calls.complete += 1;
+    }
+
+    unsafe extern "C" fn release(context: *mut c_void) {
+        let calls = unsafe { &mut *context.cast::<Calls>() };
+        calls.release += 1;
+    }
+
+    #[test]
+    fn late_result_and_cancellation_leave_one_terminal_callback() {
+        let mut registry = Operations::default();
+        let mut calls = Calls::default();
+        let callbacks = Completion { context: ptr::from_mut(&mut calls).cast(), complete: Some(complete), release: Some(release) };
+        let id = registry.accept(callbacks, Work::Clipboard { owner: 42, text: None }).unwrap_or_else(|e| panic!("{}", e.message));
+        assert!(registry.start(id).is_some());
+        assert!(registry.cancel(id));
+        assert!(!registry.cancel(id));
+        for (id, entry) in registry.close_owner(42) { entry.finish(id, Err("late failure")); }
+        assert!(registry.take(id).is_none());
+        assert!(!registry.cancel(id));
+        assert_eq!((calls.outcome, calls.reason, calls.complete, calls.release), (2, 1, 1, 1));
+
+        let id = registry.accept(callbacks, Work::Dispatch).unwrap_or_else(|e| panic!("{}", e.message));
+        assert!(registry.start(id).is_some());
+        registry.take(id).unwrap().finish(id, Err("platform error"));
+        assert!(!registry.cancel(id));
+        assert_eq!((calls.outcome, calls.reason, calls.complete, calls.release), (3, 0, 2, 2));
+    }
+}
