@@ -1,17 +1,12 @@
 #pragma once
 
-#include <domleaf/property_model.hpp>
+#include <domleaf/observable_model.hpp>
 
-class CommandModel final : public domleaf::PropertyModel {
+class CommandModel final : public domleaf::ObservableModel {
 public:
-    explicit CommandModel(domleaf::Application& app) : PropertyModel(app) {
-        bind_read_only("Count", [this] { return count_; });
-        bind_command("Increment", [this, &app](const domleaf::Value&) {
-            ++count_;
-            app.changed(*this, "Count");
-        });
+    explicit CommandModel(domleaf::Application& app) : ObservableModel(app) {
+        auto count = define_property<std::int64_t>("Count", 0);
+        define_command("Increment", [count](const domleaf::Value&) { count.set(count.get() + 1); });
     }
 
-private:
-    std::int64_t count_ = 0;
 };

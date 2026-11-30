@@ -1,13 +1,11 @@
 #pragma once
 
-#include <domleaf/property_model.hpp>
+#include <domleaf/observable_model.hpp>
 
-class InputModel final : public domleaf::PropertyModel {
+class InputModel final : public domleaf::ObservableModel {
 public:
-    explicit InputModel(domleaf::Application& app) : PropertyModel(app) {
-        bind("Title", title_);
+    explicit InputModel(domleaf::Application& app) : ObservableModel(app) {
+        define_property<std::string>("Title", "Domleaf.Studio");
     }
 
-private:
-    std::string title_ = "Domleaf.Studio";
 };

@@ -38,7 +38,43 @@ static bool select_file(const std::wstring& title, const std::filesystem::path& 
     return false;
 }
 
+static std::wstring object_name(HANDLE object) {
+    wchar_t name[256]{};
+    DWORD needed{};
+    if (!GetUserObjectInformationW(object, UOI_NAME, name, sizeof(name), &needed)) return {};
+    return name;
+}
+
+static int private_clipboard(const std::wstring& station) {
+    if (station.size() != 40 || !station.starts_with(L"Domleaf-") ||
+        station.find_first_not_of(L"0123456789abcdef", 8) != std::wstring::npos ||
+        object_name(GetProcessWindowStation()) != station ||
+        object_name(GetThreadDesktop(GetCurrentThreadId())) != L"Probe") return 2;
+    Application app([](auto) -> std::optional<std::string> { return "<html><body>Clipboard</body></html>"; });
+    auto window = app.open_window({.page = "memory:/clipboard.html"});
+    const std::vector<std::optional<std::string>> samples{std::nullopt, "", "Unicode \xCE\xA9"};
+    size_t index = 0;
+    std::function<void()> read = [&] {
+        window.clipboard().get_text([&](Result<std::optional<std::string>> result) {
+            auto value = std::get_if<std::optional<std::string>>(&result);
+            if (!value || *value != samples[index]) { app.quit(); return; }
+            if (++index == samples.size()) { app.quit(); return; }
+            window.clipboard().set_text(*samples[index], [&](Result<void> written) {
+                if (std::holds_alternative<std::monostate>(written)) read();
+                else app.quit();
+            });
+        });
+    };
+    window.wait_for_open([&](Result<void> opened) {
+        if (std::holds_alternative<std::monostate>(opened)) read();
+        else app.quit();
+    });
+    app.run();
+    return index == samples.size() ? 0 : 1;
+}
+
 int wmain(int argc, wchar_t** argv) {
+    if (argc == 3 && std::wstring_view(argv[1]) == L"clipboard-private-child") return private_clipboard(argv[2]);
     if (argc != 2) return 2;
     try {
         const auto fixture = std::filesystem::absolute(argv[1]);

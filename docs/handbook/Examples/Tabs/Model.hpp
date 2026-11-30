@@ -1,13 +1,11 @@
 #pragma once
 
-#include <domleaf/property_model.hpp>
+#include <domleaf/observable_model.hpp>
 
-class TabsModel final : public domleaf::PropertyModel {
+class TabsModel final : public domleaf::ObservableModel {
 public:
-    explicit TabsModel(domleaf::Application& app) : PropertyModel(app) {
-        bind("Section", section_);
+    explicit TabsModel(domleaf::Application& app) : ObservableModel(app) {
+        define_property<std::string>("Section", "view");
     }
 
-private:
-    std::string section_ = "view";
 };

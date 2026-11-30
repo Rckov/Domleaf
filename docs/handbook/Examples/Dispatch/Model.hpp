@@ -1,22 +1,21 @@
 #pragma once
 
-#include <domleaf/property_model.hpp>
+#include <domleaf/observable_model.hpp>
 
-class DispatchModel final : public domleaf::PropertyModel,
-                            public std::enable_shared_from_this<DispatchModel> {
+class DispatchModel final : public domleaf::ObservableModel, public std::enable_shared_from_this<DispatchModel> {
 public:
-    explicit DispatchModel(domleaf::Application& app) : PropertyModel(app) {
-        bind("Draft", draft_);
-        bind_read_only("Delivered", [this] { return delivered_; });
-        bind_command("Enqueue", [this, &app](const domleaf::Value&) {
-            app.dispatcher().post([self = shared_from_this(), message = draft_, &app] {
-                self->delivered_ = message;
-                app.changed(*self, "Delivered");
+    explicit DispatchModel(domleaf::Application& app) : ObservableModel(app) {
+        auto draft = define_property<std::string>("Draft", "build-042");
+        auto delivered = define_property<std::string>("Delivered", "—");
+        define_command("Enqueue", [this, draft, delivered, &app](const domleaf::Value&) {
+            worker_ = std::jthread([owner = weak_from_this(), &app, delivered, message = draft.get()] {
+                app.dispatcher().post([owner, delivered, message] {
+                    if (auto model = owner.lock()) delivered.set(message);
+                });
             });
         });
     }
 
 private:
-    std::string draft_ = "build-042";
-    std::string delivered_ = "—";
+    std::jthread worker_;
 };

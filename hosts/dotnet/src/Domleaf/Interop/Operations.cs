@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using System.Text;
 using Domleaf.Desktop;
+using Domleaf.Dom;
+using Domleaf.Dialogs;
 
 namespace Domleaf.Interop;
 
@@ -20,6 +22,9 @@ internal unsafe struct NativeOperationResult
     internal DomleafErrorCode Error;
     internal NativeStringView Message;
     internal void* Value;
+    internal long NativeError;
+    internal byte HasNativeError;
+    internal readonly long? NativeCode => HasNativeError == 0 ? null : NativeError;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -29,8 +34,25 @@ internal struct NativeCapabilities
     internal byte CanDisableOverwriteConfirmation;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal struct NativeMessageOptions
+{
+    internal NativeStringView Title, Text;
+    internal MessageButtons Buttons;
+    internal MessageResult DefaultButton;
+}
+
 internal static unsafe partial class NativeMethods
 {
+    [LibraryImport(Library, EntryPoint = "domleaf_desktop_open_uri")]
+    internal static partial uint OpenUri(nint engine, NativeStringView uri, NativeCompletion callbacks, ulong* operation);
+    [LibraryImport(Library, EntryPoint = "domleaf_desktop_open_item")]
+    internal static partial uint OpenItem(nint engine, ItemHandle item, NativeCompletion callbacks, ulong* operation);
+    [LibraryImport(Library, EntryPoint = "domleaf_desktop_reveal")]
+    internal static partial uint Reveal(nint engine, ItemHandle item, NativeCompletion callbacks, ulong* operation);
+    [LibraryImport(Library, EntryPoint = "domleaf_show_message")]
+    internal static partial uint ShowMessage(nint engine, ulong owner, NativeMessageOptions* options, NativeCompletion callbacks, ulong* operation);
+
     [LibraryImport(Library, EntryPoint = "domleaf_get_capabilities")]
     internal static partial uint GetCapabilities(nint engine, NativeCompletion callbacks, ulong* operation);
 
@@ -50,9 +72,40 @@ internal static unsafe partial class NativeMethods
 
 internal sealed unsafe partial class NativeCore
 {
+    internal Task OpenUri(string uri, CancellationToken token) =>
+        SubmitOperation((engine, callbacks, id) =>
+        {
+            using Utf8String text = new(uri);
+            return NativeMethods.OpenUri(engine, text.View, callbacks, id);
+        }, static _ => true, token);
+    internal Task OpenItem(ItemHandle item, CancellationToken token) =>
+        SubmitOperation((engine, callbacks, id) => NativeMethods.OpenItem(engine, item, callbacks, id), static _ => true, token);
+    internal Task<RevealResult> Reveal(ItemHandle item, CancellationToken token) =>
+        SubmitOperation((engine, callbacks, id) => NativeMethods.Reveal(engine, item, callbacks, id), static value => *(RevealResult*)value, token);
     private readonly object _operationGate = new();
     private delegate uint Submit(nint engine, NativeCompletion callbacks, ulong* id);
     private delegate T ReadResult<T>(void* value);
+
+    internal Task<T> UpdateDomAsync<T>(ulong window, Func<Document, T> update, CancellationToken token) =>
+        SubmitOperation((engine, callbacks, id) => NativeMethods.UpdateDom(engine, window, callbacks, id), value =>
+        {
+            var document = new Document((nint)value);
+            try { return update(document); }
+            finally { document.End(); }
+        }, token);
+
+    internal Task<MessageResult> ShowMessage(ulong owner, MessageOptions options, CancellationToken token) =>
+        SubmitOperation((engine, callbacks, id) =>
+        {
+            using Utf8String title = new(options.Title);
+            using Utf8String text = new(options.Text);
+            NativeMessageOptions input = new() { Title = title.View, Text = text.View, Buttons = options.Buttons, DefaultButton = options.DefaultButton ?? 0 };
+            return NativeMethods.ShowMessage(engine, owner, &input, callbacks, id);
+        }, static value => *(MessageResult*)value, token);
+
+    internal Task<bool> RequestClose(ulong window) => SubmitOperation(
+        (engine, callbacks, id) => NativeMethods.RequestClose(engine, window, callbacks, id), static value => *(byte*)value != 0, default);
+    internal Task<bool> RequestExit() => SubmitOperation(NativeMethods.RequestExit, static value => *(byte*)value != 0, default);
 
     internal Task DispatchAsync(Action run, CancellationToken token) =>
         SubmitOperation(NativeMethods.Dispatch, _ => { run(); return true; }, token);
@@ -145,7 +198,7 @@ internal sealed unsafe partial class NativeCore
                         break;
                     case 3:
                         string message = Encoding.UTF8.GetString(result.Message.Data, checked((int)result.Message.Length));
-                        Completion.SetException(new DomleafException(result.Error, message));
+                        Completion.SetException(new DomleafException(result.Error, message, result.NativeCode));
                         break;
                     default:
                         throw new InvalidDataException("Invalid native operation outcome.");

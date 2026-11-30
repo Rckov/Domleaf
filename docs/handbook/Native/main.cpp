@@ -71,17 +71,18 @@ int run(const Example& example) {
         }
         return domleaf::load_embedded_resource(uri);
     });
-    app.on_problem([&reported](std::string_view message) {
-        std::cerr << message << '\n';
+    auto diagnostic_connection = app.on_diagnostic([&reported](const domleaf::Diagnostic& diagnostic) {
+        std::cerr << diagnostic.message << '\n';
         reported = true;
     });
     app.add_converter(id + "Text", [](const domleaf::Value& caption) { return caption; });
     auto model = example.create(app);
     app.add_component(tag, [model](const domleaf::Application::Attributes&) { return model; });
-    app.show(preview_uri, model, {
+    app.open_window({
+        .page = std::string(preview_uri),
+        .data_context = model,
         .title = std::format("Domleaf | {}", example.name),
-        .width = 760,
-        .height = 480,
+        .client_size = {760, 480},
     });
     app.run();
     return reported ? 1 : 0;

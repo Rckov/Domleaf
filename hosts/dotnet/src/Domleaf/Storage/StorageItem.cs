@@ -1,0 +1,79 @@
+using System.Diagnostics.CodeAnalysis;
+using Domleaf.Interop;
+
+namespace Domleaf.Storage;
+
+public enum StorageWriteMode : uint { CreateNew = 1, Replace, Append }
+
+/// <summary>Owns a provider grant. Dispose releases it. The name, URI and optional local path remain readable.</summary>
+public interface IStorageItem : IDisposable
+{
+    string Name { get; }
+    Uri Uri { get; }
+    /// <summary>Metadata remains readable after disposal. A provider may omit a filesystem path.</summary>
+    bool TryGetLocalPath([NotNullWhen(true)] out string? path);
+}
+
+public interface IStorageFile : IStorageItem
+{
+    /// <summary>Submit on the application thread. The caller owns the returned sequential stream.
+    /// Stream I/O may run on other threads and outlives both the application and the item.</summary>
+    Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default);
+    /// <summary>Opens a sequential stream independently owned by the caller. Creation and truncation
+    /// may take effect before cancellation wins. Closing the item or application leaves open streams usable.</summary>
+    Task<Stream> OpenWriteAsync(StorageWriteMode mode, CancellationToken cancellationToken = default);
+}
+
+public interface IStorageFolder : IStorageItem { }
+
+internal abstract class StorageItem : IStorageItem
+{
+    internal Application Application { get; }
+    internal ItemHandle Handle { get; }
+    private readonly string? _path;
+    protected StorageItem(Application app, ItemHandle handle, string name, Uri uri, string? path)
+    {
+        Application = app; Handle = handle; Name = name; Uri = uri; _path = path;
+    }
+    public string Name { get; }
+    public Uri Uri { get; }
+    public bool TryGetLocalPath([NotNullWhen(true)] out string? path) { path = _path; return path != null; }
+    public void Dispose() => Handle.Dispose();
+
+    internal static unsafe StorageItem FromBorrowed(Application app, nint pointer)
+    {
+        var handle = new ItemHandle(pointer);
+        try
+        {
+            NativeItemInfo info = default;
+            NativeCore.Check(NativeMethods.ItemInfo(handle, &info));
+            var name = ValueMarshaller.Decode(info.Name);
+            var uri = new Uri(ValueMarshaller.Decode(info.Uri), UriKind.Absolute);
+            var path = info.LocalPath.Length == 0 ? null : ValueMarshaller.Decode(info.LocalPath);
+            return info.Kind == 2 ? new StorageFolder(app, handle, name, uri, path)
+                                  : new StorageFile(app, handle, name, uri, path);
+        }
+        catch { handle.Dispose(); throw; }
+    }
+}
+
+internal sealed class StorageFolder(Application app, ItemHandle handle, string name, Uri uri, string? path)
+    : StorageItem(app, handle, name, uri, path), IStorageFolder;
+
+internal sealed class StorageFile(Application app, ItemHandle handle, string name, Uri uri, string? path)
+    : StorageItem(app, handle, name, uri, path), IStorageFile
+{
+    public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default) =>
+        Open(null, cancellationToken);
+
+    public Task<Stream> OpenWriteAsync(StorageWriteMode mode, CancellationToken cancellationToken = default) =>
+        Open(mode, cancellationToken);
+
+    private Task<Stream> Open(StorageWriteMode? mode, CancellationToken token)
+    {
+        var core = Application.GetActiveCore();
+        ObjectDisposedException.ThrowIf(Handle.IsClosed, this);
+        if (mode.HasValue && !Enum.IsDefined(mode.Value)) throw new ArgumentOutOfRangeException(nameof(mode));
+        return core.OpenStorage(Handle, mode.HasValue ? (uint)mode.Value : 0, token);
+    }
+}

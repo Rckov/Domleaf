@@ -1,23 +1,12 @@
 #pragma once
 
-#include <domleaf/property_model.hpp>
+#include <domleaf/list_model.hpp>
 
-class Sections final : public domleaf::Model {
+class SelectionModel final : public domleaf::ObservableModel {
 public:
-    std::optional<std::size_t> size() const override { return names_.size(); }
-    domleaf::Value at(std::size_t index) const override { return names_.at(index); }
-
-private:
-    std::vector<std::string> names_{"Разметка", "Модель", "Окно"};
-};
-
-class SelectionModel final : public domleaf::PropertyModel {
-public:
-    explicit SelectionModel(domleaf::Application& app) : PropertyModel(app) {
-        bind_read_only("Items", [items = std::make_shared<Sections>()] { return items; });
-        bind("Choice", choice_);
+    explicit SelectionModel(domleaf::Application& app) : ObservableModel(app) {
+        define_computed("Items", [items = std::make_shared<domleaf::ListModel<std::string>>(app, std::vector<std::string>{"Разметка", "Модель", "Окно"})] { return items; });
+        define_property<std::string>("Choice", "Разметка");
     }
 
-private:
-    std::string choice_ = "Разметка";
 };
