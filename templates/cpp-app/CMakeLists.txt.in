@@ -6,12 +6,16 @@ if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR "DomleafApp requires a Windows x64 MSVC-compatible toolchain.")
 endif()
 
-include(FetchContent)
-FetchContent_Declare(Domleaf
-    URL "https://github.com/Rckov/Domleaf/releases/download/v@DOMLEAF_VERSION@/domleaf-native-@DOMLEAF_VERSION@-windows-x64-msvc.zip"
-    URL_HASH SHA256=@DOMLEAF_SDK_SHA256@
-    SOURCE_SUBDIR cpp)
-FetchContent_MakeAvailable(Domleaf)
+if(DOMLEAF_SOURCE_ROOT)
+    add_subdirectory("${DOMLEAF_SOURCE_ROOT}/hosts/cpp" domleaf-cpp)
+else()
+    include(FetchContent)
+    FetchContent_Declare(Domleaf
+        URL "https://github.com/Rckov/Domleaf/releases/download/v@DOMLEAF_VERSION@/domleaf-native-@DOMLEAF_VERSION@-windows-x64-msvc.zip"
+        URL_HASH SHA256=@DOMLEAF_SDK_SHA256@
+        SOURCE_SUBDIR cpp)
+    FetchContent_MakeAvailable(Domleaf)
+endif()
 
 add_executable(DomleafApp WIN32 DomleafApp.ico main.cpp views.rc)
 target_compile_features(DomleafApp PRIVATE cxx_std_20)
