@@ -9,7 +9,7 @@ namespace Domleaf.Interop;
 /// </summary>
 internal sealed unsafe class NativeCore : IDisposable
 {
-    private const uint AbiVersion = 7;
+    private const uint AbiVersion = 8;
     private const uint OkStatus = 0;
     private const int StackNameLength = 256;
 

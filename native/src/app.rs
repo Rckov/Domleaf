@@ -13,11 +13,10 @@ use winit::data_transfer::{DataTransferSendBuilder, TypeHint};
 use winit::dpi::{LogicalSize, PhysicalPosition};
 use winit::event::{ButtonSource, ElementState, MouseButton, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, AsyncRequestSerial};
+#[cfg(not(windows))]
 use winit::icon::Icon;
 #[cfg(target_os = "macos")]
 use winit::platform::macos::ApplicationHandlerExtMacOS;
-#[cfg(windows)]
-use winit::platform::windows::{WinIcon, WindowAttributesWindows};
 use winit::window::{ResizeDirection, Window, WindowAttributes, WindowId};
 
 use crate::clipboard::ClipboardRequest;
@@ -66,10 +65,7 @@ impl WindowOptions {
             None
         } else {
             #[cfg(windows)]
-            let icon = WinIcon::from_path(&self.icon_path, None)
-                .map_err(|error| format!("icon '{}' failed to load: {error}", self.icon_path))?;
-            #[cfg(windows)]
-            let icon = Icon::from(icon);
+            let icon = crate::platform::windows::load_icon(&self.icon_path)?;
             #[cfg(not(windows))]
             let icon = {
                 let image = image::open(&self.icon_path)
@@ -90,11 +86,7 @@ impl WindowOptions {
             .with_maximized(self.maximized)
             .with_window_icon(icon.clone());
         #[cfg(windows)]
-        let attributes = attributes.with_platform_attributes(Box::new(
-            WindowAttributesWindows::default()
-                .with_undecorated_shadow(self.custom_chrome)
-                .with_taskbar_icon(icon),
-        ));
+        let attributes = crate::platform::windows::window_attributes(attributes, self.custom_chrome, icon);
         Ok(attributes)
     }
 }

@@ -19,7 +19,7 @@ extern "C" {
  * valid for the indicated operation and lengths must describe readable or writable memory.
  * A view may have a null data pointer only when its length is zero. */
 
-#define DOMLEAF_ABI_VERSION 7u
+#define DOMLEAF_ABI_VERSION 8u
 
 typedef uint32_t DomleafStatus;
 
