@@ -105,12 +105,26 @@ internal unsafe partial class NativeCore
             var filter = filters[i] ?? throw new ArgumentException("Null file filter.", nameof(filters));
             var extensions = memory.Strings(filter.Extensions);
             var types = memory.Strings(filter.MimeTypes);
-            values[i] = new NativeFileFilter { Name = memory.Text(filter.DisplayName), Extensions = memory.Pin(extensions),
-                ExtensionCount = (nuint)extensions.Length, MimeTypes = memory.Pin(types), MimeCount = (nuint)types.Length };
+            values[i] = new NativeFileFilter
+            {
+                Name = memory.Text(filter.DisplayName),
+                Extensions = memory.Pin(extensions),
+                ExtensionCount = (nuint)extensions.Length,
+                MimeTypes = memory.Pin(types),
+                MimeCount = (nuint)types.Length
+            };
         }
-        var options = new NativePickerOptions { Kind = kind, Multiple = multiple ? (byte)1 : (byte)0,
-            Overwrite = overwrite ? (byte)1 : (byte)0, Title = memory.Text(title), Filename = memory.Text(filename),
-            Extension = memory.Text(extension), Filters = memory.Pin(values), FilterCount = (nuint)values.Length };
+        var options = new NativePickerOptions
+        {
+            Kind = kind,
+            Multiple = multiple ? (byte)1 : (byte)0,
+            Overwrite = overwrite ? (byte)1 : (byte)0,
+            Title = memory.Text(title),
+            Filename = memory.Text(filename),
+            Extension = memory.Text(extension),
+            Filters = memory.Pin(values),
+            FilterCount = (nuint)values.Length
+        };
         bool held = false;
         try
         {
@@ -136,7 +150,9 @@ internal unsafe partial class NativeCore
                 catch { foreach (var item in result) { item.Dispose(); } throw; }
             }, token);
         }
-        finally { if (held)
+        finally
+        {
+            if (held)
             {
                 folderHandle!.DangerousRelease();
             }
@@ -175,7 +191,9 @@ internal unsafe partial class NativeCore
             _pins.Add(handle);
             return (T*)handle.AddrOfPinnedObject();
         }
-        public void Dispose() { foreach (var handle in _pins)
+        public void Dispose()
+        {
+            foreach (var handle in _pins)
             {
                 handle.Free();
             }

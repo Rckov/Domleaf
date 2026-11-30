@@ -169,7 +169,9 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
         }
         private void Cancel()
         {
-            lock (_gate) { if (_operation != 0)
+            lock (_gate)
+            {
+                if (_operation != 0)
                 {
                     NativeMethods.IoCancel(_operation);
                 }

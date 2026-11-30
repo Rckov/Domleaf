@@ -10,10 +10,9 @@ namespace Domleaf.Windowing;
 /// </summary>
 public sealed class Window
 {
-    private readonly Application _application;
     internal Window(Application application, WindowOptions options)
     {
-        _application = application;
+        OpenApplication = application;
         Page = options.Page;
         DataContext = options.DataContext;
         _title = options.Title;
@@ -32,12 +31,12 @@ public sealed class Window
     /// </summary>
     public IClipboard Clipboard => _clipboard ??= new WindowClipboard(this);
 
-    internal Application OpenApplication => _application;
+    internal Application OpenApplication { get; }
 
 
     internal NativeCore LiveCore(bool allowOpening = false)
     {
-        var core = _application.GetActiveCore();
+        var core = OpenApplication.GetActiveCore();
         if (!IsOpen && !(allowOpening && Lifecycle == WindowLifecycle.Opening))
         {
             throw new InvalidOperationException("The window is not open.");
@@ -71,7 +70,7 @@ public sealed class Window
     /// </summary>
     public string Title
     {
-        get { _application.Dispatcher.VerifyAccess(); return _title; }
+        get { OpenApplication.Dispatcher.VerifyAccess(); return _title; }
         set
         {
             ArgumentNullException.ThrowIfNull(value);
@@ -101,7 +100,7 @@ public sealed class Window
     /// <summary>
     /// The creation and closure state observed on the UI thread.
     /// </summary>
-    public WindowLifecycle Lifecycle { get { _application.Dispatcher.VerifyAccess(); return field; } private set; } = WindowLifecycle.Opening;
+    public WindowLifecycle Lifecycle { get { OpenApplication.Dispatcher.VerifyAccess(); return field; } private set; } = WindowLifecycle.Opening;
 
     /// <summary>
     /// Whether the native window is open, including while a close decision is pending.
@@ -111,12 +110,12 @@ public sealed class Window
     /// <summary>
     /// Current client area in CSS pixels, or null before a native size is available.
     /// </summary>
-    public Size? ClientSize { get { _application.Dispatcher.VerifyAccess(); return field; } private set; }
+    public Size? ClientSize { get { OpenApplication.Dispatcher.VerifyAccess(); return field; } private set; }
 
     /// <summary>
     /// Observed native presentation, or null before the first snapshot.
     /// </summary>
-    public WindowState? State { get { _application.Dispatcher.VerifyAccess(); return field; } private set; }
+    public WindowState? State { get { OpenApplication.Dispatcher.VerifyAccess(); return field; } private set; }
 
     /// <summary>
     /// Raised when the client area changes size.
@@ -139,12 +138,12 @@ public sealed class Window
         var previousState = State;
         ClientSize = size;
         State = state;
-        if (previousSize is {} oldSize && oldSize != size)
+        if (previousSize is { } oldSize && oldSize != size)
         {
             SizeChanged?.Invoke(this, new SizeChangedEventArgs(oldSize, size));
         }
 
-        if (previousState is {} oldState && oldState != state)
+        if (previousState is { } oldState && oldState != state)
         {
             StateChanged?.Invoke(this, new StateChangedEventArgs(oldState, state));
         }
@@ -159,7 +158,7 @@ public sealed class Window
     /// <returns>Completes when the native window opens. Canceling the wait leaves the opening request in place.</returns>
     public Task WaitForOpenAsync(CancellationToken cancellationToken = default)
     {
-        _application.VerifyWaitActive();
+        OpenApplication.VerifyWaitActive();
         return cancellationToken.CanBeCanceled ? WaitWithCancellation(cancellationToken) : _opening.Task;
     }
 
@@ -188,7 +187,7 @@ public sealed class Window
     /// <summary>
     /// Identifier assigned to the window by its application.
     /// </summary>
-    public ulong Id { get { _application.Dispatcher.VerifyAccess(); return field; } internal set; }
+    public ulong Id { get { OpenApplication.Dispatcher.VerifyAccess(); return field; } internal set; }
 
     /// <summary>
     /// Requests closure on the UI thread. Concurrent requests share the decision. Forced shutdown cancels pending requests.
@@ -196,7 +195,7 @@ public sealed class Window
     /// <returns>Completes with true if closing commits, or false if an affected window vetoes it.</returns>
     public Task<bool> RequestCloseAsync()
     {
-        var core = _application.GetActiveCore();
+        var core = OpenApplication.GetActiveCore();
         if (Lifecycle is WindowLifecycle.Closed or WindowLifecycle.Failed)
         {
             return Task.FromResult(true);
@@ -228,7 +227,7 @@ public sealed class Window
 
     internal void OnClosing(ulong ticket)
     {
-        var args = new ClosingEventArgs(_application.Dispatcher, allow => { if (!_application.Stopping) { _application.GetActiveCore().Vote(Id, ticket, allow); } });
+        var args = new ClosingEventArgs(OpenApplication.Dispatcher, allow => { if (!OpenApplication.Stopping) { OpenApplication.GetActiveCore().Vote(Id, ticket, allow); } });
         _decision = args;
         try { Closing?.Invoke(this, args); }
         catch { args.Stop(); throw; }

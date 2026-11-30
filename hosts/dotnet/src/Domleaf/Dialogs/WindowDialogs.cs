@@ -164,7 +164,7 @@ internal sealed class WindowDialogs(Window window) : IWindowDialogs
             throw new ArgumentOutOfRangeException(nameof(options));
         }
 
-        if (options.DefaultButton is {} choice && !(options.Buttons switch
+        if (options.DefaultButton is { } choice && !(options.Buttons switch
         {
             MessageButtons.Ok => choice == MessageResult.Ok,
             MessageButtons.OkCancel => choice is MessageResult.Ok or MessageResult.Cancel,

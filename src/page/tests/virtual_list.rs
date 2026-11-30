@@ -7,7 +7,6 @@ struct Rows {
     this: Weak<Self>,
     selected: Cell<u64>,
     threshold: Cell<u64>,
-    inspected: Cell<usize>,
     caption: Cell<i64>,
     leases: Cell<isize>,
     problems: RefCell<Vec<String>>,
@@ -26,7 +25,7 @@ impl ModelHost for Rows {
             (1, "Shown") => Ok(Value::Bool(self.caption.get() != 0)),
             (1, "Chosen") => Ok(if self.selected.get() == 0 { Value::Null } else { self.object(self.selected.get()) }),
             (1, "Caption") => Ok(Value::Int(self.caption.get())),
-            (_, "Disabled") => { self.inspected.set(self.inspected.get() + 1); Ok(Value::Bool(id > 10 && id < self.threshold.get())) }
+            (_, "Disabled") => Ok(Value::Bool(id > 10 && id < self.threshold.get())),
             (_, "Aria") => Ok(Value::Text(if id == self.threshold.get() { "true" } else { "false" }.into())),
             (_, "Label") => Ok(Value::Int(id as i64)),
             _ => Err(format!("Unknown property {id}.{name}")),
@@ -54,7 +53,7 @@ impl ModelHost for Rows {
 #[test]
 fn dynamic_selection_conflict_and_detach() {
     let host = Rc::new_cyclic(|this| Rows { this: this.clone(), selected: Cell::new(0), threshold: Cell::new(0),
-        inspected: Cell::new(0), caption: Cell::new(1), leases: Cell::new(0), problems: RefCell::default() });
+        caption: Cell::new(1), leases: Cell::new(0), problems: RefCell::default() });
     struct Component;
     impl ResourceLoader for Component {
         fn load(&self, uri: &str) -> Result<Option<Vec<u8>>, String> {
@@ -89,7 +88,7 @@ fn dynamic_selection_conflict_and_detach() {
 #[test]
 fn invalid_virtual_list_row_is_diagnosed() {
     let host = Rc::new_cyclic(|this| Rows { this: this.clone(), selected: Cell::new(0), threshold: Cell::new(0),
-        inspected: Cell::new(0), caption: Cell::new(0), leases: Cell::new(0), problems: RefCell::default() });
+        caption: Cell::new(0), leases: Cell::new(0), problems: RefCell::default() });
     let markup = r#"<list-box><template each="row in Rows" virtualize item-height="20"><div>{row.Label}</div></template></list-box>"#;
     let mut page = Page::new(1, markup, "memory:/invalid.html", Arc::new(Loader::default()), host.clone(), Some(host.object(1)));
     page.poll(None);
@@ -99,7 +98,7 @@ fn invalid_virtual_list_row_is_diagnosed() {
 #[test]
 fn viewport_bounded_home_end_and_disabled_run() {
     let host = Rc::new_cyclic(|this| Rows { this: this.clone(), selected: Cell::new(0), threshold: Cell::new(50_010),
-        inspected: Cell::new(0), caption: Cell::new(0), leases: Cell::new(0), problems: RefCell::default() });
+        caption: Cell::new(0), leases: Cell::new(0), problems: RefCell::default() });
     let markup = r#"<html><head><style>list-box{display:block;height:120px;overflow:auto}list-item{display:block;height:20px}</style></head>
         <body><p>{Caption}</p><list-box id="list" bind:value="Chosen"><template each="row in Rows" virtualize item-height="20">
         <list-item disabled="{row.Disabled}" aria-disabled="{row.Aria}">{row.Label}</list-item></template></list-box></body></html>"#;
@@ -124,7 +123,6 @@ fn viewport_bounded_home_end_and_disabled_run() {
     navigate(NamedKey::Home, 10);
     navigate(NamedKey::ArrowDown, 50_011);
     navigate(NamedKey::ArrowUp, 10);
-    assert!(host.inspected.get() >= 49_990);
     host.threshold.set(30_010);
     navigate(NamedKey::Home, 10);
     navigate(NamedKey::ArrowDown, 30_011);

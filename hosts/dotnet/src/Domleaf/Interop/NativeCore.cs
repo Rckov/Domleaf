@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Unicode;
 
 namespace Domleaf.Interop;
+
 internal sealed unsafe partial class NativeCore : IDisposable
 {
     private const uint AbiVersion = 8;
@@ -138,7 +139,7 @@ internal sealed unsafe partial class NativeCore : IDisposable
                 DomleafErrorCode.InvalidArgument => new ArgumentException(text),
                 DomleafErrorCode.InvalidState or DomleafErrorCode.WrongThread => new InvalidOperationException(text),
                 DomleafErrorCode.Disposed => new ObjectDisposedException(nameof(Application), text),
-                  var code => new DomleafException(code, text, hasNativeCode ? nativeCode : null),
+                var code => new DomleafException(code, text, hasNativeCode ? nativeCode : null),
             };
         }
         finally

@@ -10,6 +10,11 @@ ID = c.c_uint64
 B = c.c_uint8
 
 
+def check(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
 class View(c.Structure):
     _fields_ = [("data", P), ("length", c.c_size_t)]
 
@@ -60,9 +65,9 @@ def verify(path):
         function = getattr(dll, name)
         function.argtypes = args
         function.restype = U
-    assert c.sizeof(Result) == 56 and Result.value.offset == 32 and Result.native_error.offset == 40
-    assert c.sizeof(Completion) == 24 and c.sizeof(Capabilities) == 16
-    assert c.sizeof(Host) == 144
+    check(c.sizeof(Result) == 56 and Result.value.offset == 32 and Result.native_error.offset == 40, "operation result layout")
+    check(c.sizeof(Completion) == 24 and c.sizeof(Capabilities) == 16, "completion or capabilities layout")
+    check(c.sizeof(Host) == 144, "host callback table layout")
     host = Host()
     for name, signature in Host._fields_[1:]:
         setattr(host, name, signature(lambda *args: os.abort()))
@@ -81,17 +86,17 @@ def verify(path):
 
     callbacks = Completion(17, complete, release)
     engine, operation = P(), ID()
-    assert dll.domleaf_new(c.byref(host), c.byref(engine)) == 0
+    check(dll.domleaf_new(c.byref(host), c.byref(engine)) == 0, "engine creation")
     try:
-        assert dll.domleaf_get_capabilities(engine, callbacks, c.byref(operation)) == 0
-        assert operation.value and not events
-        assert dll.domleaf_run(engine) == 0
+        check(dll.domleaf_get_capabilities(engine, callbacks, c.byref(operation)) == 0, "capability submission")
+        check(operation.value and not events, "submission completed inline or returned no operation ID")
+        check(dll.domleaf_run(engine) == 0, "engine run")
     finally:
-        assert dll.domleaf_free(engine) == 0
-    assert len(events) == 2
+        check(dll.domleaf_free(engine) == 0, "engine release")
+    check(len(events) == 2, "terminal callback count")
     ctx, accepted, outcome, bits, callback_thread = events[0]
-    assert (ctx, accepted, outcome, callback_thread) == (17, operation.value, 1, thread)
-    assert bits is not None and events[1] == (17, "release", thread)
+    check((ctx, accepted, outcome, callback_thread) == (17, operation.value, 1, thread), "completion context, operation, outcome or thread")
+    check(bits is not None and events[1] == (17, "release", thread), "capabilities payload or release callback")
     print("PASS Python ABI8 operation ownership")
 
 

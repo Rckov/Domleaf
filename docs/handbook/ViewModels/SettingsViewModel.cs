@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;
 using Domleaf.Handbook.Services.Interfaces;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Domleaf.Handbook.ViewModels;
 
@@ -12,21 +13,21 @@ internal class SettingsViewModel : ObservableObject
 {
     private readonly ISettingsService _settingsService;
     private HandbookSettings _settings;
-    private string? _problemKey;
 
     internal SettingsViewModel(ISettingsService settingsService)
     {
         _settingsService = settingsService;
         if (!settingsService.TryLoad(out _settings))
         {
-            _problemKey = "ReadFailed";
+            SaveProblem = "ReadFailed";
         }
 
         Ui = new UiText(_settings.Language);
     }
 
     public UiText Ui { get; private set; }
-    public string SaveProblem => _problemKey is { } key ? Ui[key] : "";
+    [AllowNull]
+    public string SaveProblem { get => field is { } key ? Ui[key] : ""; private set; }
 
     public string Language
     {
@@ -64,7 +65,7 @@ internal class SettingsViewModel : ObservableObject
     private void Save(HandbookSettings settings, [CallerMemberName] string? property = null)
     {
         _settings = settings;
-        _problemKey = _settingsService.TrySave(settings) ? null : "SaveFailed";
+        SaveProblem = _settingsService.TrySave(settings) ? null : "SaveFailed";
         OnPropertyChanged(property);
         OnPropertyChanged(nameof(SaveProblem));
     }

@@ -58,6 +58,13 @@ if(WIN32)
 endif()
 set_target_properties(domleaf_cpp PROPERTIES EXPORT_NAME Cpp OUTPUT_NAME Domleaf.Host)
 
+option(DOMLEAF_BUILD_TESTS "Build the Windows host and ABI integration tests" OFF)
+if(DOMLEAF_BUILD_TESTS)
+    enable_language(C)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
 set(domleaf_package_dir "${CMAKE_INSTALL_DATAROOTDIR}/domleaf")
 configure_package_config_file(DomleafConfig.cmake.in "${CMAKE_CURRENT_BINARY_DIR}/DomleafConfig.cmake"
     INSTALL_DESTINATION "${domleaf_package_dir}"

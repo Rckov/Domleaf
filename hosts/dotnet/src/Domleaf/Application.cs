@@ -164,7 +164,7 @@ public sealed class Application : IDisposable
             throw new ArgumentOutOfRangeException(nameof(options));
         }
 
-        if (options.Owner is {} owner)
+        if (options.Owner is { } owner)
         {
             if (owner.OpenApplication != this)
             {

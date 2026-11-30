@@ -5,6 +5,7 @@
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <format>
 #include <future>
 #include <iostream>
 #include <thread>
@@ -73,7 +74,47 @@ static int private_clipboard(const std::wstring& station) {
     return index == samples.size() ? 0 : 1;
 }
 
+static int run_clipboard_worker(const std::filesystem::path& executable) {
+    const auto name = std::format(L"Domleaf-{:016x}{:016x}", GetCurrentProcessId(), GetTickCount64());
+    const auto original = GetProcessWindowStation();
+    const auto station = CreateWindowStationW(name.c_str(), CWF_CREATE_ONLY, MAXIMUM_ALLOWED, nullptr);
+    if (!station) {
+        std::cerr << "CreateWindowStationW failed: " << GetLastError() << '\n';
+        return 1;
+    }
+    HDESK desktop{};
+    if (SetProcessWindowStation(station)) {
+        desktop = CreateDesktopW(L"Probe", nullptr, nullptr, 0, MAXIMUM_ALLOWED, nullptr);
+        if (!SetProcessWindowStation(original)) return 1;
+    }
+    if (!desktop) {
+        CloseWindowStation(station);
+        return 1;
+    }
+    auto desktop_name = name + L"\\Probe";
+    auto command = L"\"" + executable.wstring() + L"\" clipboard-private-child " + name;
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    startup.lpDesktop = desktop_name.data();
+    PROCESS_INFORMATION child{};
+    DWORD code = 1;
+    if (CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &child)) {
+        CloseHandle(child.hThread);
+        if (WaitForSingleObject(child.hProcess, 45000) == WAIT_OBJECT_0) {
+            if (!GetExitCodeProcess(child.hProcess, &code)) code = 1;
+        } else if (TerminateProcess(child.hProcess, 1)) {
+            WaitForSingleObject(child.hProcess, INFINITE);
+        }
+        CloseHandle(child.hProcess);
+    }
+    if (!CloseDesktop(desktop)) code = 1;
+    if (!CloseWindowStation(station)) code = 1;
+    return code == 0 ? 0 : 1;
+}
+
 int wmain(int argc, wchar_t** argv) {
+    if (argc == 2 && std::wstring_view(argv[1]) == L"clipboard-private")
+        return run_clipboard_worker(std::filesystem::absolute(argv[0]));
     if (argc == 3 && std::wstring_view(argv[1]) == L"clipboard-private-child") return private_clipboard(argv[2]);
     if (argc != 2) return 2;
     try {
@@ -94,9 +135,8 @@ int wmain(int argc, wchar_t** argv) {
         {
             Application app([](auto) -> std::optional<std::string> { return "<html><body>Storage</body></html>"; });
             auto window = app.open_window({.page = "memory:/storage.html"});
-            bool capabilities = false, clipboard = false;
+            bool capabilities = false;
             const auto preferences = app.preferences().current();
-            auto preferences_connection = app.preferences().on_changed([](const auto&) {});
             std::jthread automation([&] {
                 if (!select_file(std::wstring(title.begin(), title.end()), fixture)) {
                     app.dispatcher().post([&] { app.quit(); });
@@ -125,12 +165,11 @@ int wmain(int argc, wchar_t** argv) {
                     capabilities = caps.is_available(PlatformCapability::open_file) && caps.is_available(PlatformCapability::reveal_item)
                         && caps.is_available(PlatformCapability::theme) == (preferences.theme != PlatformTheme::unspecified);
                 });
-                window.clipboard().get_text([&](Result<std::optional<std::string>> result) {
-                    clipboard = std::holds_alternative<std::optional<std::string>>(result);
-                });
                 window.dialogs().open_files({.title = title}, [&](Result<std::vector<StorageFile>> result) {
                     auto file = std::get<std::vector<StorageFile>>(result).at(0);
-                    if (!file.local_path() || file.uri().empty()) throw std::runtime_error("Missing file metadata");
+                    const auto path = file.local_path();
+                    if (!path || file.uri().empty() || !std::filesystem::equivalent(std::filesystem::u8path(*path), fixture))
+                        throw std::runtime_error("Picker returned a different fixture or no URI");
                     app.desktop().reveal(file, [&, file](Result<RevealResult> reveal) {
                         if (std::get<RevealResult>(reveal) != RevealResult::selection_requested) throw std::runtime_error("Reveal failed");
                         window.dialogs().show_message({.title = title + " message", .text = "Confirm", .buttons = MessageButtons::ok},
@@ -143,6 +182,9 @@ int wmain(int argc, wchar_t** argv) {
                                         window.dialogs().save_file({.title = title + " save", .suggested_start_folder = folder,
                                             .suggested_file_name = "copy.txt"}, [&](Result<std::optional<StorageFile>> saved) {
                                             auto output = std::get<std::optional<StorageFile>>(saved).value();
+                                            const auto target = output.local_path();
+                                            if (!target || std::filesystem::u8path(*target).lexically_normal() != copy.lexically_normal())
+                                                throw std::runtime_error("Refusing to write outside the test fixture");
                                             if (std::filesystem::exists(copy)) throw std::runtime_error("Save created file");
                                             output.open_write(StorageWriteMode::create_new, [&](Result<Stream> result) {
                                                 auto writer = std::get<Stream>(std::move(result));
@@ -162,7 +204,7 @@ int wmain(int argc, wchar_t** argv) {
                 });
             });
             app.run();
-            if (!capabilities || !clipboard) return 1;
+            if (!capabilities) return 1;
         }
         if (!stream) return 1;
         std::ifstream copied(copy, std::ios::binary);

@@ -71,11 +71,12 @@ static void released(void *context) {
 }
 
 int main(int argc, char **argv) {
+    if (argc > 2 || (argc == 2 && strcmp(argv[1], "dispose") != 0)) return 1;
     if (domleaf_abi_version() != DOMLEAF_ABI_VERSION) return 1;
     if (FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED))) return 2;
     Domleaf *engine = NULL;
     if (domleaf_new(&host, &engine)) return 3;
-    int dispose = argc > 1 && strcmp(argv[1], "dispose") == 0;
+    int dispose = argc == 2;
     Probe success = {.thread = GetCurrentThreadId(),
                      .outcome = dispose ? DOMLEAF_OPERATION_CANCELED : DOMLEAF_OPERATION_SUCCEEDED,
                      .reason = dispose ? DOMLEAF_CANCEL_APPLICATION_STOPPING : 0};

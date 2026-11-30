@@ -22,12 +22,13 @@ public:
 };
 
 int main(int argc, char** argv) {
+    if (argc > 2 || (argc == 2 && std::string_view(argv[1]) != "before-run")) return 2;
     try {
         Application app([](std::string_view uri) -> std::optional<std::string> {
             if (uri == "memory:/probe.html") return "<html><body><p id='probe'>{Title}</p><template each='row in Rows'><b>{row}</b></template></body></html>";
             return std::nullopt;
         });
-        if (argc == 2 && std::string_view(argv[1]) == "before-run") {
+        if (argc == 2) {
             auto pending = app.open_window({.page = "memory:/probe.html"});
             int canceled = 0;
             pending.wait_for_open([&](Result<void> result) {
