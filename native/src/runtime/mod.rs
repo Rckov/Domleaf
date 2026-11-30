@@ -5,7 +5,7 @@ use blitz_shell::BlitzShellProxy;
 use crate::{CallError, DOMLEAF_STATUS_INVALID_STATE};
 use crate::app::WindowOptions;
 pub(crate) mod operation;
-use operation::{Completion, Operations, Work};
+use operation::{CancellationReason, Completion, Operations, Work};
 
 pub(crate) enum Request {
     Operation(u64),
@@ -81,7 +81,7 @@ struct RequestQueue {
 }
 
 #[derive(Clone)]
-pub(crate) enum OpeningResult { Open, Canceled(u32), Failed(String) }
+pub(crate) enum OpeningResult { Open, Canceled(CancellationReason), Failed(String) }
 
 impl RequestQueue {
     fn ensure_active(&self) -> Result<(), CallError> {
@@ -114,7 +114,7 @@ impl Shared {
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
         if queue.opening_results.contains_key(&owner) { return; }
         if queue.requested_before_open.remove(&owner) && matches!(result, OpeningResult::Canceled(_)) {
-            result = OpeningResult::Canceled(1);
+            result = OpeningResult::Canceled(CancellationReason::Requested);
         }
         queue.opening_results.insert(owner, result.clone());
         let waiters = queue.opening_waiters.remove(&owner).unwrap_or_default();

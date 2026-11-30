@@ -42,9 +42,13 @@ extern "C" void domleaf_win_preferences(unsigned* theme, unsigned* motion) {
     DWORD light{}, size = sizeof(light);
     const auto status = RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
         L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &light, &size);
-    *theme = status != ERROR_SUCCESS ? 0 : light ? 1 : 2;
+    *theme = 0;
+    if (status == ERROR_SUCCESS) *theme = light ? 1 : 2;
     BOOL animation{};
-    *motion = !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animation, 0) ? 0 : animation ? 1 : 2;
+    *motion = 0;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animation, 0)) {
+        *motion = animation ? 1 : 2;
+    }
 }
 
 namespace {

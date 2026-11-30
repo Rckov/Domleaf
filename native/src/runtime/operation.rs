@@ -4,6 +4,13 @@ use std::ptr;
 
 use crate::{CallError, Engine, EngineStringView, call, owned, shared, string_view};
 
+#[derive(Clone, Copy)]
+pub(crate) enum CancellationReason {
+    Requested = 1,
+    OwnerClosed = 2,
+    ApplicationStopping = 3,
+}
+
 pub(crate) enum Work {
     Dispatch,
     WaitOpen(u64),
@@ -54,7 +61,7 @@ pub(crate) struct Operation {
     release: Release,
     work: Option<Work>,
     owner: Option<u64>,
-    canceled: Option<u32>,
+    canceled: Option<CancellationReason>,
 }
 
 unsafe impl Send for Operation {}
@@ -72,7 +79,7 @@ impl Operation {
         };
         let result = OperationResult {
             outcome,
-            reason: self.canceled.unwrap_or(0),
+            reason: self.canceled.map_or(0, |reason| reason as u32),
             error,
             message: string_view(message),
             value: payload,
@@ -121,9 +128,9 @@ impl Operations {
     }
 
     pub(super) fn cancel(&mut self, id: u64) -> bool {
-        self.cancel_with(id, 1)
+        self.cancel_with(id, CancellationReason::Requested)
     }
-    pub(super) fn cancel_with(&mut self, id: u64, reason: u32) -> bool {
+    pub(super) fn cancel_with(&mut self, id: u64, reason: CancellationReason) -> bool {
         let Some(entry) = self.entries.get_mut(&id) else { return false };
         if entry.canceled.is_some() { return false; }
         entry.canceled = Some(reason);
@@ -140,13 +147,15 @@ impl Operations {
     }
 
     pub(super) fn stop(&mut self) {
-        for entry in self.entries.values_mut() { entry.canceled.get_or_insert(3); }
+        for entry in self.entries.values_mut() {
+            entry.canceled.get_or_insert(CancellationReason::ApplicationStopping);
+        }
     }
 
     pub(super) fn close_owner(&mut self, owner: u64) -> Vec<(u64, Operation)> {
         self.entries.extract_if(.., |_, op| {
             if op.owner != Some(owner) { return false; }
-            op.canceled.get_or_insert(2);
+            op.canceled.get_or_insert(CancellationReason::OwnerClosed);
             true
         }).collect()
     }

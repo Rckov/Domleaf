@@ -825,7 +825,10 @@ Operation WindowDialogs::pick(Options options, Completion<T> complete) const {
     host.verify_active();
     constexpr bool folder = std::is_same_v<Options, FolderOpenOptions>;
     constexpr bool save = std::is_same_v<Options, FileSaveOptions>;
-    auto input = domleaf_picker_options_init(folder ? DOMLEAF_PICK_FOLDER : save ? DOMLEAF_PICK_SAVE : DOMLEAF_PICK_FILE);
+    auto kind = DOMLEAF_PICK_FILE;
+    if constexpr (folder) kind = DOMLEAF_PICK_FOLDER;
+    if constexpr (save) kind = DOMLEAF_PICK_SAVE;
+    auto input = domleaf_picker_options_init(kind);
     input.title = bytes(options.title);
     if (options.suggested_start_folder) input.folder = options.suggested_start_folder->data_->item.get();
     if constexpr (save) {

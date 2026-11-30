@@ -22,7 +22,7 @@ use winit::icon::Icon;
 use winit::platform::macos::ApplicationHandlerExtMacOS;
 use winit::window::{ResizeDirection, Window, WindowAttributes, WindowId};
 
-use crate::runtime::operation::Work;
+use crate::runtime::operation::{CancellationReason, Work};
 use crate::{
     CallError, DOMLEAF_CHROME_CUSTOM, DOMLEAF_CHROME_NATIVE, EngineWindowOptions,
     NativeModelHost, PendingRequests, Request, Shared, read_text,
@@ -445,7 +445,7 @@ impl App {
     fn closed(&self, id: u64) {
         self.shared.close_owner(id);
         self.window_event_notification(id, 2, "");
-        self.shared.opening_result(id, crate::runtime::OpeningResult::Canceled(2));
+        self.shared.opening_result(id, crate::runtime::OpeningResult::Canceled(CancellationReason::OwnerClosed));
     }
 
     fn close(&mut self, window: WindowId) {
