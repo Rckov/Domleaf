@@ -48,9 +48,9 @@ void Command::execute(const Value& parameter, DomEvent& event) const {
     }
 }
 
-Error::Error(std::uint32_t status, const std::string& message)
-    : std::runtime_error(message), status_(status) {}
+Error::Error(ErrorCode code, const std::string& message, std::optional<std::int64_t> native_code)
+    : std::runtime_error(message), code_(code), native_code_(native_code) {}
 
-std::uint32_t Error::status() const noexcept { return status_; }
+ErrorCode Error::code() const noexcept { return code_; }
 
 }

@@ -245,7 +245,7 @@ public sealed class Application : IDisposable
         return _core;
     }
 
-    internal void OnClipboardResult(ulong window, ulong request, DomleafStatus status, string? text)
+    internal void OnClipboardResult(ulong window, ulong request, DomleafErrorCode status, string? text)
     {
         if (_windows.TryGetValue(window, out Window? owner))
         {

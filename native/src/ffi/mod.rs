@@ -8,8 +8,17 @@ pub const DOMLEAF_ABI_VERSION: u32 = 8;
 pub const DOMLEAF_STATUS_OK: u32 = 0;
 pub const DOMLEAF_STATUS_INVALID_ARGUMENT: u32 = 1;
 pub const DOMLEAF_STATUS_WRONG_THREAD: u32 = 2;
-pub const DOMLEAF_STATUS_FAILURE: u32 = 3;
-pub const DOMLEAF_STATUS_PANIC: u32 = 4;
+pub const DOMLEAF_STATUS_INVALID_STATE: u32 = 3;
+pub const DOMLEAF_STATUS_DISPOSED: u32 = 4;
+pub const DOMLEAF_STATUS_UNSUPPORTED: u32 = 5;
+pub const DOMLEAF_STATUS_UNSUPPORTED_OPTION: u32 = 6;
+pub const DOMLEAF_STATUS_ACCESS_DENIED: u32 = 7;
+pub const DOMLEAF_STATUS_NOT_FOUND: u32 = 8;
+pub const DOMLEAF_STATUS_ALREADY_EXISTS: u32 = 9;
+pub const DOMLEAF_STATUS_IO_FAILURE: u32 = 10;
+pub const DOMLEAF_STATUS_PLATFORM_FAILURE: u32 = 11;
+pub const DOMLEAF_STATUS_ABI_MISMATCH: u32 = 12;
+pub const DOMLEAF_STATUS_INTERNAL_FAILURE: u32 = 13;
 
 pub const DOMLEAF_CHROME_NATIVE: u32 = 0;
 pub const DOMLEAF_CHROME_CUSTOM: u32 = 1;
@@ -72,7 +81,7 @@ impl CallError {
 
     pub(crate) fn failure(message: String) -> Self {
         Self {
-            status: DOMLEAF_STATUS_FAILURE,
+            status: DOMLEAF_STATUS_PLATFORM_FAILURE,
             message,
         }
     }
@@ -92,7 +101,7 @@ pub(crate) fn call(operation: impl FnOnce() -> Result<(), CallError>) -> u32 {
                         .map(|text| (*text).to_owned())
                 })
                 .unwrap_or_else(|| "panic in the engine".to_owned());
-            (DOMLEAF_STATUS_PANIC, message)
+            (DOMLEAF_STATUS_INTERNAL_FAILURE, message)
         }
     };
     LAST_ERROR.with(|slot| *slot.borrow_mut() = Some(message));

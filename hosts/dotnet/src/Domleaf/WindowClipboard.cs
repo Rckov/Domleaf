@@ -39,7 +39,7 @@ internal sealed class WindowClipboard(Window window) : IClipboard
         return completion.Task;
     }
 
-    internal void Complete(ulong request, DomleafStatus status, string? text)
+    internal void Complete(ulong request, DomleafErrorCode status, string? text)
     {
         if (_pending.Remove(request, out var completion))
         {

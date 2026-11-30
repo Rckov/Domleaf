@@ -72,7 +72,7 @@ struct Application::State {
             throw std::invalid_argument("An application requires a resource loader.");
         }
         if (domleaf_abi_version() != DOMLEAF_ABI_VERSION) {
-            throw Error(DOMLEAF_STATUS_FAILURE, "Incompatible Domleaf DLL ABI version.");
+            throw Error(ErrorCode::abi_mismatch, "Incompatible Domleaf DLL ABI version.");
         }
         auto callbacks = table();
         check(domleaf_new(&callbacks, &engine));
@@ -87,7 +87,7 @@ struct Application::State {
 
     void verify_thread() const {
         if (std::this_thread::get_id() != ui_thread) {
-            throw Error(DOMLEAF_STATUS_WRONG_THREAD, "This operation requires the Domleaf UI thread.");
+            throw Error(ErrorCode::wrong_thread, "This operation requires the Domleaf UI thread.");
         }
     }
 
@@ -254,7 +254,7 @@ struct Application::State {
             auto& complete = pending.mapped();
             if (status != DOMLEAF_STATUS_OK) {
                 if (complete) {
-                    complete(Error(status, std::string(text(value))));
+                    complete(Error(static_cast<ErrorCode>(status), std::string(text(value))));
                 } else if (auto handler = host.problem) {
                     (*handler)(text(value));
                 }

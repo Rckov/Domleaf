@@ -340,7 +340,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         HostCallbacks host = From(userData);
         try
         {
-            host._application.OnClipboardResult(window, request, (DomleafStatus)status,
+            host._application.OnClipboardResult(window, request, (DomleafErrorCode)status,
                 value.Data == null ? null : ValueMarshaller.Decode(value));
         }
         catch (Exception exception)

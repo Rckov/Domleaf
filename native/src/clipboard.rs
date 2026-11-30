@@ -2,7 +2,7 @@ use std::ffi::c_void;
 use std::ptr;
 
 use crate::{
-    CallError, DOMLEAF_STATUS_FAILURE, DOMLEAF_STATUS_OK, Engine, EngineStringView, Request, call,
+    CallError, DOMLEAF_STATUS_PLATFORM_FAILURE, DOMLEAF_STATUS_OK, Engine, EngineStringView, Request, call,
     read_text, shared, string_view,
 };
 
@@ -18,7 +18,7 @@ impl ClipboardRequest {
     pub(crate) fn finish(self, host: *mut c_void, result: Result<Option<String>, String>) {
         let (status, text) = match &result {
             Ok(text) => (DOMLEAF_STATUS_OK, text.as_deref()),
-            Err(problem) => (DOMLEAF_STATUS_FAILURE, Some(problem.as_str())),
+            Err(problem) => (DOMLEAF_STATUS_PLATFORM_FAILURE, Some(problem.as_str())),
         };
         let value = text.map_or(
             EngineStringView {

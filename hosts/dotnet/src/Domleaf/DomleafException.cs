@@ -1,12 +1,19 @@
-﻿namespace Domleaf;
+namespace Domleaf;
 
 /// <summary>
 /// The engine refused or failed a call.
 /// </summary>
 public sealed class DomleafException : Exception
 {
-    internal DomleafException(DomleafStatus status, string message)
-        : base(message) => Status = status;
+    internal DomleafException(DomleafErrorCode code, string message, long? nativeErrorCode = null,
+                              Exception? innerException = null) : base(message, innerException)
+    {
+        Code = code;
+        NativeErrorCode = nativeErrorCode;
+    }
 
-    public DomleafStatus Status { get; }
+    public DomleafErrorCode Code { get; }
+
+    /// <summary>The backend's original error number, when supplied by the platform.</summary>
+    public long? NativeErrorCode { get; }
 }

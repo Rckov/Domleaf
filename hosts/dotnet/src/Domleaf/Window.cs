@@ -15,7 +15,7 @@ public sealed class Window(string page)
 
     internal Application OpenApplication => _application ?? throw new InvalidOperationException("The window is not open.");
 
-    internal void CompleteClipboard(ulong request, DomleafStatus status, string? text) => _clipboard?.Complete(request, status, text);
+    internal void CompleteClipboard(ulong request, DomleafErrorCode status, string? text) => _clipboard?.Complete(request, status, text);
 
     /// <summary>
     /// Raised after the window closed.

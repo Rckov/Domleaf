@@ -30,13 +30,13 @@ namespace detail {
 void check(DomleafStatus status) {
     if (status != DOMLEAF_STATUS_OK) {
         OwnedBytes message{domleaf_last_error_message()};
-        throw Error(status, message.copy());
+        throw Error(static_cast<ErrorCode>(status), message.copy());
     }
 }
 
 DomleafDocument* DomScope::get() const {
     if (thread != std::this_thread::get_id()) {
-        throw Error(DOMLEAF_STATUS_WRONG_THREAD, "DOM access requires the callback thread.");
+        throw Error(ErrorCode::wrong_thread, "DOM access requires the callback thread.");
     }
     if (!document) {
         throw std::logic_error("DOM access has expired.");
@@ -242,7 +242,7 @@ Node DomEvent::current_target() const { scope_->get(); return Node(scope_, curre
 
 bool DomEvent::default_prevented() const {
     if (scope_->thread != std::this_thread::get_id()) {
-        throw Error(DOMLEAF_STATUS_WRONG_THREAD, "Event state requires the callback thread.");
+        throw Error(ErrorCode::wrong_thread, "Event state requires the callback thread.");
     }
     if (scope_->event) {
         scope_->get();

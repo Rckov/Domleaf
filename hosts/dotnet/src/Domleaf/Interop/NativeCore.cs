@@ -20,7 +20,7 @@ internal sealed unsafe class NativeCore : IDisposable
         uint actualVersion = NativeMethods.AbiVersion();
         if (actualVersion != AbiVersion)
         {
-            throw new InvalidOperationException(
+            throw new DomleafException(DomleafErrorCode.AbiMismatch,
                 $"Native ABI version {actualVersion} is incompatible with required version {AbiVersion}.");
         }
 
@@ -140,7 +140,13 @@ internal sealed unsafe class NativeCore : IDisposable
             string text = message.Data == null
                 ? string.Empty
                 : Encoding.UTF8.GetString(message.Data, (int)message.Length);
-            throw new DomleafException((DomleafStatus)status, text);
+            throw (DomleafErrorCode)status switch
+            {
+                DomleafErrorCode.InvalidArgument => new ArgumentException(text),
+                DomleafErrorCode.InvalidState or DomleafErrorCode.WrongThread => new InvalidOperationException(text),
+                DomleafErrorCode.Disposed => new ObjectDisposedException(nameof(Application), text),
+                var code => new DomleafException(code, text),
+            };
         }
         finally
         {
