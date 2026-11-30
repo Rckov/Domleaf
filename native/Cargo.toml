@@ -17,6 +17,7 @@ blitz-shell = { git = "https://github.com/DioxusLabs/blitz", rev = "3a5fdb3874ff
 domleaf-core = { path = ".." }
 vello_gpu = { version = "0.3", default-features = false }
 winit = "=0.31.0-beta.4"
+url = "=2.5.8"
 
 [target.'cfg(not(windows))'.dependencies]
 image = { version = "0.25", default-features = false, features = ["ico"] }
@@ -27,3 +28,5 @@ warnings = "deny"
 
 [lints.clippy]
 all = "deny"
+[build-dependencies]
+cc = "=1.11.1"

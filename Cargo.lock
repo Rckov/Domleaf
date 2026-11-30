@@ -786,8 +786,10 @@ dependencies = [
  "anyrender_vello_hybrid",
  "blitz-paint",
  "blitz-shell",
+ "cc",
  "domleaf-core",
  "image",
+ "url",
  "vello_gpu",
  "winit",
 ]

@@ -110,7 +110,7 @@ unsafe fn access<'a>(document: *mut EngineDocument) -> Result<&'a mut DomAccess<
     let document = unsafe { &mut *document };
     if document.thread != thread::current().id() {
         return Err(CallError {
-            status: DOMLEAF_STATUS_WRONG_THREAD,
+            native_code: None, status: DOMLEAF_STATUS_WRONG_THREAD,
             message: "DOM access belongs to the engine thread".to_owned(),
         });
     }

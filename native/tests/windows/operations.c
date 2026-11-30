@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-_Static_assert(sizeof(DomleafOperationResult) == 40, "result layout");
+_Static_assert(sizeof(DomleafOperationResult) == 56 && offsetof(DomleafOperationResult, native_error) == 40, "result layout");
 _Static_assert(offsetof(DomleafOperationResult, value) == 32, "payload offset");
 _Static_assert(sizeof(DomleafCompletion) == 24, "callback table layout");
 _Static_assert(sizeof(DomleafCapabilities) == 16, "capability layout");
@@ -24,10 +24,9 @@ static void retain(void *user_data, uint64_t object) { abort(); }
 static void release(void *user_data, uint64_t object) { abort(); }
 static void error_message(void *user_data, DomleafStringView *message) { abort(); }
 static uint8_t load_resource(void *user_data, DomleafStringView uri, DomleafStringView *bytes, uint8_t *found) { abort(); }
-static void report(void *user_data, DomleafStringView problem) { abort(); }
+static void report(void *user_data, const DomleafDiagnostic *diagnostic) { abort(); }
 static void dispatch_posted(void *user_data) { abort(); }
-static void window_closed(void *user_data, uint64_t window) { abort(); }
-static void update_dom(void *user_data, uint64_t request, DomleafDocument *document) { abort(); }
+static void window_event(void *user_data, uint64_t window, uint32_t kind, DomleafStringView detail, double width, double height, uint32_t state, uint64_t ticket) { abort(); }
 
 static const DomleafHostCallbacks host = {
     .get_property = get_property,
@@ -46,8 +45,7 @@ static const DomleafHostCallbacks host = {
     .load_resource = load_resource,
     .report = report,
     .dispatch_posted = dispatch_posted,
-    .window_closed = window_closed,
-    .update_dom = update_dom,
+    .window_event = window_event,
 };
 
 typedef struct Probe {

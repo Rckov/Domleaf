@@ -15,7 +15,8 @@ class View(c.Structure):
 
 
 class Result(c.Structure):
-    _fields_ = [("outcome", U), ("reason", U), ("error", U), ("message", View), ("value", P)]
+    _fields_ = [("outcome", U), ("reason", U), ("error", U), ("message", View), ("value", P),
+                ("native_error", c.c_int64), ("has_native_error", c.c_uint8)]
 
 
 class Capabilities(c.Structure):
@@ -39,8 +40,8 @@ class Host(c.Structure):
             ("list_item", B, (ID, ID, P)), ("display", B, (ID, P)),
             ("equals", B, (ID, ID, P)), ("create_component", B, (View, P, c.c_size_t, P)),
             ("retain", None, (ID,)), ("release", None, (ID,)), ("error_message", None, (P,)),
-            ("load_resource", B, (View, P, P)), ("report", None, (View,)),
-            ("dispatch_posted", None, ()), ("window_closed", None, (ID,)), ("update_dom", None, (ID, P)),
+            ("load_resource", B, (View, P, P)), ("report", None, (P,)),
+            ("dispatch_posted", None, ()), ("window_event", None, (ID, U, View, c.c_double, c.c_double, U, ID)),
         ]
     ]
 
@@ -59,9 +60,9 @@ def verify(path):
         function = getattr(dll, name)
         function.argtypes = args
         function.restype = U
-    assert c.sizeof(Result) == 40 and Result.value.offset == 32
+    assert c.sizeof(Result) == 56 and Result.value.offset == 32 and Result.native_error.offset == 40
     assert c.sizeof(Completion) == 24 and c.sizeof(Capabilities) == 16
-    assert c.sizeof(Host) == 152
+    assert c.sizeof(Host) == 144
     host = Host()
     for name, signature in Host._fields_[1:]:
         setattr(host, name, signature(lambda *args: os.abort()))

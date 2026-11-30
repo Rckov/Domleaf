@@ -112,6 +112,39 @@ typedef struct DomleafEvent {
  * They must not unwind or throw across the ABI. Functions returning uint8_t return 1
  * on success and 0 on failure, after which the engine calls error_message. Text and bytes a
  * callback returns stay valid until the next callback. */
+#define DOMLEAF_DIAGNOSTIC_INVALID_MARKUP 1u
+#define DOMLEAF_DIAGNOSTIC_MISSING_PROPERTY 2u
+#define DOMLEAF_DIAGNOSTIC_BINDING_READ_FAILED 3u
+#define DOMLEAF_DIAGNOSTIC_BINDING_WRITE_FAILED 4u
+#define DOMLEAF_DIAGNOSTIC_CONVERSION_FAILED 5u
+#define DOMLEAF_DIAGNOSTIC_RESOURCE_MISSING 6u
+#define DOMLEAF_DIAGNOSTIC_RESOURCE_FAILED 7u
+#define DOMLEAF_DIAGNOSTIC_COMMAND_FAILED 8u
+#define DOMLEAF_DIAGNOSTIC_PLATFORM_UNAVAILABLE 9u
+#define DOMLEAF_DIAGNOSTIC_PLATFORM_FAILED 10u
+#define DOMLEAF_DIAGNOSTIC_INVALID_OPERATION 11u
+#define DOMLEAF_DIAGNOSTIC_WRONG_THREAD 12u
+#define DOMLEAF_DIAGNOSTIC_INTERNAL_FAILURE 13u
+
+#define DOMLEAF_DIAGNOSTIC_ERROR 3u
+/* String views are borrowed for the report callback. Zero IDs and empty optional views
+ * represent absent context. has_native_error distinguishes zero from an absent OS code. */
+typedef struct DomleafDiagnostic {
+    uint32_t code, severity;
+    DomleafStringView message, resource_uri, component_uri, binding_expression, property_path;
+    uint64_t window_id, operation_id;
+    int64_t native_error_code;
+    uint8_t has_native_error;
+} DomleafDiagnostic;
+
+#define DOMLEAF_WINDOW_OPENED 1u
+#define DOMLEAF_WINDOW_CLOSED 2u
+#define DOMLEAF_WINDOW_FAILED 3u
+#define DOMLEAF_WINDOW_SNAPSHOT 4u
+#define DOMLEAF_WINDOW_CLOSE_PENDING 5u
+#define DOMLEAF_WINDOW_CLOSING 6u
+#define DOMLEAF_WINDOW_CLOSE_VETOED 7u
+
 typedef struct DomleafHostCallbacks {
     void *user_data;
     uint8_t (*get_property)(void *user_data, uint64_t object, DomleafStringView name, DomleafValue *result);
@@ -133,29 +166,37 @@ typedef struct DomleafHostCallbacks {
     /* Supplies a file a page refers to; found = 0 when the application has none. */
     uint8_t (*load_resource)(void *user_data, DomleafStringView uri, DomleafStringView *bytes, uint8_t *found);
     /* Reports a problem of a page: a binding that failed or a file that did not load. */
-    void (*report)(void *user_data, DomleafStringView problem);
+    void (*report)(void *user_data, const DomleafDiagnostic *diagnostic);
     /* Runs on the engine thread after domleaf_wake. */
     void (*dispatch_posted)(void *user_data);
-    /* Reports a window that was closed by the user, the page or domleaf_window_close, or that
-     * could not be opened. */
-    void (*window_closed)(void *user_data, uint64_t window);
-    /* Completes a queued DOM operation. A null document means the window has closed;
-     * release the request's callback without invoking it. */
-    void (*update_dom)(void *user_data, uint64_t request, DomleafDocument *document);
+    /* UI thread notification. The UTF-8 detail is borrowed for this call only. */
+    void (*window_event)(void *user_data, uint64_t window, uint32_t kind, DomleafStringView detail,
+                         double width, double height, uint32_t state, uint64_t ticket);
 } DomleafHostCallbacks;
 
 /* Sizes are CSS pixels. icon_path names an .ico file or is empty. */
 typedef struct DomleafWindowOptions {
     DomleafStringView title;
-    int32_t width;
-    int32_t height;
-    int32_t min_width;
-    int32_t min_height;
+    double width;
+    double height;
+    double min_width;
+    double min_height;
     uint32_t chrome;
     uint8_t resizable;
-    uint8_t maximized;
+    uint8_t initial_state; /* 0 normal, 1 minimized, 2 maximized */
+    uint64_t owner; /* 0 for an independent window */
     DomleafStringView icon_path;
 } DomleafWindowOptions;
+
+/* Sets 960 x 640 CSS pixels, native chrome, normal state and resizing enabled.
+ * Supply a nonempty resource URI to domleaf_window_open. */
+static inline DomleafWindowOptions domleaf_window_options_init(void) {
+    DomleafWindowOptions options = {0};
+    options.width = 960;
+    options.height = 640;
+    options.resizable = 1;
+    return options;
+}
 
 uint32_t domleaf_abi_version(void);
 
@@ -170,7 +211,11 @@ typedef struct DomleafOperationResult {
     uint32_t outcome, reason, error;
     DomleafStringView message;
     const void *value;
+    int64_t native_error;
+    uint8_t has_native_error;
 } DomleafOperationResult;
+/* Reads the native code of the last rejected call on this thread, when available. */
+uint8_t domleaf_last_native_error(int64_t *output);
 
 typedef struct DomleafCompletion {
     void *context;
@@ -223,17 +268,125 @@ DomleafStatus domleaf_new(const DomleafHostCallbacks *callbacks, Domleaf **outpu
 DomleafStatus domleaf_free(Domleaf *engine);
 
 /* Opens a window that shows the page bound to root; root = 0 shows the page unbound. uri is the
- * address of the page, against which its references resolve. A successful call takes over one
+ * resource address loaded on the UI thread during creation, against which references resolve. A successful call takes over one
  * reference to root; after a failure the caller keeps it. The window appears once domleaf_run
  * processes the request. */
 DomleafStatus domleaf_window_open(
     Domleaf *engine,
-    DomleafStringView html,
     DomleafStringView uri,
     uint64_t root,
     const DomleafWindowOptions *options,
     uint64_t *output);
-DomleafStatus domleaf_window_close(Domleaf *engine, uint64_t window);
+DomleafStatus domleaf_window_set_title(Domleaf *engine, uint64_t window, DomleafStringView title);
+DomleafStatus domleaf_window_resize(Domleaf *engine, uint64_t window, double width, double height);
+DomleafStatus domleaf_window_set_state(Domleaf *engine, uint64_t window, uint32_t state);
+/* Any thread while the engine is live. Opening continues if the caller cancels its own wait. */
+DomleafStatus domleaf_window_wait_open(Domleaf *engine, uint64_t window, DomleafCompletion callbacks, uint64_t *operation);
+typedef struct DomleafStorageItem DomleafStorageItem;
+typedef struct DomleafStream DomleafStream;
+typedef struct DomleafStreamOperation DomleafStreamOperation;
+typedef struct DomleafStorageItemInfo {
+    DomleafStringView name, uri, local_path;
+    uint32_t kind;
+} DomleafStorageItemInfo;
+typedef struct DomleafFileFilter {
+    DomleafStringView name;
+    const DomleafStringView *extensions;
+    size_t extension_count;
+    const DomleafStringView *mime_types;
+    size_t mime_count;
+} DomleafFileFilter;
+typedef struct DomleafPickerOptions {
+    uint32_t kind;
+    uint8_t multiple, overwrite;
+    DomleafStringView title, filename, extension;
+    const DomleafStorageItem *folder;
+    const DomleafFileFilter *filters;
+    size_t filter_count;
+} DomleafPickerOptions;
+typedef struct DomleafStorageItems {
+    const DomleafStorageItem *const *data;
+    size_t length;
+} DomleafStorageItems;
+#define DOMLEAF_PICK_FILE 1u
+#define DOMLEAF_PICK_FOLDER 2u
+#define DOMLEAF_PICK_SAVE 3u
+static inline DomleafPickerOptions domleaf_picker_options_init(uint32_t kind) {
+    DomleafPickerOptions options = {0};
+    options.kind = kind;
+    options.overwrite = 1;
+    return options;
+}
+/* UI thread. All options are copied. The suggested folder must belong to this engine.
+ * Success borrows a DomleafStorageItems until complete returns; retain each escaping item.
+ * A dismissed picker succeeds with zero items. Choosing a save location does not open it. */
+DomleafStatus domleaf_pick(Domleaf *engine, uint64_t owner, const DomleafPickerOptions *options, DomleafCompletion callbacks, uint64_t *operation);
+void domleaf_storage_item_retain(const DomleafStorageItem *item);
+void domleaf_storage_item_release(const DomleafStorageItem *item);
+/* Immutable borrowed UTF-8, valid until the caller releases its item. An absent local path is empty. */
+DomleafStatus domleaf_storage_item_info(const DomleafStorageItem *item, DomleafStorageItemInfo *output);
+/* UI-thread submissions. URI supports absolute http, https and mailto. The target is copied
+ * before return. Item operations retain access independently of the caller. Reveal succeeds
+ * with a borrowed uint32_t: 1 selection requested, 2 container opened. Shell launch success
+ * means that the handler accepted the request. Cancel does not recall a launched handler. */
+DomleafStatus domleaf_desktop_open_uri(Domleaf *engine, DomleafStringView uri, DomleafCompletion callbacks, uint64_t *operation);
+DomleafStatus domleaf_desktop_open_item(Domleaf *engine, const DomleafStorageItem *item, DomleafCompletion callbacks, uint64_t *operation);
+DomleafStatus domleaf_desktop_reveal(Domleaf *engine, const DomleafStorageItem *item, DomleafCompletion callbacks, uint64_t *operation);
+typedef struct DomleafPreferences { uint32_t theme, motion; } DomleafPreferences;
+/* Theme 0 unspecified, 1 light, 2 dark. Motion 0 unknown, 1 full, 2 reduced.
+ * The listener runs on the engine thread for actual changes. Pass NULL to unsubscribe.
+ * Its context must live until replacement, removal or shutdown. */
+DomleafStatus domleaf_preferences_current(Domleaf *engine, DomleafPreferences *output);
+DomleafStatus domleaf_preferences_listen(Domleaf *engine, void *context, void (*changed)(void *, DomleafPreferences));
+
+/* Opening is engine-bound; 0 reads, 1 creates exclusively, 2 creates/truncates, 3 appends.
+ * Cancel does not roll back side effects. A successful completion borrows a stream. */
+DomleafStatus domleaf_storage_open(Domleaf *engine, const DomleafStorageItem *item, uint32_t mode, DomleafCompletion callbacks, uint64_t *operation);
+void domleaf_stream_retain(const DomleafStream *stream);
+void domleaf_stream_release(const DomleafStream *stream);
+#define DOMLEAF_STREAM_READ 1u
+#define DOMLEAF_STREAM_WRITE 2u
+#define DOMLEAF_STREAM_FLUSH 3u
+/* Sequential, engine-independent I/O. Sync buffers are borrowed until return. Async writes
+ * copy input before acceptance; async reads borrow a byte view during completion. Retain the
+ * library while any resource or submitted call lives. Callback delivery uses the I/O executor. */
+DomleafStatus domleaf_stream_io(const DomleafStream *stream, uint32_t kind, uint8_t *data, size_t length, size_t *count);
+DomleafStatus domleaf_stream_submit(const DomleafStream *stream, uint32_t kind, const uint8_t *data, size_t length,
+                                   DomleafCompletion callbacks, const DomleafStreamOperation **operation);
+void domleaf_stream_operation_cancel(const DomleafStreamOperation *operation);
+uint64_t domleaf_stream_operation_id(const DomleafStreamOperation *operation);
+void domleaf_stream_operation_release(const DomleafStreamOperation *operation);
+DomleafStatus domleaf_stream_close(const DomleafStream *stream, const DomleafCompletion *notification);
+
+#define DOMLEAF_BUTTONS_OK 1u
+#define DOMLEAF_BUTTONS_OK_CANCEL 2u
+#define DOMLEAF_BUTTONS_YES_NO 3u
+#define DOMLEAF_BUTTONS_YES_NO_CANCEL 4u
+#define DOMLEAF_MESSAGE_OK 1u
+#define DOMLEAF_MESSAGE_CANCEL 2u
+#define DOMLEAF_MESSAGE_YES 3u
+#define DOMLEAF_MESSAGE_NO 4u
+typedef struct DomleafMessageOptions {
+    DomleafStringView title, text;
+    uint32_t buttons, default_button;
+} DomleafMessageOptions;
+
+static inline DomleafMessageOptions domleaf_message_options_init(void) {
+    DomleafMessageOptions options = {0};
+    options.buttons = DOMLEAF_BUTTONS_OK;
+    return options;
+}
+
+/* Queues a modal for the open owner on its UI thread. Inputs are copied before acceptance.
+ * Success borrows a uint32_t choice during completion. Owner close and shutdown cancel. */
+DomleafStatus domleaf_show_message(Domleaf *engine, uint64_t owner, const DomleafMessageOptions *options,
+                                 DomleafCompletion callbacks, uint64_t *operation);
+
+/* Successful close and exit results borrow a boolean byte until complete returns.
+ * The host must vote once for each CLOSING decision, using its exact ticket. */
+DomleafStatus domleaf_window_request_close(Domleaf *engine, uint64_t window, DomleafCompletion callbacks, uint64_t *operation);
+DomleafStatus domleaf_request_exit(Domleaf *engine, DomleafCompletion callbacks, uint64_t *operation);
+DomleafStatus domleaf_window_vote(Domleaf *engine, uint64_t window, uint64_t ticket, uint8_t allow);
 
 /* Submit on the UI thread for an open owner. Both operations follow DomleafCompletion
  * ownership. On successful read, value is null for no plain text, otherwise it points
@@ -243,7 +396,7 @@ DomleafStatus domleaf_clipboard_get_text(Domleaf *engine, uint64_t owner, Domlea
 DomleafStatus domleaf_clipboard_set_text(Domleaf *engine, uint64_t owner, DomleafStringView text, DomleafCompletion callbacks, uint64_t *operation);
 
 /* Runs once until every window is closed and queued requests are processed, or domleaf_quit
- * is called. Returns if no windows or requests remain, including on an empty start. */
+ * is called. After a pre-run quit the first run only completes cleanup. Later runs are rejected. */
 DomleafStatus domleaf_run(Domleaf *engine);
 /* Ends the event loop; the windows still open close without window_closed. */
 DomleafStatus domleaf_quit(Domleaf *engine);
@@ -254,10 +407,10 @@ DomleafStatus domleaf_model_changed(Domleaf *engine, uint64_t object, DomleafStr
 /* Asks the engine thread to call dispatch_posted. */
 DomleafStatus domleaf_wake(Domleaf *engine);
 
-/* Queues a DOM callback on the engine thread. Request ids belong to the host.
- * Requests still pending when the loop ends or the engine is freed are discarded without
- * update_dom; the host must release their callback state. */
-DomleafStatus domleaf_window_update_dom(Domleaf *engine, uint64_t window, uint64_t request);
+/* Submit on the UI thread. On success the payload points to a DomleafDocument that
+ * is usable only inside complete, on that same thread. Closing the owner cancels an
+ * accepted request that has not executed. Context ownership follows DomleafCompletion. */
+DomleafStatus domleaf_window_update_dom(Domleaf *engine, uint64_t window, DomleafCompletion callbacks, uint64_t *operation);
 
 /* Document and node ids are borrowed for the supplying callback and belong to that document.
  * Use only on its engine thread. Never store the document pointer for a later callback.

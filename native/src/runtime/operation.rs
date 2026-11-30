@@ -6,6 +6,16 @@ use crate::{CallError, Engine, EngineStringView, call, owned, shared, string_vie
 
 pub(crate) enum Work {
     Dispatch,
+    WaitOpen(u64),
+    Close(u64),
+    Exit,
+    #[cfg(windows)]
+    Desktop { kind: u32, target: String },
+    OpenStorage { grant: std::sync::Arc<std::path::PathBuf>, mode: u32 },
+    #[cfg(windows)]
+    Pick { owner: u64, options: crate::picker::Options },
+    Message { owner: u64, options: crate::app::message::MessageOptions },
+    Dom { owner: u64 },
     Capabilities,
     Clipboard { owner: u64, text: Option<String> },
 }
@@ -28,6 +38,8 @@ pub struct OperationResult {
     pub error: u32,
     pub message: EngineStringView,
     pub value: *const c_void,
+    pub native_error: i64,
+    pub has_native_error: u8,
 }
 
 #[repr(C)]
@@ -49,10 +61,14 @@ unsafe impl Send for Operation {}
 
 impl Operation {
     pub(super) fn finish(self, id: u64, value: Result<*const c_void, &str>) {
-        let (outcome, error, message, payload) = match (self.canceled, value) {
-            (Some(_), _) => (2, 0, "", ptr::null()),
-            (None, Ok(payload)) => (1, 0, "", payload),
-            (None, Err(message)) => (3, crate::DOMLEAF_STATUS_PLATFORM_FAILURE, message, ptr::null()),
+        self.finish_result(id, value.map_err(|message| (crate::DOMLEAF_STATUS_PLATFORM_FAILURE, message, None)));
+    }
+
+    pub(super) fn finish_result(self, id: u64, value: Result<*const c_void, (u32, &str, Option<i64>)>) {
+        let (outcome, error, message, payload, native) = match (self.canceled, value) {
+            (Some(_), _) => (2, 0, "", ptr::null(), None),
+            (None, Ok(payload)) => (1, 0, "", payload, None),
+            (None, Err((code, message, native))) => (3, code, message, ptr::null(), native),
         };
         let result = OperationResult {
             outcome,
@@ -60,6 +76,8 @@ impl Operation {
             error,
             message: string_view(message),
             value: payload,
+            native_error: native.unwrap_or_default(),
+            has_native_error: u8::from(native.is_some()),
         };
         unsafe {
             (self.complete)(self.context, id, &result);
@@ -79,22 +97,36 @@ impl Operations {
         let complete = callbacks.complete.ok_or_else(|| CallError::invalid("Missing completion callback."))?;
         let release = callbacks.release.ok_or_else(|| CallError::invalid("Missing context release callback."))?;
         let id = self.last.checked_add(1).ok_or_else(|| CallError::failure("Operation IDs exhausted.".into()))?;
-        let owner = match &work { Work::Capabilities | Work::Dispatch => None, Work::Clipboard { owner, .. } => Some(*owner) };
+        let owner = match &work {
+            Work::Capabilities | Work::Dispatch | Work::WaitOpen(_) | Work::Close(_) | Work::Exit | Work::OpenStorage { .. } => None,
+            #[cfg(windows)]
+            Work::Desktop { .. } => None,
+            #[cfg(windows)]
+            Work::Pick { owner, .. } => Some(*owner),
+            Work::Message { owner, .. } | Work::Clipboard { owner, .. } | Work::Dom { owner } => Some(*owner),
+        };
         self.entries.insert(id, Operation { context: callbacks.context, complete, release, work: Some(work), owner, canceled: None });
         self.last = id;
         Ok(id)
     }
 
+    pub(super) fn can_deliver(&self, id: u64) -> bool {
+        self.entries.get(&id).is_some_and(|entry| entry.canceled.is_none())
+    }
+
     pub(super) fn start(&mut self, id: u64) -> Option<Work> {
         let entry = self.entries.get_mut(&id)?;
-        if entry.canceled.is_some() { return None; }
+        if entry.canceled.is_some() && !matches!(entry.work, Some(Work::Close(_) | Work::Exit)) { return None; }
         entry.work.take()
     }
 
     pub(super) fn cancel(&mut self, id: u64) -> bool {
+        self.cancel_with(id, 1)
+    }
+    pub(super) fn cancel_with(&mut self, id: u64, reason: u32) -> bool {
         let Some(entry) = self.entries.get_mut(&id) else { return false };
         if entry.canceled.is_some() { return false; }
-        entry.canceled = Some(1);
+        entry.canceled = Some(reason);
         true
     }
 

@@ -12,7 +12,7 @@ public final class Operations {
     static final ValueLayout.OfByte B = ValueLayout.JAVA_BYTE;
     static final StructLayout VIEW = MemoryLayout.structLayout(P, ID);
     static final StructLayout CALLBACKS = MemoryLayout.structLayout(P, P, P);
-    static final StructLayout RESULT = MemoryLayout.structLayout(U, U, U, MemoryLayout.paddingLayout(4), VIEW, P);
+    static final StructLayout RESULT = MemoryLayout.structLayout(U, U, U, MemoryLayout.paddingLayout(4), VIEW, P, ID, ValueLayout.JAVA_BYTE, MemoryLayout.paddingLayout(7));
     static final List<String> events = new ArrayList<>();
     static long owner, accepted;
 
@@ -43,8 +43,8 @@ public final class Operations {
             FunctionDescriptor.of(B,P,ID,ID,P), FunctionDescriptor.of(B,P,ID,P),
             FunctionDescriptor.of(B,P,ID,ID,P), FunctionDescriptor.of(B,P,VIEW,P,ID,P),
             FunctionDescriptor.ofVoid(P,ID), FunctionDescriptor.ofVoid(P,ID), FunctionDescriptor.ofVoid(P,P),
-            FunctionDescriptor.of(B,P,VIEW,P,P), FunctionDescriptor.ofVoid(P,VIEW),
-            FunctionDescriptor.ofVoid(P), FunctionDescriptor.ofVoid(P,ID), FunctionDescriptor.ofVoid(P,ID,P)
+            FunctionDescriptor.of(B,P,VIEW,P,P), FunctionDescriptor.ofVoid(P,P),
+            FunctionDescriptor.ofVoid(P), FunctionDescriptor.ofVoid(P,ID,U,VIEW,ValueLayout.JAVA_DOUBLE,ValueLayout.JAVA_DOUBLE,U,ID)
         );
         var table = arena.allocate(MemoryLayout.sequenceLayout(1 + signatures.size(), P));
         for (int i = 0; i < signatures.size(); i++) {
@@ -60,7 +60,7 @@ public final class Operations {
         try (var arena = Arena.ofConfined()) {
             var dll = SymbolLookup.libraryLookup(Path.of(args[0]).toAbsolutePath(), arena);
             check((int)function(dll, "domleaf_abi_version", FunctionDescriptor.of(U)).invokeExact() == 8);
-            check(CALLBACKS.byteSize() == 24 && RESULT.byteSize() == 40 && RESULT.byteAlignment() == 8);
+            check(CALLBACKS.byteSize() == 24 && RESULT.byteSize() == 56 && RESULT.byteAlignment() == 8);
             var ole = SymbolLookup.libraryLookup(Path.of(System.getenv("SystemRoot"), "System32", "ole32.dll"), arena);
             check((int)function(ole, "CoInitializeEx", FunctionDescriptor.of(U,P,U)).invokeExact(MemorySegment.NULL,2) >= 0);
             try {

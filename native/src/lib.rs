@@ -14,6 +14,12 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 
 mod app;
 mod clipboard;
+#[cfg(windows)]
+mod desktop;
+#[cfg(windows)]
+mod preferences;
+mod picker;
+mod storage;
 mod dom;
 mod model;
 mod ffi;
@@ -32,6 +38,8 @@ pub use dom::{EngineDocument, EngineEvent, EngineNodes, EnginePoint, EngineRect}
 use app::{App, WindowOptions};
 
 pub struct Engine {
+    #[cfg(windows)]
+    preferences: Rc<preferences::Preferences>,
     busy: Cell<bool>,
     thread: ThreadId,
     shared: Arc<Shared>,
@@ -41,6 +49,8 @@ pub struct Engine {
 
 impl Engine {
     fn finish(&self) {
+        #[cfg(windows)]
+        self.preferences.stop();
         self.shared.stop();
         self.shared.cancel_pending();
         drop(PendingRequests::new(self.shared.take(), &|root| self.host.release(root)));
@@ -48,6 +58,20 @@ impl Engine {
 }
 
 struct RunCleanup<'a>(&'a Engine);
+
+/// # Safety
+/// The engine lives throughout this any-thread submission. Cancellation stops only the caller's wait.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_window_wait_open(engine: *mut Engine, window: u64,
+    callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
+    call(|| {
+        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        unsafe { output.write(0); }
+        let id = unsafe { shared(engine) }?.submit_operation(callbacks, runtime::operation::Work::WaitOpen(window))?;
+        unsafe { output.write(id); }
+        Ok(())
+    })
+}
 
 impl Drop for RunCleanup<'_> {
     fn drop(&mut self) {
@@ -69,7 +93,7 @@ unsafe fn owned<'engine>(engine: *mut Engine) -> Result<&'engine Engine, CallErr
     }
     if unsafe { ptr::addr_of!((*engine).thread).read() } != thread::current().id() {
         return Err(CallError {
-            status: DOMLEAF_STATUS_WRONG_THREAD,
+            native_code: None, status: DOMLEAF_STATUS_WRONG_THREAD,
             message: "the call must come from the thread that created the engine".to_owned(),
         });
     }
@@ -98,6 +122,8 @@ pub unsafe extern "C" fn domleaf_new(
         event_loop.set_control_flow(ControlFlow::Wait);
         let (proxy, events) = BlitzShellProxy::new(event_loop.create_proxy());
         let engine = Engine {
+            #[cfg(windows)]
+            preferences: Rc::default(),
             busy: Cell::new(false),
             thread: thread::current().id(),
             shared: Arc::new(Shared::new(proxy)),
@@ -119,7 +145,7 @@ pub unsafe extern "C" fn domleaf_free(engine: *mut Engine) -> u32 {
             return Ok(());
         }
         if unsafe { owned(engine) }?.busy.replace(true) {
-            return Err(CallError { status: DOMLEAF_STATUS_INVALID_STATE, message: "The engine is running or releasing callbacks.".into() });
+            return Err(CallError { native_code: None, status: DOMLEAF_STATUS_INVALID_STATE, message: "The engine is running or releasing callbacks.".into() });
         }
         let engine = unsafe { Box::from_raw(engine) };
         engine.finish();
@@ -134,7 +160,6 @@ pub unsafe extern "C" fn domleaf_free(engine: *mut Engine) -> u32 {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_window_open(
     engine: *mut Engine,
-    html: EngineStringView,
     uri: EngineStringView,
     root: u64,
     options: *const EngineWindowOptions,
@@ -148,9 +173,9 @@ pub unsafe extern "C" fn domleaf_window_open(
         unsafe { output.write(0) };
         shared.ensure_active()?;
         let options = unsafe { WindowOptions::read(options.read()) }?;
-        let html = unsafe { read_text(html) }?;
         let uri = unsafe { read_text(uri) }?;
-        let id = shared.open(html, uri, root, options)?;
+        if uri.trim().is_empty() { return Err(CallError::invalid("A window needs a resource URI.")); }
+        let id = shared.open(uri, root, options)?;
         unsafe { output.write(id) };
         Ok(())
     })
@@ -160,19 +185,109 @@ pub unsafe extern "C" fn domleaf_window_open(
 ///
 /// `engine` must come from `domleaf_new`.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_window_close(engine: *mut Engine, window: u64) -> u32 {
+pub unsafe extern "C" fn domleaf_window_request_close(engine: *mut Engine, window: u64, callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
+    unsafe { submit_close(engine, runtime::operation::Work::Close(window), callbacks, output) }
+}
+
+/// # Safety
+/// Submit on the UI thread. The exit completion borrows a boolean byte on success.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_request_exit(engine: *mut Engine, callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
+    unsafe { submit_close(engine, runtime::operation::Work::Exit, callbacks, output) }
+}
+
+unsafe fn submit_close(engine: *mut Engine, work: runtime::operation::Work, callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
     call(|| {
-        unsafe { owned(engine) }?.shared.send(Request::Close { id: window })?;
+        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        unsafe { output.write(0) };
+        let id = unsafe { owned(engine) }?.shared.submit_operation(callbacks, work)?;
+        unsafe { output.write(id) };
         Ok(())
     })
 }
 
 /// # Safety
-/// `engine` must come from `domleaf_new`; the host retains its request callback until completion.
+/// Submit the decision ticket on its engine thread. Stale votes never affect later decisions.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_window_update_dom(engine: *mut Engine, window: u64, request: u64) -> u32 {
+pub unsafe extern "C" fn domleaf_window_vote(engine: *mut Engine, window: u64, ticket: u64, allow: u8) -> u32 {
+    call(|| unsafe { owned(engine) }?.shared.send(Request::Vote { window, ticket, allow: allow != 0 }))
+}
+
+/// # Safety
+/// The engine belongs to the calling UI thread. The title is copied before return.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_window_set_title(engine: *mut Engine, id: u64, title: EngineStringView) -> u32 {
+    call(|| unsafe { owned(engine) }?.shared.configure(id, app::WindowChange::Title(unsafe { read_text(title) }?)))
+}
+
+/// # Safety
+/// Use the owning engine on the UI thread. Dimensions are logical CSS pixels.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_window_resize(engine: *mut Engine, id: u64, width: f64, height: f64) -> u32 {
     call(|| {
-        unsafe { owned(engine) }?.shared.send(Request::UpdateDom { window, request })?;
+        let shared = &unsafe { owned(engine) }?.shared;
+        if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
+            return Err(CallError::invalid("Invalid window size."));
+        }
+        shared.configure(id, app::WindowChange::Size(winit::dpi::LogicalSize::new(width, height)))
+    })
+}
+
+/// # Safety
+/// Use the owning engine on the UI thread. State changes are confirmed by a later snapshot.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_window_set_state(engine: *mut Engine, id: u64, state: u32) -> u32 {
+    call(|| {
+        let shared = &unsafe { owned(engine) }?.shared;
+        if state > 2 { return Err(CallError::invalid("Unknown window state.")); }
+        shared.configure(id, app::WindowChange::State(state as u8))
+    })
+}
+
+#[repr(C)]
+pub struct EngineMessageOptions {
+    pub title: EngineStringView,
+    pub text: EngineStringView,
+    pub buttons: u32,
+    pub default_button: u32,
+}
+
+/// # Safety
+/// Provide readable options and an owned UI-thread engine. The engine copies UTF-8 before accepting.
+/// A successful result borrows a u32 message choice for the duration of completion.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_show_message(engine: *mut Engine, owner: u64, options: *const EngineMessageOptions,
+    callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
+    call(|| {
+        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        unsafe { output.write(0) };
+        let shared = &unsafe { owned(engine) }?.shared;
+        shared.ensure_active()?;
+        let input = unsafe { options.as_ref() }.ok_or_else(|| CallError::invalid("Missing message options."))?;
+        let options = app::message::MessageOptions {
+            title: unsafe { read_text(input.title) }?,
+            text: unsafe { read_text(input.text) }?,
+            buttons: input.buttons,
+            default: match input.default_button { 0 if input.buttons <= 2 => 1, 0 => 4, other => other },
+        };
+        if !options.choices().contains(&options.default) { return Err(CallError::invalid("Invalid message buttons or default selection.")); }
+        let id = shared.submit_operation(callbacks, runtime::operation::Work::Message { owner, options })?;
+        unsafe { output.write(id) };
+        Ok(())
+    })
+}
+
+/// # Safety
+/// Submit from the engine thread for a live or opening owner. On acceptance, the
+/// completion owns its context. The document is borrowed only during successful completion.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_window_update_dom(engine: *mut Engine, window: u64, callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
+    call(|| {
+        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        unsafe { output.write(0) };
+        let engine = unsafe { owned(engine) }?;
+        let id = engine.shared.submit_operation(callbacks, runtime::operation::Work::Dom { owner: window })?;
+        unsafe { output.write(id) };
         Ok(())
     })
 }
@@ -215,7 +330,11 @@ pub unsafe extern "C" fn domleaf_quit(engine: *mut Engine) -> u32 {
     call(|| {
         let engine = unsafe { owned(engine) }?;
         engine.shared.ensure_active()?;
-        engine.shared.stop();
+        if engine.busy.replace(true) {
+            engine.shared.stop();
+        } else {
+            drop(RunCleanup(engine));
+        }
         Ok(())
     })
 }
@@ -227,15 +346,19 @@ pub unsafe extern "C" fn domleaf_quit(engine: *mut Engine) -> u32 {
 pub unsafe extern "C" fn domleaf_run(engine: *mut Engine) -> u32 {
     call(|| {
         let engine = unsafe { owned(engine) }?;
-        engine.shared.ensure_active()?;
+        if engine.busy.get() { return Err(CallError { native_code: None, status: DOMLEAF_STATUS_INVALID_STATE,
+            message: "The engine is running or releasing callbacks.".into() }); }
         let (event_loop, events) = engine
             .event_loop
             .borrow_mut()
             .take()
-            .ok_or_else(|| CallError { status: DOMLEAF_STATUS_INVALID_STATE, message: "The engine has already run.".into() })?;
+            .ok_or_else(|| CallError { native_code: None, status: DOMLEAF_STATUS_INVALID_STATE, message: "The engine has already run.".into() })?;
         engine.busy.set(true);
         let _cleanup = RunCleanup(engine);
+        if engine.shared.stopping() { return Ok(()); }
         let app = App::new(
+            #[cfg(windows)]
+            engine.preferences.clone(),
             Rc::clone(&engine.host),
             Arc::clone(&engine.shared),
             engine.shared.proxy.clone(),

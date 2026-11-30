@@ -25,6 +25,7 @@ pub const DOMLEAF_CHROME_CUSTOM: u32 = 1;
 
 thread_local! {
     static LAST_ERROR: RefCell<Option<String>> = const { RefCell::new(None) };
+    static LAST_NATIVE_CODE: std::cell::Cell<Option<i64>> = const { std::cell::Cell::new(None) };
 }
 
 #[derive(Clone, Copy)]
@@ -56,17 +57,19 @@ pub(crate) fn string_view(text: &str) -> EngineStringView {
 #[repr(C)]
 pub struct EngineWindowOptions {
     pub title: EngineStringView,
-    pub width: i32,
-    pub height: i32,
-    pub min_width: i32,
-    pub min_height: i32,
+    pub width: f64,
+    pub height: f64,
+    pub min_width: f64,
+    pub min_height: f64,
     pub chrome: u32,
     pub resizable: u8,
-    pub maximized: u8,
+    pub initial_state: u8,
+    pub owner: u64,
     pub icon_path: EngineStringView,
 }
 
 pub(crate) struct CallError {
+    pub(crate) native_code: Option<i64>,
     pub(crate) status: u32,
     pub(crate) message: String,
 }
@@ -74,6 +77,7 @@ pub(crate) struct CallError {
 impl CallError {
     pub(crate) fn invalid(message: &str) -> Self {
         Self {
+            native_code: None,
             status: DOMLEAF_STATUS_INVALID_ARGUMENT,
             message: message.to_owned(),
         }
@@ -81,6 +85,7 @@ impl CallError {
 
     pub(crate) fn failure(message: String) -> Self {
         Self {
+            native_code: None,
             status: DOMLEAF_STATUS_PLATFORM_FAILURE,
             message,
         }
@@ -88,9 +93,9 @@ impl CallError {
 }
 
 pub(crate) fn call(operation: impl FnOnce() -> Result<(), CallError>) -> u32 {
-    let (status, message) = match catch_unwind(AssertUnwindSafe(operation)) {
+    let (status, message, native_code) = match catch_unwind(AssertUnwindSafe(operation)) {
         Ok(Ok(())) => return DOMLEAF_STATUS_OK,
-        Ok(Err(error)) => (error.status, error.message),
+        Ok(Err(error)) => (error.status, error.message, error.native_code),
         Err(payload) => {
             let message = payload
                 .downcast_ref::<String>()
@@ -101,10 +106,11 @@ pub(crate) fn call(operation: impl FnOnce() -> Result<(), CallError>) -> u32 {
                         .map(|text| (*text).to_owned())
                 })
                 .unwrap_or_else(|| "panic in the engine".to_owned());
-            (DOMLEAF_STATUS_INTERNAL_FAILURE, message)
+            (DOMLEAF_STATUS_INTERNAL_FAILURE, message, None)
         }
     };
     LAST_ERROR.with(|slot| *slot.borrow_mut() = Some(message));
+    LAST_NATIVE_CODE.set(native_code);
     status
 }
 
@@ -142,6 +148,16 @@ pub extern "C" fn domleaf_last_error_message() -> EngineBytes {
         .with(|slot| slot.borrow().clone())
         .unwrap_or_default();
     owned_bytes(message)
+}
+/// # Safety
+/// A non-null output must be writable. Returns one when the last failure on this thread provided a native code.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn domleaf_last_native_error(output: *mut i64) -> u8 {
+    if let Some(code) = LAST_NATIVE_CODE.get() && !output.is_null() {
+        unsafe { output.write(code); }
+        return 1;
+    }
+    0
 }
 
 /// # Safety

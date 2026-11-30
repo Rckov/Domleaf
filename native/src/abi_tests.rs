@@ -14,6 +14,22 @@ fn windows_x64_c_layout() {
         };
     }
 
+    use crate::runtime::operation::{Capabilities, Completion, OperationResult};
+    layout!(crate::picker::Filter, 48, 8, name = 0, extensions = 16, extension_count = 24, mime_types = 32, mime_count = 40,);
+    layout!(crate::picker::PickerOptions, 80, 8, kind = 0, multiple = 4, overwrite = 5, title = 8, filename = 24,
+        extension = 40, folder = 56, filters = 64, filter_count = 72,);
+    layout!(crate::picker::Items, 16, 8, data = 0, length = 8,);
+    layout!(crate::storage::ItemInfo, 56, 8, name = 0, uri = 16, local_path = 32, kind = 48,);
+    layout!(crate::EngineMessageOptions, 40, 8, title = 0, text = 16, buttons = 32, default_button = 36,);
+    layout!(crate::NativeDiagnostic, 120, 8,
+        code = 0, severity = 4, message = 8, resource_uri = 24, component_uri = 40,
+        binding_expression = 56, property_path = 72, window_id = 88, operation_id = 96,
+        native_error_code = 104, has_native_error = 112,
+    );
+    layout!(Completion, 24, 8, context = 0, complete = 8, release = 16,);
+    layout!(OperationResult, 56, 8, outcome = 0, reason = 4, error = 8, message = 16, value = 32, native_error = 40, has_native_error = 48,);
+    layout!(crate::preferences::Snapshot, 8, 4, theme = 0, motion = 4,);
+    layout!(Capabilities, 16, 8, available = 0, can_disable_overwrite_confirmation = 8,);
     layout!(EngineBytes, 16, 8,
         data = 0, length = 8,
     );
@@ -35,16 +51,16 @@ fn windows_x64_c_layout() {
     layout!(EngineRect, 32, 8,
         x = 0, y = 8, width = 16, height = 24,
     );
-    layout!(EngineWindowOptions, 56, 8,
-        title = 0, width = 16, height = 20, min_width = 24, min_height = 28, chrome = 32,
-        resizable = 36, maximized = 37, icon_path = 40,
+    layout!(EngineWindowOptions, 80, 8,
+        title = 0, width = 16, height = 24, min_width = 32, min_height = 40, chrome = 48,
+        resizable = 52, initial_state = 53, owner = 56, icon_path = 64,
     );
-    layout!(EngineHostCallbacks, 152, 8,
+    layout!(EngineHostCallbacks, 144, 8,
         user_data = 0, get_property = 8, set_property = 16, can_execute = 24,
         execute = 32, convert = 40, list_length = 48, list_item = 56, display = 64,
         equals = 72, create_component = 80, retain = 88, release = 96,
         error_message = 104, load_resource = 112, report = 120, dispatch_posted = 128,
-        window_closed = 136, update_dom = 144,
+        window_event = 136,
     );
     layout!(EngineEvent, 272, 8,
         event_type = 0, key = 16, code = 32, text = 48, value = 64, target = 80,
@@ -65,30 +81,10 @@ fn pending_window_roots_are_released_during_unwinding() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
     fn open(root: u64) -> Request {
-        let empty = EngineStringView {
-            data: std::ptr::null(),
-            length: 0,
-        };
-        let options = EngineWindowOptions {
-            title: empty,
-            width: 100,
-            height: 100,
-            min_width: 0,
-            min_height: 0,
-            chrome: crate::DOMLEAF_CHROME_NATIVE,
-            resizable: 1,
-            maximized: 0,
-            icon_path: empty,
-        };
-        // SAFETY: Both string views are empty; no memory is dereferenced.
-        let options = unsafe { crate::app::WindowOptions::read(options) }
-            .unwrap_or_else(|error| panic!("{}", error.message));
         Request::Open {
             id: root,
-            html: String::new(),
             uri: String::new(),
             root,
-            options,
         }
     }
 

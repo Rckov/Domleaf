@@ -68,10 +68,9 @@ pub struct EngineHostCallbacks {
     pub release: unsafe extern "C" fn(UserData, u64),
     pub error_message: ErrorMessage,
     pub load_resource: LoadResource,
-    pub report: unsafe extern "C" fn(UserData, EngineStringView),
+    pub report: unsafe extern "C" fn(UserData, *const NativeDiagnostic),
     pub dispatch_posted: unsafe extern "C" fn(UserData),
-    pub window_closed: unsafe extern "C" fn(UserData, u64),
-    pub update_dom: unsafe extern "C" fn(UserData, u64, *mut EngineDocument),
+    pub window_event: unsafe extern "C" fn(UserData, u64, u32, EngineStringView, f64, f64, u32, u64),
 }
 
 const EMPTY: EngineStringView = EngineStringView {
@@ -106,6 +105,21 @@ fn callback_error(context: UserData, error_message: ErrorMessage) -> String {
         Ok(text) if !text.is_empty() => text,
         _ => "the application callback failed".to_owned(),
     }
+}
+
+#[repr(C)]
+pub struct NativeDiagnostic {
+    pub code: u32,
+    pub severity: u32,
+    pub message: EngineStringView,
+    pub resource_uri: EngineStringView,
+    pub component_uri: EngineStringView,
+    pub binding_expression: EngineStringView,
+    pub property_path: EngineStringView,
+    pub window_id: u64,
+    pub operation_id: u64,
+    pub native_error_code: i64,
+    pub has_native_error: u8,
 }
 
 pub(crate) struct NativeModelHost {
@@ -317,8 +331,16 @@ impl ModelHost for NativeModelHost {
         unsafe { (self.callbacks.release)(self.callbacks.user_data, object) };
     }
 
-    fn report(&self, problem: &str) {
-        unsafe { (self.callbacks.report)(self.callbacks.user_data, string_view(problem)) };
+    fn report(&self, problem: &domleaf_core::Diagnostic) {
+        let view = |value: &Option<String>| string_view(value.as_deref().unwrap_or(""));
+        let diagnostic = NativeDiagnostic {
+            code: problem.code as u32, severity: 3, message: string_view(&problem.message),
+            resource_uri: view(&problem.resource), component_uri: view(&problem.component),
+            binding_expression: view(&problem.expression), property_path: view(&problem.property),
+            window_id: problem.window.unwrap_or(0), operation_id: problem.operation.unwrap_or(0),
+            native_error_code: problem.native_error.unwrap_or(0), has_native_error: u8::from(problem.native_error.is_some()),
+        };
+        unsafe { (self.callbacks.report)(self.callbacks.user_data, &diagnostic) };
     }
 }
 
