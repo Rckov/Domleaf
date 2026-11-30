@@ -6,6 +6,18 @@
 namespace {
 using namespace domleaf;
 
+std::vector<std::uint8_t> read_document(Stream& input) {
+    std::vector<std::uint8_t> bytes;
+    std::array<std::uint8_t, 16384> chunk;
+    while (auto count = input.read(chunk)) {
+        if (bytes.size() + count > 1024 * 1024) {
+            throw std::length_error("Choose a file of at most 1 MiB.");
+        }
+        bytes.insert(bytes.end(), chunk.begin(), chunk.begin() + count);
+    }
+    return bytes;
+}
+
 class Greeting final : public ObservableModel {
 public:
     Greeting(Application& app, std::optional<Window>& window)
@@ -21,13 +33,7 @@ public:
                 if (files.empty()) return;
                 auto file = files.front();
                 file.open_read(receive<Stream>([this, file](Stream stream) {
-                    std::vector<std::uint8_t> bytes;
-                    std::array<std::uint8_t, 16384> chunk;
-                    while (auto count = stream.read(chunk)) {
-                        if (bytes.size() + count > 1024 * 1024) throw std::length_error("Choose a file of at most 1 MiB.");
-                        bytes.insert(bytes.end(), chunk.begin(), chunk.begin() + count);
-                    }
-                    contents_ = std::move(bytes);
+                    contents_ = read_document(stream);
                     file_ = file;
                     status_.set(std::format("{} ({} bytes)", file.name(), contents_.size()));
                 }));
@@ -65,9 +71,12 @@ public:
     void title() {
         const auto prefs = app_.preferences().current();
         const auto size = window_->client_size();
-        window_->set_title(std::format("Domleaf | {:.0f} px | {} | reduced motion {}", size ? size->width : 0,
-            prefs.theme == PlatformTheme::dark ? "dark" : prefs.theme == PlatformTheme::light ? "light" : "unspecified",
-            prefs.reduced_motion ? (*prefs.reduced_motion ? "on" : "off") : "unknown"));
+        std::string_view theme = "unspecified";
+        if (prefs.theme == PlatformTheme::dark) theme = "dark";
+        if (prefs.theme == PlatformTheme::light) theme = "light";
+        std::string_view motion = "unknown";
+        if (prefs.reduced_motion) motion = *prefs.reduced_motion ? "on" : "off";
+        window_->set_title(std::format("Domleaf | {:.0f} px | {} | reduced motion {}", size ? size->width : 0, theme, motion));
     }
     void closing(ClosingEventArgs& args) {
         if (!file_) return;

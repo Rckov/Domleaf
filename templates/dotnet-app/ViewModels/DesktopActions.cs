@@ -61,24 +61,29 @@ internal sealed partial class MainViewModel
     public Action OpenDocument => () => Run(async () =>
     {
         var files = await _window.Dialogs.OpenFilesAsync(new());
-        foreach (var file in files)
-        {
-            bool accepted = false;
-            try
-            {
-                await using var input = await file.OpenReadAsync();
-                var bytes = new byte[1024 * 1024 + 1];
-                int count = await input.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false);
-                if (count == bytes.Length) throw new IOException("Choose a file of at most 1 MiB.");
-                _contents = bytes[..count];
-                _document?.Dispose();
-                _document = file;
-                accepted = true;
-                Status = $"{file.Name} ({count} bytes)";
-            }
-            finally { if (!accepted) file.Dispose(); }
-        }
+        foreach (var file in files) await LoadDocumentAsync(file);
     });
+
+    private async Task LoadDocumentAsync(IStorageFile file)
+    {
+        bool accepted = false;
+        try
+        {
+            await using var input = await file.OpenReadAsync();
+            var bytes = new byte[1024 * 1024 + 1];
+            int count = await input.ReadAtLeastAsync(bytes, bytes.Length, throwOnEndOfStream: false);
+            if (count == bytes.Length) throw new IOException("Choose a file of at most 1 MiB.");
+            _contents = bytes[..count];
+            _document?.Dispose();
+            _document = file;
+            accepted = true;
+            Status = $"{file.Name} ({count} bytes)";
+        }
+        finally
+        {
+            if (!accepted) file.Dispose();
+        }
+    }
 
     public Action SaveCopy => () => Run(async () =>
     {
