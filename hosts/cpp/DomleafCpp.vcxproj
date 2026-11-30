@@ -44,6 +44,8 @@
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\platform\windows\bootstrap.cpp" />
+    <ClInclude Include="src\platform\bootstrap.hpp" />
     <ClCompile Include="src\application.cpp" />
     <ClCompile Include="src\dom.cpp" />
     <ClInclude Include="src\dom_internal.hpp" />
