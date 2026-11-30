@@ -1,4 +1,4 @@
-namespace Domleaf.Desktop;
+﻿namespace Domleaf.Desktop;
 
 /// <summary>
 /// Color scheme reported by the platform.

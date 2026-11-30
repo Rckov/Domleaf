@@ -1,4 +1,4 @@
-use crate::{BlitzShellProxy, CallError};
+﻿use crate::{BlitzShellProxy, CallError};
 use std::cell::Cell;
 use std::ffi::c_void;
 use std::ptr::NonNull;

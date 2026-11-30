@@ -1,4 +1,4 @@
-use blitz_traits::{
+﻿use blitz_traits::{
     events::{BlitzImeEvent, BlitzKeyEvent},
     node_id::NodeId,
     shell::ShellProvider,

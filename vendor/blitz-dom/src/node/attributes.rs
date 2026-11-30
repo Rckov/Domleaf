@@ -1,4 +1,4 @@
-use std::ops::{Deref, DerefMut};
+﻿use std::ops::{Deref, DerefMut};
 
 use markup5ever::QualName;
 use thin_vec::ThinVec;

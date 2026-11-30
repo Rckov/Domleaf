@@ -1,4 +1,4 @@
-# Markup
+﻿# Markup
 
 Domleaf shows HTML pages in native windows and binds them to application objects. See the main view in the [.NET template](../templates/dotnet-app/Views/MainView.html) or the [C++ template](../templates/cpp-app/Views/MainView.html).
 

@@ -1,4 +1,4 @@
-//! SVG image data and CSS intrinsic sizing for SVG.
+﻿//! SVG image data and CSS intrinsic sizing for SVG.
 
 use std::sync::Arc;
 

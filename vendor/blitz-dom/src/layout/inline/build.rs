@@ -1,4 +1,4 @@
-use blitz_traits::node_id::NodeId;
+﻿use blitz_traits::node_id::NodeId;
 use markup5ever::local_name;
 use parley::{
     FontContext, InlineBox, InlineBoxKind, LayoutContext, TreeBuilder, WhiteSpaceCollapse,

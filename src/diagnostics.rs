@@ -1,4 +1,4 @@
-/// Stable categories shared by the SDKs and the native engine.
+﻿/// Stable categories shared by the SDKs and the native engine.
 #[repr(u32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DiagnosticCode {

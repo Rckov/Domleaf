@@ -1,4 +1,4 @@
-use std::rc::Rc;
+﻿use std::rc::Rc;
 
 use blitz_dom::NodeId;
 use blitz_html::HtmlDocument;

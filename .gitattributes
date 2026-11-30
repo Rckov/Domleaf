@@ -1,0 +1,5 @@
+﻿# Check out project text with Windows line endings.
+* text=auto eol=crlf
+*.ico binary
+*.otf binary
+*.png binary

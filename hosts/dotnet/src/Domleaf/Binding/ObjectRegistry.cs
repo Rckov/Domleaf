@@ -1,4 +1,4 @@
-using Domleaf.Threading;
+﻿using Domleaf.Threading;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows.Input;

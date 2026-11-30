@@ -1,4 +1,4 @@
-//! Conversion functions from Stylo types to Parley types
+﻿//! Conversion functions from Stylo types to Parley types
 use blitz_traits::node_id::NodeId;
 use std::borrow::Cow;
 

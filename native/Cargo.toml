@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "domleaf-native"
 version.workspace = true
 license.workspace = true

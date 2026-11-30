@@ -1,4 +1,4 @@
-use blitz_dom::{
+﻿use blitz_dom::{
     BaseDocument, DocumentMutator, LocalName, Node, NodeData, NodeId, ScrollBehavior,
     ScrollLogicalPosition,
 };

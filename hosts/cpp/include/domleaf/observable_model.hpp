@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <domleaf/detail/property_value.hpp>
 #include <thread>

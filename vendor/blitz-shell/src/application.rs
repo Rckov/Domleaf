@@ -1,4 +1,4 @@
-use crate::event::{BlitzShellEvent, BlitzShellProxy};
+﻿use crate::event::{BlitzShellEvent, BlitzShellProxy};
 
 use anyrender::WindowRenderer;
 use std::collections::HashMap;

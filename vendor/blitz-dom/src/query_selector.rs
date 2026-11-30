@@ -1,4 +1,4 @@
-use blitz_traits::node_id::NodeId;
+﻿use blitz_traits::node_id::NodeId;
 use selectors::SelectorList;
 use smallvec::SmallVec;
 use style::dom::{TDocument, TNode};

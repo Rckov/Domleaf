@@ -1,4 +1,4 @@
-use crate::events::focus::generate_focus_events;
+﻿use crate::events::focus::generate_focus_events;
 use crate::{BaseDocument, node::GeneratedTextInputEvent, util::ACTION_MOD};
 use blitz_traits::node_id::NodeId;
 use blitz_traits::{

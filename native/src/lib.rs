@@ -1,4 +1,4 @@
-//! Native ABI for the Domleaf window loop, host callbacks and desktop services.
+﻿//! Native ABI for the Domleaf window loop, host callbacks and desktop services.
 #![allow(non_snake_case, reason = "The cdylib must be named Domleaf.dll.")]
 
 use std::cell::{Cell, RefCell};

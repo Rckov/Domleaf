@@ -1,4 +1,4 @@
-use blitz_traits::events::{
+﻿use blitz_traits::events::{
     BlitzImeEvent, BlitzPointerEvent, BlitzPointerId, BlitzWheelDelta, DomEvent, DomEventData,
     DomEventKind, PointerCoords,
 };

@@ -1,4 +1,4 @@
-#include <domleaf/observable_model.hpp>
+﻿#include <domleaf/observable_model.hpp>
 
 namespace domleaf {
 Value ObservableModel::get(std::string_view name) const {

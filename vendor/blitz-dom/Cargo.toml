@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "blitz-dom"
 description = "Blitz DOM implementation"
 documentation = "https://docs.rs/blitz-dom"

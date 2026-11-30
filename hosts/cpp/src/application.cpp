@@ -1,4 +1,4 @@
-#include <domleaf/application.hpp>
+﻿#include <domleaf/application.hpp>
 #include <domleaf/observable_model.hpp>
 #include <domleaf.h>
 #include "dom_internal.hpp"

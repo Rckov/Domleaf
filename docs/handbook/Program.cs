@@ -1,4 +1,4 @@
-using Domleaf.Windowing;
+﻿using Domleaf.Windowing;
 using Domleaf.Dom;
 using System.Diagnostics;
 using Domleaf.Handbook.Localization;

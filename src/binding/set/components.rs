@@ -1,4 +1,4 @@
-use super::{Blueprint, Compiler, HashMap, HtmlDocument, Problem, Rc, component_definitions};
+﻿use super::{Blueprint, Compiler, HashMap, HtmlDocument, Problem, Rc, component_definitions};
 use crate::dom;
 #[derive(Default)]
 pub(super) struct ComponentCatalog { pub(super) entries: HashMap<String, (Rc<str>, Rc<Blueprint>)> }

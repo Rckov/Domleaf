@@ -1,4 +1,4 @@
-use blitz_traits::node_id::NodeId;
+﻿use blitz_traits::node_id::NodeId;
 use cssparser::Parser;
 use kurbo::{Affine, Rect as KurboRect};
 use linebender_resource_handle::Blob;

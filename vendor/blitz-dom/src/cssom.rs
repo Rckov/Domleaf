@@ -1,4 +1,4 @@
-//! CSSOM stylesheet access (`document.styleSheets`, `CSSStyleSheet`,
+﻿//! CSSOM stylesheet access (`document.styleSheets`, `CSSStyleSheet`,
 //! `CSSRuleList`, `CSSRule` and friends) backed by stylo's stylesheet objects.
 //!
 //! Stylesheets are identified by the `NodeId` of their owner node (`<style>` or

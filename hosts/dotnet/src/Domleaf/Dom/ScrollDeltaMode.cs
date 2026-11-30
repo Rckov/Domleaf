@@ -1,4 +1,4 @@
-namespace Domleaf.Dom;
+﻿namespace Domleaf.Dom;
 
 /// <summary>
 /// Units for wheel deltas.

@@ -1,4 +1,4 @@
-using Domleaf.Dom;
+﻿using Domleaf.Dom;
 using Domleaf.Dialogs;
 using Domleaf.Interop;
 using Domleaf.Clipboard;

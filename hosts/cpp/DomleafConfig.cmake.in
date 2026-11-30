@@ -1,4 +1,4 @@
-@PACKAGE_INIT@
+﻿@PACKAGE_INIT@
 
 if(NOT TARGET Domleaf::Native)
     set_and_check(DOMLEAF_RUNTIME "@PACKAGE_CMAKE_INSTALL_BINDIR@/Domleaf.dll")

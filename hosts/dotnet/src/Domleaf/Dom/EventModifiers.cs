@@ -1,4 +1,4 @@
-namespace Domleaf.Dom;
+﻿namespace Domleaf.Dom;
 
 /// <summary>
 /// Modifier keys and lock states recorded for the event.

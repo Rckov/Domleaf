@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 /// @file export.hpp
 /// The host and its clients must use matching

@@ -1,4 +1,4 @@
-use crate::runtime::operation::{Completion, Work};
+﻿use crate::runtime::operation::{Completion, Work};
 use crate::{CallError, Engine, EngineStringView, call, owned, read_text};
 
 unsafe fn clipboard(engine: *mut Engine, owner: u64, text: Option<EngineStringView>, callbacks: Completion, output: *mut u64) -> u32 {

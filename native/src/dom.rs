@@ -1,4 +1,4 @@
-use std::ffi::c_void;
+﻿use std::ffi::c_void;
 use std::thread::{self, ThreadId};
 
 use domleaf_core::{DomAccess, Event};

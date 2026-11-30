@@ -1,4 +1,4 @@
-//! Resolve style and layout
+﻿//! Resolve style and layout
 
 use blitz_traits::node_id::NodeId;
 use std::cell::RefCell;

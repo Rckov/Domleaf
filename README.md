@@ -1,4 +1,4 @@
-![Domleaf](docs/assets/domleaf-header.png)
+﻿![Domleaf](docs/assets/domleaf-header.png)
 
 **Desktop interfaces with HTML and CSS, without a WebView.**
 

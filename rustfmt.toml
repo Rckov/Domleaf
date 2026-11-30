@@ -1,4 +1,4 @@
-# Rust 2024 formatting for the rendering core.
+﻿# Rust 2024 formatting for the rendering core.
 # Uses stable rustfmt options only.
 edition = "2024"
 style_edition = "2024"

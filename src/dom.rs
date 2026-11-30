@@ -1,4 +1,4 @@
-use blitz_dom::{LocalName, Namespace, NodeData, NodeId, QualName};
+﻿use blitz_dom::{LocalName, Namespace, NodeData, NodeId, QualName};
 use blitz_html::HtmlDocument;
 
 use crate::binding::Value;

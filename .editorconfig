@@ -1,4 +1,4 @@
-# Based on https://github.com/dotnet/runtime/blob/v11.0.0/.editorconfig
+﻿# Based on https://github.com/dotnet/runtime/blob/v11.0.0/.editorconfig
 # editorconfig.org
 
 # top-most EditorConfig file
@@ -213,8 +213,8 @@ end_of_line = crlf
 
 # Domleaf defaults and exceptions take precedence over the upstream settings.
 [*]
-charset = utf-8
-end_of_line = lf
+charset = utf-8-bom
+end_of_line = crlf
 indent_style = space
 indent_size = 4
 insert_final_newline = false
@@ -223,16 +223,14 @@ trim_trailing_whitespace = true
 [*.rs]
 insert_final_newline = true
 
-[*.cs]
-charset = utf-8-bom
-end_of_line = crlf
+# javac treats a leading BOM as an illegal source character.
+[*.java]
+charset = utf-8
 
 [*.{json,yaml,yml}]
 indent_size = 2
 
 # Keep exact source text in parser and rendering fixtures.
 [tests/**/Data/*.{html,css}]
-charset = utf-8
-end_of_line = lf
 insert_final_newline = false
 trim_trailing_whitespace = false

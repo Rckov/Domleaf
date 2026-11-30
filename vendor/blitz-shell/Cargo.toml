@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "blitz-shell"
 description = "Blitz application shell"
 documentation = "https://docs.rs/blitz-shell"

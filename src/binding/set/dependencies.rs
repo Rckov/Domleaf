@@ -1,4 +1,4 @@
-use super::{Dependency, DirtyQueue, HashMap, HashSet, Rc, Target, same_dependencies};
+﻿use super::{Dependency, DirtyQueue, HashMap, HashSet, Rc, Target, same_dependencies};
 #[derive(Default)]
 pub(super) struct DependencyIndex {
     index: HashMap<u64, HashMap<Rc<str>, HashSet<Target>>>,

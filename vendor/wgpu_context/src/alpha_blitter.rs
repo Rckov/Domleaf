@@ -1,4 +1,4 @@
-//! A blitter that converts between premultiplied and straight
+﻿//! A blitter that converts between premultiplied and straight
 //! (non-premultiplied) alpha while copying one texture into another.
 //!
 //! This is needed when the alpha representation of a renderer's output does not

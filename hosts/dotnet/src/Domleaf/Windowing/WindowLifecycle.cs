@@ -1,4 +1,4 @@
-namespace Domleaf.Windowing;
+﻿namespace Domleaf.Windowing;
 
 /// <summary>
 /// Lifecycle of a window handle on its application thread.

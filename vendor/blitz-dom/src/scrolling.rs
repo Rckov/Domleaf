@@ -1,4 +1,4 @@
-//! Scrolling: user-initiated (interactive) and programmatic scrolling of nodes and the
+﻿//! Scrolling: user-initiated (interactive) and programmatic scrolling of nodes and the
 //! viewport, and the scroll animations (smooth scrolls and flings) which drive them.
 
 use blitz_traits::events::{BlitzScrollEvent, DomEvent, DomEventData};

@@ -1,4 +1,4 @@
-fn main() {
+﻿fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") { return; }
     let source = "src/platform/windows/picker.cpp";
     println!("cargo:rerun-if-changed={source}");

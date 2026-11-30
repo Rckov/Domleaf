@@ -1,4 +1,4 @@
-//! Construction of the paint tree (`Node::paint_children` and
+﻿//! Construction of the paint tree (`Node::paint_children` and
 //! `Node::stacking_context`) from the laid-out box tree.
 //!
 //! The pass runs once per frame after layout and builds *topology* only: which

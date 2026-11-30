@@ -1,4 +1,4 @@
-"""Run with 64-bit Python on Windows, passing the path of the current Domleaf DLL."""
+﻿"""Run with 64-bit Python on Windows, passing the path of the current Domleaf DLL."""
 import ctypes as c
 import os
 import sys

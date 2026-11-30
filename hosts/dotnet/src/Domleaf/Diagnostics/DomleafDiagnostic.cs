@@ -1,4 +1,4 @@
-namespace Domleaf.Diagnostics;
+﻿namespace Domleaf.Diagnostics;
 
 /// <summary>
 /// Category assigned to a diagnostic.

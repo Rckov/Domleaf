@@ -1,4 +1,4 @@
-use crate::Document;
+﻿use crate::Document;
 use super::pointer::DragMode;
 use blitz_traits::events::{
     BlitzPointerEvent, BlitzPointerId, DomEvent, DomEventData, EventState, Point, PointerCoords,

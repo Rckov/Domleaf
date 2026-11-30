@@ -1,4 +1,4 @@
-use crate::{BaseDocument, Document, DocumentConfig, DocumentMutator, PlainDocument};
+﻿use crate::{BaseDocument, Document, DocumentConfig, DocumentMutator, PlainDocument};
 use blitz_traits::node_id::NodeId;
 
 pub trait HtmlParserProvider {

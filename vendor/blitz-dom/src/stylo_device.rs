@@ -1,4 +1,4 @@
-//! Management of the Stylo [`Device`]: constructing it from shell state and
+﻿//! Management of the Stylo [`Device`]: constructing it from shell state and
 //! coalescing changes to it (viewport resizes, zoom, color-scheme and media
 //! type changes) so that the stylist device is rebuilt at most once per
 //! [`resolve`](crate::BaseDocument::resolve), no matter how many changes

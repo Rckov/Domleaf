@@ -1,4 +1,4 @@
-use crate::BlitzShellProvider;
+﻿use crate::BlitzShellProvider;
 use crate::convert_events::{
     button_source_to_blitz, color_scheme_to_theme, pointer_kind_to_blitz, pointer_source_to_blitz,
     pointer_source_to_blitz_details, theme_to_color_scheme, winit_ime_to_blitz,

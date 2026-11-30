@@ -1,4 +1,4 @@
-# Domleaf C++ app
+﻿# Domleaf C++ app
 
 Install Visual Studio 2022 or later with **Desktop development with C++**, the Windows SDK and **C++ CMake tools for Windows** (CMake 3.24+ and Ninja).
 

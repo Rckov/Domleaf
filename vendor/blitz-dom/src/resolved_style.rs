@@ -1,4 +1,4 @@
-//! Computation of *resolved* CSS property values, as exposed to JavaScript by
+﻿//! Computation of *resolved* CSS property values, as exposed to JavaScript by
 //! `getComputedStyle()`.
 //!
 //! For most properties the resolved value is the stylo computed value. For

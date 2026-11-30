@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.24)
+﻿cmake_minimum_required(VERSION 3.24)
 
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../domleaf-native.json")
     get_filename_component(DOMLEAF_ROOT ".." ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")

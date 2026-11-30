@@ -1,4 +1,4 @@
-//! Text selection state and logic for non-input elements.
+﻿//! Text selection state and logic for non-input elements.
 //!
 //! This module handles text selection across inline roots in the document,
 //! including support for anonymous blocks which have unstable IDs across

@@ -1,4 +1,4 @@
-//! Case, mathematical italic, full-width and full-size kana mapping for the CSS `text-transform`
+﻿//! Case, mathematical italic, full-width and full-size kana mapping for the CSS `text-transform`
 //! property.
 //!
 //! <https://drafts.csswg.org/css-text/#text-transform-property>

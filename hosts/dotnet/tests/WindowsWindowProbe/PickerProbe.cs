@@ -1,4 +1,4 @@
-using System.Runtime.InteropServices;
+﻿using System.Runtime.InteropServices;
 using Domleaf;
 using Domleaf.Dialogs;
 using Domleaf.Desktop;

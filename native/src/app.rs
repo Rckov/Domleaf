@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+﻿use std::collections::{HashMap, VecDeque};
 mod closing;
 pub(crate) mod message;
 use closing::Attempt;

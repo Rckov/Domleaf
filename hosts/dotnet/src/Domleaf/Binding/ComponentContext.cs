@@ -1,4 +1,4 @@
-namespace Domleaf.Binding;
+﻿namespace Domleaf.Binding;
 
 /// <summary>
 /// Initial string attributes of the element a component model is created for.

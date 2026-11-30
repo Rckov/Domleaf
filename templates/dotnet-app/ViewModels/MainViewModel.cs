@@ -1,4 +1,4 @@
-using Domleaf.Binding;
+﻿using Domleaf.Binding;
 using Domleaf.Threading;
 using System.Collections.ObjectModel;
 using System.ComponentModel;

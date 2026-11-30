@@ -1,4 +1,4 @@
-//! Versioned storage for the nodes of the DOM tree.
+﻿//! Versioned storage for the nodes of the DOM tree.
 
 use std::ops::{Index, IndexMut};
 use std::sync::atomic::{AtomicU64, Ordering};

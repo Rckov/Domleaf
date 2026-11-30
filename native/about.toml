@@ -1,4 +1,4 @@
-targets = ["x86_64-pc-windows-msvc"]
+﻿targets = ["x86_64-pc-windows-msvc"]
 ignore-build-dependencies = true
 ignore-dev-dependencies = true
 accepted = [

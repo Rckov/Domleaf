@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <domleaf/model.hpp>
 #include <domleaf/dialogs.hpp>

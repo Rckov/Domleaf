@@ -1,4 +1,4 @@
-#include "dom_internal.hpp"
+﻿#include "dom_internal.hpp"
 #include <domleaf/application.hpp>
 
 #include <utility>

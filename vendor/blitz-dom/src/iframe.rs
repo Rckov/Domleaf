@@ -1,4 +1,4 @@
-//! Loading of `<iframe>` elements into sub-documents.
+﻿//! Loading of `<iframe>` elements into sub-documents.
 
 use std::sync::Arc;
 use std::sync::mpsc::Sender;

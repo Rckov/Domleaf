@@ -1,4 +1,4 @@
-use crate::WgpuContextError;
+﻿use crate::WgpuContextError;
 use wgpu::{Device, TextureFormat, TextureUsages, TextureView};
 
 /// Block on a future, polling the device as needed.

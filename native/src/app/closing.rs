@@ -1,4 +1,4 @@
-use super::App;
+﻿use super::App;
 
 pub(super) struct Attempt {
     members: Vec<u64>,

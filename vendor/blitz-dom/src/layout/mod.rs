@@ -1,4 +1,4 @@
-//! Enable the dom to lay itself out using taffy
+﻿//! Enable the dom to lay itself out using taffy
 //!
 //! In servo, style and layout happen together during traversal
 //! However, in Blitz, we do a style pass then a layout pass.

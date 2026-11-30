@@ -1,4 +1,4 @@
-use blitz_traits::node_id::NodeId;
+﻿use blitz_traits::node_id::NodeId;
 use std::cmp::Ordering;
 
 use style::dom::TNode as _;

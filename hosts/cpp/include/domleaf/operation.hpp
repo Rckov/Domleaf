@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <domleaf/diagnostics.hpp>
 #include <functional>

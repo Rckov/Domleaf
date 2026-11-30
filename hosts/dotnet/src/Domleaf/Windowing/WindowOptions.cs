@@ -1,4 +1,4 @@
-namespace Domleaf.Windowing;
+﻿namespace Domleaf.Windowing;
 
 /// <summary>
 /// Presentation of the native window.

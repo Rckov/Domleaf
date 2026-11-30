@@ -1,4 +1,4 @@
-[package]
+﻿[package]
 name = "wgpu_context"
 description = "Context for managing WGPU surfaces"
 version = "0.10.0"

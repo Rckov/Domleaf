@@ -1,4 +1,4 @@
-//! Overlay scrollbar geometry and css-scrollbars-1 style accessors for
+﻿//! Overlay scrollbar geometry and css-scrollbars-1 style accessors for
 //! [`Node`]. Geometry is shared between painting (blitz-paint) and thumb
 //! hit-testing so the two cannot drift.
 

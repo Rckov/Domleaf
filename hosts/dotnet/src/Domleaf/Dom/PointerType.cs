@@ -1,4 +1,4 @@
-namespace Domleaf.Dom;
+﻿namespace Domleaf.Dom;
 
 /// <summary>
 /// Device category reported for a pointer event.

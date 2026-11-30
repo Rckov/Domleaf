@@ -1,4 +1,4 @@
-using Domleaf.Dom;
+﻿using Domleaf.Dom;
 using System.Runtime.InteropServices;
 
 namespace Domleaf.Interop;

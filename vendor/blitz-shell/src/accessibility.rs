@@ -1,4 +1,4 @@
-use crate::{BlitzShellEvent, event::BlitzShellProxy};
+﻿use crate::{BlitzShellEvent, event::BlitzShellProxy};
 use accesskit::Rect;
 use accesskit_xplat::{Adapter, EventHandler, WindowEvent as AccessKitEvent};
 use blitz_dom::BaseDocument;

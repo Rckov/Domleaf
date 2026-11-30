@@ -1,4 +1,4 @@
-using Domleaf.Binding;
+﻿using Domleaf.Binding;
 namespace Domleaf.Handbook.Views;
 
 [BindableModel]

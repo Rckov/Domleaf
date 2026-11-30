@@ -1,4 +1,4 @@
-//! Serialization of nodes to HTML, and of inline `<svg>` subtrees to SVG source for usvg.
+﻿//! Serialization of nodes to HTML, and of inline `<svg>` subtrees to SVG source for usvg.
 
 use html_escape::{encode_quoted_attribute_to_string, encode_text_to_string};
 use markup5ever::{QualName, ns};

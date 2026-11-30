@@ -1,4 +1,4 @@
-namespace Domleaf;
+﻿namespace Domleaf;
 
 /// <summary>
 /// Identifies an SDK failure independently of the platform's native error number.

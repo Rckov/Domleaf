@@ -1,4 +1,4 @@
-//! Error type for WGPU Context
+﻿//! Error type for WGPU Context
 
 use std::error::Error;
 use std::fmt::Display;

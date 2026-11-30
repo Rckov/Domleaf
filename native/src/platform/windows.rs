@@ -1,4 +1,4 @@
-use winit::icon::Icon;
+﻿use winit::icon::Icon;
 use winit::platform::windows::{WinIcon, WindowAttributesWindows};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowAttributes};

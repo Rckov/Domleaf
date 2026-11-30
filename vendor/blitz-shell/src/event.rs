@@ -1,4 +1,4 @@
-use blitz_traits::navigation::NavigationOptions;
+﻿use blitz_traits::navigation::NavigationOptions;
 use blitz_traits::net::NetWaker;
 use futures_util::task::ArcWake;
 use std::sync::mpsc::{Receiver, Sender, channel};

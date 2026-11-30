@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+﻿use std::collections::HashMap;
 use std::rc::Rc;
 
 use blitz_dom::{NodeData, NodeId};

@@ -1,4 +1,4 @@
-//! Enable the dom to participate in styling by servo
+﻿//! Enable the dom to participate in styling by servo
 //!
 
 use blitz_traits::node_id::NodeId;

@@ -1,4 +1,4 @@
-use blitz_traits::events::{BlitzImeEvent, DomEvent};
+﻿use blitz_traits::events::{BlitzImeEvent, DomEvent};
 
 use crate::BaseDocument;
 

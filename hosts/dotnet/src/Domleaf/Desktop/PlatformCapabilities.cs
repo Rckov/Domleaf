@@ -1,4 +1,4 @@
-namespace Domleaf.Desktop;
+﻿namespace Domleaf.Desktop;
 
 /// <summary>
 /// A service or preference that the application can query for availability.

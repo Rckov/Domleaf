@@ -1,4 +1,4 @@
-#include "../Examples/Command/Model.hpp"
+﻿#include "../Examples/Command/Model.hpp"
 #include "../Examples/Condition/Model.hpp"
 #include "../Examples/Dispatch/Model.hpp"
 #include "../Examples/Focus/Model.hpp"

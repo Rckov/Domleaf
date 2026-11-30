@@ -1,4 +1,4 @@
-//! The core DOM abstraction in Blitz
+﻿//! The core DOM abstraction in Blitz
 //!
 //! This crate implements a flexible headless DOM ([`BaseDocument`]), which is designed to emebedded in and "driven" by external code. Most users will want
 //! to use a wrapper:

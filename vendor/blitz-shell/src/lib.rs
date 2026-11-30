@@ -1,4 +1,4 @@
-#![cfg_attr(docsrs, feature(doc_cfg))]
+﻿#![cfg_attr(docsrs, feature(doc_cfg))]
 
 //! Event loop, windowing and system integration.
 //!

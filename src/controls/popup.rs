@@ -1,4 +1,4 @@
-use blitz_dom::{BoundingRect, NodeId};
+﻿use blitz_dom::{BoundingRect, NodeId};
 use blitz_html::HtmlDocument;
 
 #[derive(Clone, Copy)]

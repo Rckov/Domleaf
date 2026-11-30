@@ -1,4 +1,4 @@
-use blitz_traits::events::{BlitzFocusEvent, DomEvent, DomEventData};
+﻿use blitz_traits::events::{BlitzFocusEvent, DomEvent, DomEventData};
 use blitz_traits::node_id::NodeId;
 
 use crate::BaseDocument;

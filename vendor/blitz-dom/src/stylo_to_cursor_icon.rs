@@ -1,4 +1,4 @@
-use cursor_icon::CursorIcon;
+﻿use cursor_icon::CursorIcon;
 use style::values::computed::ui::CursorKind as StyloCursorKind;
 
 pub(crate) fn stylo_to_cursor_icon(cursor: StyloCursorKind) -> Option<CursorIcon> {

@@ -1,4 +1,4 @@
-namespace Domleaf;
+﻿namespace Domleaf;
 
 /// <summary>
 /// The engine refused or failed a call.

@@ -1,4 +1,4 @@
-namespace Domleaf.Resources;
+﻿namespace Domleaf.Resources;
 
 /// <summary>
 /// Supplies page markup, stylesheets, images and fonts on the application thread.

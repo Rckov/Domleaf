@@ -1,4 +1,4 @@
-<Project>
+﻿<Project>
   <!-- Older SDK packages published the managed host at the native DLL's path. -->
   <Target Name="DomleafCopyNativeRuntime" AfterTargets="ComputeResolvedFilesToPublishList">
     <ItemGroup>

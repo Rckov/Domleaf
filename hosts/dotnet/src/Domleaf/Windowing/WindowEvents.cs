@@ -1,4 +1,4 @@
-namespace Domleaf.Windowing;
+﻿namespace Domleaf.Windowing;
 
 /// <summary>
 /// OS-confirmed client sizes in CSS pixels.

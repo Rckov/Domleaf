@@ -1,4 +1,4 @@
-using Domleaf.Windowing;
+﻿using Domleaf.Windowing;
 namespace Domleaf.Clipboard;
 
 /// <summary>

@@ -1,4 +1,4 @@
-namespace Domleaf.Binding;
+﻿namespace Domleaf.Binding;
 
 /// <summary>
 /// Generates reflection-free accessors for a top-level, non-generic, non-static model class.
