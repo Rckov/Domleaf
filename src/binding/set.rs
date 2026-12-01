@@ -556,20 +556,20 @@ impl BindingRuntime {
             .map(|binding| &binding.value)
     }
 
-    pub(crate) fn select(&mut self, node: NodeId, value: Value) {
+    pub(crate) fn select(&mut self, node: NodeId, value: Value) -> bool {
         let Some(&id) = self.selection.selections.get(&node) else {
-            return;
+            return false;
         };
         let Some(binding) = self.instances.properties[id].as_mut() else {
-            return;
+            return false;
         };
         self.changes.subtrees.insert(node);
         if !binding.placeholder.two_way {
             binding.value = value;
-            return;
+            return true;
         }
         let Expr::Path(path) = &binding.placeholder.expr else {
-            return;
+            return false;
         };
         let mut dependencies = Vec::new();
         let mut evaluator = Evaluator {
@@ -577,6 +577,7 @@ impl BindingRuntime {
             dependencies: &mut dependencies,
         };
         let result = write_path(&mut evaluator, path, &binding.context, &value);
+        let accepted = result.is_ok();
         if let Err(message) = result {
             self.problems.push(Problem {
                 code: crate::DiagnosticCode::BindingWriteFailed,
@@ -586,7 +587,7 @@ impl BindingRuntime {
                 message,
             }.in_component(binding.context.component_uri.as_deref()));
         }
-        self.refresh_property(id);
+        self.refresh_property(id) && accepted
     }
 
     pub(crate) fn item_value(&self, document: &HtmlDocument, item: NodeId, until: NodeId) -> Value {
@@ -1068,9 +1069,9 @@ impl BindingRuntime {
         }
     }
 
-    fn refresh_property(&mut self, id: usize) {
+    fn refresh_property(&mut self, id: usize) -> bool {
         let Some(mut binding) = self.instances.properties.get_mut(id).and_then(Option::take) else {
-            return;
+            return false;
         };
         let capacity = binding.dependencies.len();
         let previous = std::mem::replace(&mut binding.dependencies, Vec::with_capacity(capacity));
@@ -1081,6 +1082,7 @@ impl BindingRuntime {
         let result = evaluator.evaluate(&binding.placeholder.expr, &binding.context);
         self.dependencies.reindex(Target::Property(id), &previous, &binding.dependencies);
         drop(previous);
+        let read = result.is_ok();
         match result {
             Ok(value) => {
                 if !value.is_identical(&binding.value) {
@@ -1097,6 +1099,7 @@ impl BindingRuntime {
             }.in_component(binding.context.component_uri.as_deref())),
         }
         self.instances.properties[id] = Some(binding);
+        read
     }
 
     fn refresh_block(&mut self, document: &mut HtmlDocument, id: usize) {

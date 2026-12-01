@@ -755,7 +755,7 @@ impl Controls {
         item: NodeId,
     ) {
         let value = item_value(document, bindings.as_deref(), item, selection);
-        self.write_selection(document, bindings, selection, value);
+        self.write_selection(document, bindings, selection, value, true);
     }
 
     fn select_tab(
@@ -769,12 +769,9 @@ impl Controls {
         let Some(value) = tabs.value(document, item) else {
             return false;
         };
-        self.write_selection(
-            document,
-            bindings,
-            control,
-            Value::Text(value.to_owned()),
-        );
+        let notify = authored_selection(document, bindings.as_deref(), control)
+            || attribute(document, item, "aria-selected") != Some("true");
+        self.write_selection(document, bindings, control, Value::Text(value.to_owned()), notify);
         document.set_focus_to(item);
         true
     }
@@ -785,20 +782,34 @@ impl Controls {
         mut bindings: Option<&mut BindingRuntime>,
         selection: NodeId,
         value: Value,
+        notify: bool,
     ) {
         let (owner, target) = selection_owners(document, bindings.as_deref(), selection);
-        match bindings.as_deref_mut() {
-            Some(bindings) if bindings.selection(owner).is_some() => {
-                bindings.select(owner, value);
-            }
+        let previous = self.selection(bindings.as_deref(), owner)
+            .or_else(|| attribute(document, owner, "value").map(|v| Value::Text(v.to_owned())))
+            .unwrap_or(Value::Null);
+        let accepted = match bindings.as_deref_mut() {
+            Some(bindings) if bindings.selection(owner).is_some() => bindings.select(owner, value),
             _ => {
                 self.selections.entry(owner).or_default().local = Some(value);
+                true
             }
-        }
+        };
         self.dirty = true;
         self.sync(document, bindings.as_deref_mut());
-        if let Some(bindings) = bindings {
-            bindings.handle_event(document, target, EventKind::Input);
+        if notify && accepted && let Some(bindings) = bindings
+            && let Some(current) = self.selection(Some(bindings), owner) {
+            match previous.equals(&current) {
+                Ok(false) => { bindings.handle_event(document, target, EventKind::Input); }
+                Ok(true) => {}
+                Err(message) => bindings.problems.push(Problem {
+                    code: crate::DiagnosticCode::InvalidMarkup,
+                    component: None,
+                    source: "selection".into(),
+                    markup: "value".into(),
+                    message,
+                }),
+            }
         }
     }
 

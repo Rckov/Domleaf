@@ -125,8 +125,13 @@ enum Strip {
     Text(NodeId),
 }
 
+pub(crate) struct ComponentDefinition {
+    pub(crate) parameters: Vec<Rc<str>>,
+    pub(crate) roots: Vec<NodeId>,
+}
+
 pub(crate) struct Compiler<'a> {
-    pub(crate) components: &'a HashMap<String, Vec<Rc<str>>>,
+    pub(crate) components: &'a HashMap<String, ComponentDefinition>,
     pub(crate) problems: &'a mut Vec<Problem>,
 }
 
@@ -328,7 +333,8 @@ impl Compiler<'_> {
             });
             return;
         }
-        if let Some(parameters) = self.components.get(&tag) {
+        if let Some(definition) = self.components.get(&tag) {
+            let parameters = &definition.parameters;
             let mut inputs = Vec::new();
             for parameter in parameters {
                 let Some((_, value)) = attributes.iter().find(|(name, _)| name.eq_ignore_ascii_case(parameter)) else {
@@ -654,6 +660,10 @@ impl Compiler<'_> {
                 self.problems.push(problem("A virtual list-box requires one list-item per row.".into()));
                 return None;
             }
+            if self.contains_nested_list_item(document, row) {
+                self.problems.push(problem("A virtual list-box row cannot contain another list-item.".into()));
+                return None;
+            }
             let mut predicates = Vec::new();
             for name in ["disabled", "aria-disabled"] {
                 if let Some(value) = dom::attribute(document, row, name) {
@@ -678,6 +688,25 @@ impl Compiler<'_> {
             item_height,
             children,
         })
+    }
+
+    fn contains_nested_list_item(&self, document: &HtmlDocument, root: NodeId) -> bool {
+        let mut pending = vec![root];
+        let mut visited = std::collections::HashSet::new();
+        while let Some(id) = pending.pop() {
+            if !visited.insert(id) { continue; }
+            let Some(node) = document.get_node(id) else { continue };
+            pending.extend(node.children.iter().copied());
+            if let Some(element) = node.element_data() {
+                let tag = &*element.name.local;
+                if id != root && tag == "list-item" { return true; }
+                pending.extend(element.template_contents);
+                if let Some(definition) = self.components.get(tag) {
+                    pending.extend(definition.roots.iter().copied());
+                }
+            }
+        }
+        false
     }
 
     fn validate_two_way(
