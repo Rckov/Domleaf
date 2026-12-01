@@ -66,7 +66,7 @@ public sealed class Application : IDisposable
         _handle = GCHandle.Alloc(_callbacks);
         try
         {
-            _core = new NativeCore(_callbacks.CreateTable(GCHandle.ToIntPtr(_handle)));
+            _core = new NativeCore(HostCallbacks.CreateTable(GCHandle.ToIntPtr(_handle)));
         }
         catch
         {

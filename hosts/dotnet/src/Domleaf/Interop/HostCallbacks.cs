@@ -18,7 +18,7 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     private readonly ValueMarshaller _values = new(application.Objects);
     private string _error = string.Empty;
 
-    public NativeHostCallbacks CreateTable(nint userData)
+    public static NativeHostCallbacks CreateTable(nint userData)
     {
         return new()
         {
