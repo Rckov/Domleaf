@@ -149,10 +149,11 @@ fn invalid_virtual_list_row_is_diagnosed() {
 fn viewport_bounded_home_end_and_disabled_run() {
     let host = Rc::new_cyclic(|this| Rows { writes: Cell::default(), inputs: RefCell::default(), diagnostics: RefCell::default(), this: this.clone(), selected: Cell::new(0), threshold: Cell::new(50_010),
         caption: Cell::new(0), leases: Cell::new(0), problems: RefCell::default() });
-    let markup = r#"<html><head><style>list-box{display:block;height:120px;overflow:auto}list-item{display:block;height:20px}</style></head>
+    let markup = r#"<html><head><style>list-box{display:block;height:120px;overflow:auto}list-item{display:block;box-sizing:border-box;height:20px}</style></head>
         <body><p>{Caption}</p><list-box id="list" bind:value="Chosen" on:input="Changed"><template each="row in Rows" virtualize item-height="20">
         <list-item disabled="{row.Disabled}" aria-disabled="{row.Aria}">{row.Label}</list-item></template></list-box></body></html>"#;
     let mut page = Page::new(1, markup, "memory:/list.html", Arc::new(Loader::default()), host.clone(), Some(host.object(1)));
+    page.html.set_viewport(blitz_traits::shell::Viewport { window_size: (800, 600), ..Default::default() });
     for _ in 0..3 { page.html.resolve(0.0); page.poll(None); }
     page.update_dom(|dom| { let id = dom.query(0, "#list", true).unwrap()[0]; dom.focus(id).unwrap(); });
     page.poll(None);
@@ -161,11 +162,32 @@ fn viewport_bounded_home_end_and_disabled_run() {
     page.model_changed(1, Some("Caption"));
     page.poll(None);
     assert_eq!(page.controls.list_syncs, syncs, "unrelated text synchronized a list");
+    let list = page.html.get_element_by_id("list").unwrap();
     let mut navigate = |key, expected| {
+        let repeat = matches!(host.writes.get(), WriteMode::Accept) && host.selected.get() == expected
+            && matches!(key, NamedKey::Home | NamedKey::End);
+        if repeat {
+            let offset = if key == NamedKey::Home { 1_000.0 } else { 0.0 };
+            page.update_dom(|dom| dom.scroll_to(list.as_u64(), 0.0, offset).unwrap());
+            for _ in 0..3 { page.html.resolve(0.0); page.poll(None); }
+        }
         let before = page.bindings.as_ref().unwrap().virtual_row_counts().0;
         assert!(page.controls.key(&mut page.html, page.bindings.as_mut(), &Key::Named(key), Modifiers::empty()));
         for _ in 0..3 { page.html.resolve(0.0); page.poll(None); }
         assert_eq!(host.selected.get(), expected);
+        if repeat {
+            assert_eq!(page.html.get_focussed_node_id(), Some(list));
+            page.update_dom(|dom| {
+                let y = dom.scroll_position(list.as_u64()).unwrap().y;
+                let selected = dom.query(list.as_u64(), "[aria-selected=true]", false).unwrap();
+                assert_eq!(selected.len(), 1, "{key:?} at {y}: selected row is not realized");
+                let row = dom.rect(selected[0]).unwrap();
+                let port = dom.rect(list.as_u64()).unwrap();
+                let top = port.y + y;
+                assert!(row.y >= top - 1.0 && row.y + row.height <= top + port.height + 1.0,
+                    "{key:?} at {y}: row {}..{} outside {}..{}", row.y, row.y + row.height, top, top + port.height);
+            });
+        }
         let (created, peak) = page.bindings.as_ref().unwrap().virtual_row_counts();
         assert!(peak <= 22 && created - before <= 22, "created {} peak {peak}", created - before);
     };
