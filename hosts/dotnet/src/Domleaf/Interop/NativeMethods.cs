@@ -40,16 +40,28 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "domleaf_window_set_title")]
     internal static partial uint SetWindowTitle(nint engine, ulong id, NativeStringView title);
     [LibraryImport(Library, EntryPoint = "domleaf_window_resize")]
-    internal static partial uint ResizeWindow(nint engine, ulong id, double width, double height);
+    internal static partial uint ResizeWindow(
+        nint engine,
+        ulong id,
+        double width,
+        double height);
     [LibraryImport(Library, EntryPoint = "domleaf_window_set_state")]
     internal static partial uint SetWindowState(nint engine, ulong id, uint state);
 
     [LibraryImport(Library, EntryPoint = "domleaf_window_request_close")]
-    internal static partial uint RequestClose(nint engine, ulong window, NativeCompletion callbacks, ulong* operation);
+    internal static partial uint RequestClose(
+        nint engine,
+        ulong window,
+        NativeCompletion callbacks,
+        ulong* operation);
     [LibraryImport(Library, EntryPoint = "domleaf_request_exit")]
     internal static partial uint RequestExit(nint engine, NativeCompletion callbacks, ulong* operation);
     [LibraryImport(Library, EntryPoint = "domleaf_window_vote")]
-    internal static partial uint Vote(nint engine, ulong window, ulong ticket, byte allow);
+    internal static partial uint Vote(
+        nint engine,
+        ulong window,
+        ulong ticket,
+        byte allow);
 
     [LibraryImport(Library, EntryPoint = "domleaf_run")]
     internal static partial uint Run(nint engine);
@@ -67,10 +79,19 @@ internal static unsafe partial class NativeMethods
     internal static partial void FreeNodes(NativeNodes nodes);
 
     [LibraryImport(Library, EntryPoint = "domleaf_window_update_dom")]
-    internal static partial uint UpdateDom(nint engine, ulong window, NativeCompletion completion, ulong* operation);
+    internal static partial uint UpdateDom(
+        nint engine,
+        ulong window,
+        NativeCompletion completion,
+        ulong* operation);
 
     [LibraryImport(Library, EntryPoint = "domleaf_dom_query")]
-    internal static partial uint DomQuery(nint document, ulong root, NativeStringView selector, byte firstOnly, NativeNodes* output);
+    internal static partial uint DomQuery(
+        nint document,
+        ulong root,
+        NativeStringView selector,
+        byte firstOnly,
+        NativeNodes* output);
 
     [LibraryImport(Library, EntryPoint = "domleaf_dom_parent")]
     internal static partial uint DomParent(nint document, ulong node, ulong* output);
@@ -88,10 +109,19 @@ internal static unsafe partial class NativeMethods
     internal static partial uint DomSetText(nint document, ulong node, NativeStringView text);
 
     [LibraryImport(Library, EntryPoint = "domleaf_dom_get_attribute")]
-    internal static partial uint DomGetAttribute(nint document, ulong node, NativeStringView name, NativeBytes* output, byte* found);
+    internal static partial uint DomGetAttribute(
+        nint document,
+        ulong node,
+        NativeStringView name,
+        NativeBytes* output,
+        byte* found);
 
     [LibraryImport(Library, EntryPoint = "domleaf_dom_set_attribute")]
-    internal static partial uint DomSetAttribute(nint document, ulong node, NativeStringView name, NativeStringView value);
+    internal static partial uint DomSetAttribute(
+        nint document,
+        ulong node,
+        NativeStringView name,
+        NativeStringView value);
 
     [LibraryImport(Library, EntryPoint = "domleaf_dom_remove_attribute")]
     internal static partial uint DomRemoveAttribute(nint document, ulong node, NativeStringView name);
@@ -103,7 +133,11 @@ internal static unsafe partial class NativeMethods
     internal static partial uint DomCreateText(nint document, NativeStringView text, ulong* output);
 
     [LibraryImport(Library, EntryPoint = "domleaf_dom_insert")]
-    internal static partial uint DomInsert(nint document, ulong parent, ulong child, ulong before);
+    internal static partial uint DomInsert(
+        nint document,
+        ulong parent,
+        ulong child,
+        ulong before);
 
     [LibraryImport(Library, EntryPoint = "domleaf_dom_remove")]
     internal static partial uint DomRemove(nint document, ulong node);
@@ -118,7 +152,11 @@ internal static unsafe partial class NativeMethods
     internal static partial uint DomScrollPosition(nint document, ulong node, NativePoint* output);
 
     [LibraryImport(Library, EntryPoint = "domleaf_dom_scroll_to")]
-    internal static partial uint DomScrollTo(nint document, ulong node, double x, double y);
+    internal static partial uint DomScrollTo(
+        nint document,
+        ulong node,
+        double x,
+        double y);
 
     [LibraryImport(Library, EntryPoint = "domleaf_dom_scroll_into_view")]
     internal static partial uint DomScrollIntoView(nint document, ulong node);

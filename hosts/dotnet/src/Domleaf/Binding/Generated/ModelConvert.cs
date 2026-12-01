@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text;
 
-namespace Domleaf.Binding;
+namespace Domleaf.Binding.Generated;
 
 /// <summary>
 /// Converts values a page writes to the type of a model property for generated code.

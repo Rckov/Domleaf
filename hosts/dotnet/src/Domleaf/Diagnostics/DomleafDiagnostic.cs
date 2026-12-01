@@ -106,10 +106,18 @@ public enum DiagnosticSeverity : uint
 /// <param name="OperationId">Associated operation identifier, if known.</param>
 /// <param name="NativeErrorCode">Platform error number, if supplied.</param>
 /// <param name="OriginalException">Original managed exception, when available.</param>
-public sealed record DomleafDiagnostic(DiagnosticCode Code, DiagnosticSeverity Severity, string Message,
-    ulong? WindowId = null, string? ResourceUri = null, string? ComponentUri = null,
-    string? BindingExpression = null, string? PropertyPath = null, ulong? OperationId = null,
-    long? NativeErrorCode = null, Exception? OriginalException = null)
+public sealed record DomleafDiagnostic(
+    DiagnosticCode Code,
+    DiagnosticSeverity Severity,
+    string Message,
+    ulong? WindowId = null,
+    string? ResourceUri = null,
+    string? ComponentUri = null,
+    string? BindingExpression = null,
+    string? PropertyPath = null,
+    ulong? OperationId = null,
+    long? NativeErrorCode = null,
+    Exception? OriginalException = null)
 {
     /// <summary>
     /// Formats the diagnostic for display.

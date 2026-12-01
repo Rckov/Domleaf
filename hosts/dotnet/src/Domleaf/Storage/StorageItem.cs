@@ -82,7 +82,12 @@ internal abstract class StorageItem : IStorageItem
     internal Application Application { get; }
     internal ItemHandle Handle { get; }
     private readonly string? _path;
-    protected StorageItem(Application app, ItemHandle handle, string name, Uri uri, string? path)
+    protected StorageItem(
+        Application app,
+        ItemHandle handle,
+        string name,
+        Uri uri,
+        string? path)
     {
         Application = app;
         Handle = handle;
@@ -121,10 +126,20 @@ internal abstract class StorageItem : IStorageItem
     }
 }
 
-internal sealed class StorageFolder(Application app, ItemHandle handle, string name, Uri uri, string? path)
+internal sealed class StorageFolder(
+    Application app,
+    ItemHandle handle,
+    string name,
+    Uri uri,
+    string? path)
     : StorageItem(app, handle, name, uri, path), IStorageFolder;
 
-internal sealed class StorageFile(Application app, ItemHandle handle, string name, Uri uri, string? path)
+internal sealed class StorageFile(
+    Application app,
+    ItemHandle handle,
+    string name,
+    Uri uri,
+    string? path)
     : StorageItem(app, handle, name, uri, path), IStorageFile
 {
     public Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default)

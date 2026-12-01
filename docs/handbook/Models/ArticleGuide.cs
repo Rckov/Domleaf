@@ -5,7 +5,11 @@ using Domleaf.Handbook.Localization;
 namespace Domleaf.Handbook.Models;
 
 [BindableModel]
-internal class ArticleGuide(Topic topic, UiText ui, string language, bool csharp)
+internal class ArticleGuide(
+    Topic topic,
+    UiText ui,
+    string language,
+    bool csharp)
 {
     public SourceFile FrameHost => field ??= csharp
         ? new("Program.cs", "Chrome = WindowChrome.Custom,", "cs")

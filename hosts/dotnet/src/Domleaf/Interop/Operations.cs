@@ -45,13 +45,30 @@ internal struct NativeMessageOptions
 internal static unsafe partial class NativeMethods
 {
     [LibraryImport(Library, EntryPoint = "domleaf_desktop_open_uri")]
-    internal static partial uint OpenUri(nint engine, NativeStringView uri, NativeCompletion callbacks, ulong* operation);
+    internal static partial uint OpenUri(
+        nint engine,
+        NativeStringView uri,
+        NativeCompletion callbacks,
+        ulong* operation);
     [LibraryImport(Library, EntryPoint = "domleaf_desktop_open_item")]
-    internal static partial uint OpenItem(nint engine, ItemHandle item, NativeCompletion callbacks, ulong* operation);
+    internal static partial uint OpenItem(
+        nint engine,
+        ItemHandle item,
+        NativeCompletion callbacks,
+        ulong* operation);
     [LibraryImport(Library, EntryPoint = "domleaf_desktop_reveal")]
-    internal static partial uint Reveal(nint engine, ItemHandle item, NativeCompletion callbacks, ulong* operation);
+    internal static partial uint Reveal(
+        nint engine,
+        ItemHandle item,
+        NativeCompletion callbacks,
+        ulong* operation);
     [LibraryImport(Library, EntryPoint = "domleaf_show_message")]
-    internal static partial uint ShowMessage(nint engine, ulong owner, NativeMessageOptions* options, NativeCompletion callbacks, ulong* operation);
+    internal static partial uint ShowMessage(
+        nint engine,
+        ulong owner,
+        NativeMessageOptions* options,
+        NativeCompletion callbacks,
+        ulong* operation);
 
     [LibraryImport(Library, EntryPoint = "domleaf_get_capabilities")]
     internal static partial uint GetCapabilities(nint engine, NativeCompletion callbacks, ulong* operation);
@@ -63,11 +80,19 @@ internal static unsafe partial class NativeMethods
     internal static partial uint Dispatch(nint engine, NativeCompletion callbacks, ulong* operation);
 
     [LibraryImport(Library, EntryPoint = "domleaf_clipboard_get_text")]
-    internal static partial uint ClipboardGetText(nint engine, ulong owner, NativeCompletion callbacks, ulong* operation);
+    internal static partial uint ClipboardGetText(
+        nint engine,
+        ulong owner,
+        NativeCompletion callbacks,
+        ulong* operation);
 
     [LibraryImport(Library, EntryPoint = "domleaf_clipboard_set_text")]
-    internal static partial uint ClipboardSetText(nint engine, ulong owner, NativeStringView text,
-                                                  NativeCompletion callbacks, ulong* operation);
+    internal static partial uint ClipboardSetText(
+        nint engine,
+        ulong owner,
+        NativeStringView text,
+        NativeCompletion callbacks,
+        ulong* operation);
 }
 
 internal unsafe partial class NativeCore

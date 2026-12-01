@@ -76,7 +76,11 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
         Verify(StreamOperationKind.Read);
         return new(Submit(StreamOperationKind.Read, null, buffer.Length, buffer, cancellationToken));
     }
-    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+    public override Task<int> ReadAsync(
+        byte[] buffer,
+        int offset,
+        int count,
+        CancellationToken cancellationToken)
     {
         ValidateBufferArguments(buffer, offset, count);
         return ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
@@ -89,7 +93,11 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
             return new(Submit(StreamOperationKind.Write, data, buffer.Length, default, cancellationToken));
         }
     }
-    public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+    public override Task WriteAsync(
+        byte[] buffer,
+        int offset,
+        int count,
+        CancellationToken cancellationToken)
     {
         ValidateBufferArguments(buffer, offset, count);
         return WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
@@ -100,7 +108,12 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
         return Submit(StreamOperationKind.Flush, null, 0, default, cancellationToken);
     }
 
-    private unsafe Task<int> Submit(StreamOperationKind kind, byte* data, int length, Memory<byte> destination, CancellationToken token)
+    private unsafe Task<int> Submit(
+        StreamOperationKind kind,
+        byte* data,
+        int length,
+        Memory<byte> destination,
+        CancellationToken token)
     {
         if (token.IsCancellationRequested)
         {

@@ -69,7 +69,11 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static byte GetProperty(nint userData, ulong target, NativeStringView name, NativeValue* result)
+    private static byte GetProperty(
+        nint userData,
+        ulong target,
+        NativeStringView name,
+        NativeValue* result)
     {
         HostCallbacks host = From(userData);
         try
@@ -91,7 +95,11 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static byte SetProperty(nint userData, ulong target, NativeStringView name, NativeValue* value)
+    private static byte SetProperty(
+        nint userData,
+        ulong target,
+        NativeStringView name,
+        NativeValue* value)
     {
         HostCallbacks host = From(userData);
         try
@@ -110,7 +118,11 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static byte CanExecute(nint userData, ulong command, NativeValue* parameter, byte* result)
+    private static byte CanExecute(
+        nint userData,
+        ulong command,
+        NativeValue* parameter,
+        byte* result)
     {
         HostCallbacks host = From(userData);
         try
@@ -126,7 +138,12 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static byte Execute(nint userData, ulong command, NativeValue* parameter, NativeEvent* nativeEvent, nint handle)
+    private static byte Execute(
+        nint userData,
+        ulong command,
+        NativeValue* parameter,
+        NativeEvent* nativeEvent,
+        nint handle)
     {
         HostCallbacks host = From(userData);
         try
@@ -180,7 +197,11 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static byte Convert(nint userData, NativeStringView converter, NativeValue* value, NativeValue* result)
+    private static byte Convert(
+        nint userData,
+        NativeStringView converter,
+        NativeValue* value,
+        NativeValue* result)
     {
         HostCallbacks host = From(userData);
         try
@@ -211,7 +232,11 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static byte ListItem(nint userData, ulong target, ulong index, NativeValue* result)
+    private static byte ListItem(
+        nint userData,
+        ulong target,
+        ulong index,
+        NativeValue* result)
     {
         HostCallbacks host = From(userData);
         try
@@ -246,7 +271,11 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static byte AreEqual(nint userData, ulong left, ulong right, byte* result)
+    private static byte AreEqual(
+        nint userData,
+        ulong left,
+        ulong right,
+        byte* result)
     {
         HostCallbacks host = From(userData);
         try
@@ -317,7 +346,11 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static byte LoadResource(nint userData, NativeStringView uri, NativeStringView* bytes, byte* found)
+    private static byte LoadResource(
+        nint userData,
+        NativeStringView uri,
+        NativeStringView* bytes,
+        byte* found)
     {
         HostCallbacks host = From(userData);
         try
@@ -354,7 +387,15 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
     }
 
     [UnmanagedCallersOnly]
-    private static void WindowEvent(nint userData, ulong window, uint kind, NativeStringView detail, double width, double height, uint state, ulong ticket)
+    private static void WindowEvent(
+        nint userData,
+        ulong window,
+        uint kind,
+        NativeStringView detail,
+        double width,
+        double height,
+        uint state,
+        ulong ticket)
     {
         HostCallbacks host = From(userData);
         try
@@ -386,8 +427,11 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         }
     }
 
-    private byte Fail(Exception exception, Diagnostics.DiagnosticCode code = Diagnostics.DiagnosticCode.InternalFailure,
-        string? property = null, string? resource = null)
+    private byte Fail(
+        Exception exception,
+        Diagnostics.DiagnosticCode code = Diagnostics.DiagnosticCode.InternalFailure,
+        string? property = null,
+        string? resource = null)
     {
         try
         {

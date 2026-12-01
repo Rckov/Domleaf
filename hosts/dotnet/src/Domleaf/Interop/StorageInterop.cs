@@ -65,7 +65,12 @@ internal sealed class StreamHandle : SafeHandleZeroOrMinusOneIsInvalid
 internal static unsafe partial class NativeMethods
 {
     [LibraryImport(Library, EntryPoint = "domleaf_pick")]
-    internal static partial uint Pick(nint engine, ulong owner, NativePickerOptions* options, NativeCompletion callback, ulong* id);
+    internal static partial uint Pick(
+        nint engine,
+        ulong owner,
+        NativePickerOptions* options,
+        NativeCompletion callback,
+        ulong* id);
     [LibraryImport(Library, EntryPoint = "domleaf_storage_item_info")]
     internal static partial uint ItemInfo(ItemHandle handle, NativeItemInfo* info);
     [LibraryImport(Library, EntryPoint = "domleaf_storage_item_retain")]
@@ -73,15 +78,31 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "domleaf_storage_item_release")]
     internal static partial void ItemRelease(nint item);
     [LibraryImport(Library, EntryPoint = "domleaf_storage_open")]
-    internal static partial uint StorageOpen(nint engine, ItemHandle item, uint mode, NativeCompletion callback, ulong* id);
+    internal static partial uint StorageOpen(
+        nint engine,
+        ItemHandle item,
+        uint mode,
+        NativeCompletion callback,
+        ulong* id);
     [LibraryImport(Library, EntryPoint = "domleaf_stream_retain")]
     internal static partial void StreamRetain(nint stream);
     [LibraryImport(Library, EntryPoint = "domleaf_stream_release")]
     internal static partial void StreamRelease(nint stream);
     [LibraryImport(Library, EntryPoint = "domleaf_stream_io")]
-    internal static partial uint StreamIo(StreamHandle stream, StreamOperationKind kind, byte* data, nuint length, nuint* count);
+    internal static partial uint StreamIo(
+        StreamHandle stream,
+        StreamOperationKind kind,
+        byte* data,
+        nuint length,
+        nuint* count);
     [LibraryImport(Library, EntryPoint = "domleaf_stream_submit")]
-    internal static partial uint StreamSubmit(StreamHandle stream, StreamOperationKind kind, byte* data, nuint length, NativeCompletion callbacks, nint* operation);
+    internal static partial uint StreamSubmit(
+        StreamHandle stream,
+        StreamOperationKind kind,
+        byte* data,
+        nuint length,
+        NativeCompletion callbacks,
+        nint* operation);
     [LibraryImport(Library, EntryPoint = "domleaf_stream_operation_cancel")]
     internal static partial void IoCancel(nint operation);
     [LibraryImport(Library, EntryPoint = "domleaf_stream_operation_release")]
@@ -98,8 +119,16 @@ internal unsafe partial class NativeCore
             value => new StorageStream(new StreamHandle((nint)value), mode != 0), token);
     }
 
-    internal Task<IReadOnlyList<T>> PickItems<T>(Window window, uint kind, string? title, bool multiple,
-        IStorageFolder? folder, IReadOnlyList<FileTypeFilter> filters, string? filename, string? extension, bool overwrite,
+    internal Task<IReadOnlyList<T>> PickItems<T>(
+        Window window,
+        uint kind,
+        string? title,
+        bool multiple,
+        IStorageFolder? folder,
+        IReadOnlyList<FileTypeFilter> filters,
+        string? filename,
+        string? extension,
+        bool overwrite,
         CancellationToken token) where T : IStorageItem
     {
         ArgumentNullException.ThrowIfNull(filters);

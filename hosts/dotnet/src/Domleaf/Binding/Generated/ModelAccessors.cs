@@ -3,7 +3,7 @@ using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
-namespace Domleaf.Binding;
+namespace Domleaf.Binding.Generated;
 
 /// <summary>
 /// Registers model accessors supplied by generated code.

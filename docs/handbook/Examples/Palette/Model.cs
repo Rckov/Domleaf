@@ -4,7 +4,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Domleaf.Handbook;
 
 [BindableModel]
-internal record Palette(string Name, string Paper, string Ink, string Accent);
+internal record Palette(
+    string Name,
+    string Paper,
+    string Ink,
+    string Accent);
 
 [BindableModel]
 internal partial class PaletteModel : ObservableObject

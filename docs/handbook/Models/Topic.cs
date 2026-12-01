@@ -6,7 +6,11 @@ namespace Domleaf.Handbook.Models;
 
 [BindableModel]
 internal class Topic(
-    UiText ui, string key, string groupKey, string api, string keywords,
+    UiText ui,
+    string key,
+    string groupKey,
+    string api,
+    string keywords,
     string? fragmentStart = null) : ObservableObject
 {
     private readonly string _searchText = $"{key} {api} {keywords} " + string.Join(" ",

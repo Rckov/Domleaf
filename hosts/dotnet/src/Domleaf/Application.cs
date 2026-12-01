@@ -317,7 +317,13 @@ public sealed class Application : IDisposable
         return _components.TryGetValue(tag, out Func<ComponentContext, object>? factory) ? factory(context) : null;
     }
 
-    internal void OnWindowEvent(ulong id, uint kind, string detail, Size size, WindowState state, ulong ticket)
+    internal void OnWindowEvent(
+        ulong id,
+        uint kind,
+        string detail,
+        Size size,
+        WindowState state,
+        ulong ticket)
     {
         if (!_windows.TryGetValue(id, out Window? window))
         {

@@ -221,7 +221,7 @@ indent_size = 4
 insert_final_newline = false
 trim_trailing_whitespace = true
 
-[*.rs]
+[vendor/**/*.rs]
 insert_final_newline = true
 
 # javac treats a leading BOM as an illegal source character.
