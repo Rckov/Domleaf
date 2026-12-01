@@ -612,18 +612,19 @@ impl DocumentMutator<'_> {
     pub fn remove_and_drop_all_children(&mut self, node_id: NodeId) {
         let parent = &mut self.doc.nodes[node_id];
         let parent_is_in_doc = parent.flags.is_in_document();
-        let children = mem::take(&mut parent.children);
-        self.mutations_occurred |= parent_is_in_doc && !children.is_empty();
-        self.doc.radio_groups_dirty |= parent_is_in_doc && !children.is_empty();
+        self.mutations_occurred |= parent_is_in_doc && !parent.children.is_empty();
+        self.doc.radio_groups_dirty |= parent_is_in_doc && !parent.children.is_empty();
+
+        while let Some(&child_id) = self.doc.nodes[node_id].children.last() {
+            self.process_removed_subtree(child_id);
+            self.doc.nodes[node_id].children.pop();
+            let _ = self.doc.drop_node_ignoring_parent(child_id);
+        }
 
         if parent_is_in_doc {
             self.restyle_for_child_list_change(node_id, 0..0);
         }
 
-        for child_id in children {
-            self.process_removed_subtree(child_id);
-            let _ = self.doc.drop_node_ignoring_parent(child_id);
-        }
         self.maybe_record_node(node_id);
     }
 

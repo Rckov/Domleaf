@@ -490,6 +490,42 @@ mod tests {
     }
 
     #[test]
+    fn replacing_children_preserves_focus_navigation() {
+        let markup = "<button id='before'></button><div id='group'><button id='a'></button><p><button id='b'></button></p><button id='c'></button></div><button id='after'></button>";
+        for target in ["#a", "#b", "#c", "#before"] {
+            for replacement in ["new", ""] {
+                for resume in [false, true] {
+                    let mut page = Page::new(1, markup, "memory:/focus.html", Arc::new(Loader::default()), Rc::new(UnboundHost), None);
+                    page.html.resolve(0.0);
+                    let (mut before, mut after) = (0, 0);
+                    page.update_dom(|dom| {
+                        let focused = dom.query(0, target, true).unwrap()[0];
+                        dom.focus(focused).unwrap();
+                        if resume && target != "#before" { dom.remove(focused).unwrap(); }
+                        let group = dom.query(0, "#group", true).unwrap()[0];
+                        dom.set_text(group, replacement).unwrap();
+                        assert_eq!(dom.text(group).unwrap(), replacement);
+                        assert!(dom.query(0, "#a,#b,#c", false).unwrap().is_empty());
+                        before = dom.query(0, "#before", true).unwrap()[0];
+                        after = dom.query(0, "#after", true).unwrap()[0];
+                    });
+                    for removed in ["a", "b", "c"] {
+                        assert!(page.html.get_element_by_id(removed).is_none());
+                    }
+                    let expected = if target == "#before" { blitz_dom::NodeId::from_u64(before) }
+                        else { page.html.try_root_element().unwrap().id };
+                    assert_eq!(page.html.get_focussed_node_id(), Some(expected));
+                    if target != "#before" && replacement.is_empty() {
+                        assert_eq!(page.html.focus_prev_node(), Some(blitz_dom::NodeId::from_u64(before)));
+                    }
+                    assert_eq!(page.html.focus_next_node(), Some(blitz_dom::NodeId::from_u64(after)));
+                    assert_eq!(page.html.focus_prev_node(), Some(blitz_dom::NodeId::from_u64(before)));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn dom_callback_panic_preserves_pending_resource_requests() {
         let loader = Arc::new(Loader::default());
         let mut page = Page::new(
