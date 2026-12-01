@@ -1,5 +1,4 @@
 ﻿using Domleaf.Binding;
-using Domleaf.Windowing;
 using Domleaf.Handbook.Localization;
 
 namespace Domleaf.Handbook.Models;

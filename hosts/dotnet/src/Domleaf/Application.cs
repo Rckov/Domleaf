@@ -1,11 +1,9 @@
 ﻿using Domleaf.Windowing;
-using Domleaf.Dom;
 using Domleaf.Resources;
 using Domleaf.Threading;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
-using System.Text;
 using Domleaf.Binding;
 using Domleaf.Interop;
 

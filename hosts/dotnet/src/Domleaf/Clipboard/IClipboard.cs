@@ -1,5 +1,4 @@
-﻿using Domleaf.Windowing;
-namespace Domleaf.Clipboard;
+﻿namespace Domleaf.Clipboard;
 
 /// <summary>
 /// Plain text on the system clipboard associated with an open window. Calling from another thread or while the window is closed throws

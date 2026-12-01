@@ -1,8 +1,6 @@
 ﻿using Domleaf.Windowing;
 using System.Text;
 
-using System.Text.Unicode;
-
 namespace Domleaf.Interop;
 
 internal sealed unsafe partial class NativeCore : IDisposable

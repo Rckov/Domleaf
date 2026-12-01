@@ -1,8 +1,4 @@
-﻿using Domleaf.Windowing;
-using Domleaf.Dom;
-using Domleaf.Resources;
-using Domleaf.Threading;
-using Domleaf.Handbook.Localization;
+﻿using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;
 
 namespace Domleaf.Handbook.Services;
