@@ -583,6 +583,10 @@ Window Application::open_window(WindowOptions options) {
     if (options.page.empty()) throw Error(ErrorCode::invalid_argument, "A window needs a page.");
     if (options.owner && (&options.owner->application() != this || options.owner->lifecycle() != WindowLifecycle::open))
         throw Error(ErrorCode::invalid_state, "The owner must be open in this application.");
+    if (options.chrome != WindowChrome::native && options.chrome != WindowChrome::custom)
+        throw Error(ErrorCode::invalid_argument, "Unknown window chrome.");
+    if (options.initial_state != WindowState::normal && options.initial_state != WindowState::minimized && options.initial_state != WindowState::maximized)
+        throw Error(ErrorCode::invalid_argument, "Unknown initial window state.");
     auto record = std::make_shared<Window::Data>();
     record->app = this;
     record->runtime = host.operation_owner;
@@ -982,7 +986,10 @@ void Application::run() {
     for (auto& [_, record] : host.windows) {
         if (record->decision) record->decision->active = false;
         record->lifecycle = WindowLifecycle::closed;
-        if (record->ever_opened) record->closed.fire();
+        if (record->ever_opened) {
+            try { record->closed.fire(); }
+            catch (...) { if (!host.failure) host.failure = std::current_exception(); }
+        }
     }
     host.windows.clear();
     if (host.failure) {
