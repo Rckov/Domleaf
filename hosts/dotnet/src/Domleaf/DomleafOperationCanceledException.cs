@@ -3,7 +3,7 @@
 namespace Domleaf;
 
 /// <summary>
-/// Identifies what canceled an accepted operation.
+/// Identifies what canceled an operation.
 /// </summary>
 public enum CancellationReason : uint
 {
@@ -24,7 +24,7 @@ public enum CancellationReason : uint
 }
 
 /// <summary>
-/// Reports why an accepted SDK operation was canceled.
+/// Reports why an SDK operation was canceled.
 /// </summary>
 public sealed class DomleafOperationCanceledException : OperationCanceledException
 {
@@ -32,7 +32,7 @@ public sealed class DomleafOperationCanceledException : OperationCanceledExcepti
         : base($"Domleaf operation canceled ({reason}).", token) => Reason = reason;
 
     /// <summary>
-    /// Cause of cancellation reported by the engine.
+    /// Cause of cancellation.
     /// </summary>
     public CancellationReason Reason { get; }
 

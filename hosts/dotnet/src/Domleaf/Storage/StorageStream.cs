@@ -104,7 +104,7 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
     {
         if (token.IsCancellationRequested)
         {
-            return Task.FromCanceled<int>(token);
+            return DomleafOperationCanceledException.CanceledTask<int>(new DomleafOperationCanceledException(CancellationReason.Requested, token));
         }
 
         var io = new Io(destination, token);
