@@ -70,10 +70,91 @@ static void released(void *context) {
     if (probe->releases++ || probe->calls != 1 || GetCurrentThreadId() != probe->thread) abort();
 }
 
+typedef struct DeferredDocument {
+    Domleaf *engine;
+    uint64_t owner, child, close_id, dom_id;
+    unsigned opened, decision, dom, close_releases, dom_releases;
+} DeferredDocument;
+
+static DomleafStringView page_uri(void) {
+    static const uint8_t uri[] = "memory:/deferred.html";
+    return (DomleafStringView){uri, sizeof(uri) - 1};
+}
+
+static uint8_t load_page(void *ctx, DomleafStringView uri, DomleafStringView *bytes, uint8_t *found) {
+    static const uint8_t html[] = "<body><button>Child</button></body>";
+    *bytes = (DomleafStringView){html, sizeof(html) - 1};
+    *found = 1;
+    return 1;
+}
+
+static void deferred_complete(void *ctx, uint64_t id, const DomleafOperationResult *result) {
+    DeferredDocument *probe = ctx;
+    if (result->outcome != DOMLEAF_OPERATION_SUCCEEDED || !result->value) abort();
+    if (id == probe->close_id) {
+        if (*(const uint8_t*)result->value || probe->decision++) abort();
+    } else {
+        if (id != probe->dom_id || probe->opened != 1 || probe->dom++) abort();
+        static const uint8_t button[] = "button";
+        DomleafNodes nodes = {0};
+        if (domleaf_dom_query((DomleafDocument*)result->value, 0, (DomleafStringView){button, sizeof(button)-1}, 1, &nodes)
+            || nodes.length != 1) abort();
+        domleaf_nodes_free(nodes);
+        if (domleaf_operation_cancel(probe->engine, id) || domleaf_quit(probe->engine)) abort();
+    }
+}
+
+static void decision_release(void *ctx) {
+    DeferredDocument *probe = ctx;
+    if (probe->decision != 1 || probe->close_releases++ || domleaf_operation_cancel(probe->engine, probe->close_id)) abort();
+}
+
+static void document_release(void *ctx) {
+    DeferredDocument *probe = ctx;
+    if (probe->dom != 1 || probe->dom_releases++ || domleaf_operation_cancel(probe->engine, probe->dom_id)) abort();
+}
+
+static void deferred_event(void *ctx, uint64_t window, uint32_t kind, DomleafStringView detail,
+    double width, double height, uint32_t state, uint64_t ticket) {
+    DeferredDocument *probe = ctx;
+    if (kind == DOMLEAF_WINDOW_OPENED && window == probe->owner) {
+        DomleafCompletion close = {probe, deferred_complete, decision_release};
+        DomleafCompletion dom = {probe, deferred_complete, document_release};
+        DomleafWindowOptions options = domleaf_window_options_init();
+        options.owner = window;
+        if (domleaf_window_request_close(probe->engine, window, close, &probe->close_id) ||
+            domleaf_window_open(probe->engine, page_uri(), 0, &options, &probe->child) ||
+            domleaf_window_update_dom(probe->engine, probe->child, dom, &probe->dom_id)) abort();
+    } else if (kind == DOMLEAF_WINDOW_CLOSING) {
+        if (domleaf_window_vote(probe->engine, window, ticket, 0)) abort();
+    } else if (kind == DOMLEAF_WINDOW_OPENED && window == probe->child) {
+        ++probe->opened;
+    }
+}
+
+static int deferred_document(void) {
+    DeferredDocument probe = {0};
+    DomleafHostCallbacks callbacks = host;
+    callbacks.user_data = &probe;
+    callbacks.load_resource = load_page;
+    callbacks.window_event = deferred_event;
+    DomleafWindowOptions options = domleaf_window_options_init();
+    if (domleaf_new(&callbacks, &probe.engine) ||
+        domleaf_window_open(probe.engine, page_uri(), 0, &options, &probe.owner) ||
+        domleaf_run(probe.engine) || domleaf_free(probe.engine)) return 1;
+    return !(probe.decision == 1 && probe.dom == 1 && probe.opened == 1 && probe.close_releases == 1 && probe.dom_releases == 1);
+}
+
 int main(int argc, char **argv) {
-    if (argc > 2 || (argc == 2 && strcmp(argv[1], "dispose") != 0)) return 1;
+    if (argc > 2) return 1;
     if (domleaf_abi_version() != DOMLEAF_ABI_VERSION) return 1;
     if (FAILED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED))) return 2;
+    if (argc == 2 && strcmp(argv[1], "deferred") == 0) {
+        int status = deferred_document();
+        CoUninitialize();
+        return status;
+    }
+    if (argc == 2 && strcmp(argv[1], "dispose") != 0) return 1;
     Domleaf *engine = NULL;
     if (domleaf_new(&host, &engine)) return 3;
     int dispose = argc == 2;

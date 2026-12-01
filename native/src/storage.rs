@@ -185,6 +185,26 @@ fn verify_create_cancellation(shared: &Arc<Shared>) {
         assert!(Instant::now() < limit);
         std::thread::yield_now();
     }
+    terminal.fill(0);
+    let pending = item.submit_open(shared, 0, callbacks).unwrap_or_else(|error| panic!("{}", error.message));
+    let queued = Stream::new(std::fs::File::open(&path).unwrap(), false, Arc::new(path.clone()))
+        .unwrap_or_else(|error| panic!("{}", error.message));
+    let late = Stream::new(std::fs::File::open(&path).unwrap(), false, Arc::new(path.clone()))
+        .unwrap_or_else(|error| panic!("{}", error.message));
+    let queued_ref = Arc::downgrade(&queued);
+    let late_ref = Arc::downgrade(&late);
+    shared.stream_opened(pending, Ok(queued));
+    shared.stop();
+    shared.cancel_pending();
+    shared.stream_opened(pending, Ok(late));
+    shared.finish_stream_opens();
+    assert!(queued_ref.upgrade().is_none() && late_ref.upgrade().is_none());
+    assert_eq!(terminal, [1, 3, 2, 1]);
+    let limit = Instant::now() + Duration::from_secs(10);
+    while std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).is_err() {
+        assert!(Instant::now() < limit);
+        std::thread::yield_now();
+    }
     std::fs::remove_file(path).unwrap();
 }
 

@@ -212,19 +212,7 @@ impl App {
                         };
                         self.shared.finish_operation(id, Ok(std::ptr::from_ref(&snapshot).cast()));
                     }
-                    Some(Work::Dom { owner }) => {
-                        let shared = Arc::clone(&self.shared);
-                        let window = self.windows.iter().find_map(|(window, state)| (state.id == owner).then_some(*window));
-                        if let Some(view) = window.and_then(|window| self.shell.windows.get_mut(&window)) {
-                            view.poll();
-                            view.downcast_doc_mut::<Page>().update_dom(|document| {
-                                crate::dom::with_document(document, |document| shared.finish_operation(id, Ok(document.cast())));
-                            });
-                            view.poll();
-                        } else {
-                            shared.close_owner(owner);
-                        }
-                    }
+                    Some(Work::Dom { owner }) => self.update_document(owner, id),
                     Some(Work::Clipboard { owner, text }) => self.clipboard(id, owner, text),
                     None => {}
                 },
@@ -300,6 +288,20 @@ impl App {
         }
     }
 
+    fn update_document(&mut self, owner: u64, id: u64) {
+        let shared = &self.shared;
+        let window = self.windows.iter().find_map(|(window, state)| (state.id == owner).then_some(*window));
+        if let Some(view) = window.and_then(|window| self.shell.windows.get_mut(&window)) {
+            view.poll();
+            view.downcast_doc_mut::<Page>().update_dom(|document| {
+                crate::dom::with_document(document, |document| shared.finish_operation(id, Ok(document.cast())));
+            });
+            view.poll();
+        } else {
+            shared.close_owner(owner);
+        }
+    }
+
     fn open(
         &mut self,
         event_loop: &dyn ActiveEventLoop,
@@ -370,9 +372,14 @@ impl App {
             },
         );
         self.shell.windows.insert(window, view);
-        self.shared.opened(id);
+        let waiting = self.shared.opened(id);
         self.window_event_notification(id, 1, "");
         self.shared.opening_result(id, crate::runtime::OpeningResult::Open);
+        for operation in waiting {
+            if matches!(self.shared.start_operation(operation), Some(Work::Dom { .. })) {
+                self.update_document(id, operation);
+            }
+        }
     }
 
     fn resizes(&mut self, window: WindowId, event: &WindowEvent) -> bool {

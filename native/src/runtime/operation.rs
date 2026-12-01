@@ -89,6 +89,7 @@ pub(crate) struct Operation {
     work: Option<Work>,
     owner: Option<u64>,
     canceled: Option<CancellationReason>,
+    waiting_for_document: bool,
 }
 
 unsafe impl Send for Operation {}
@@ -139,13 +140,27 @@ impl Operations {
             Work::Pick { owner, .. } => Some(*owner),
             Work::Message { owner, .. } | Work::Clipboard { owner, .. } | Work::Dom { owner } => Some(*owner),
         };
-        self.entries.insert(id, Operation { context: callbacks.context, complete, release, work: Some(work), owner, canceled: None });
+        self.entries.insert(id, Operation { context: callbacks.context, complete, release, work: Some(work), owner, canceled: None, waiting_for_document: false });
         self.last = id;
         Ok(id)
     }
 
     pub(super) fn can_deliver(&self, id: u64) -> bool {
         self.entries.get(&id).is_some_and(|entry| entry.canceled.is_none())
+    }
+
+    pub(super) fn waiting_for_document(&self, owner: u64) -> Vec<u64> {
+        self.entries.iter().filter_map(|(&id, entry)|
+            (entry.waiting_for_document && entry.owner == Some(owner)).then_some(id)).collect()
+    }
+
+    pub(super) fn start_unless_opening(&mut self, id: u64, opening: impl FnOnce(u64) -> bool) -> Option<Work> {
+        let entry = self.entries.get_mut(&id)?;
+        if let Some(Work::Dom { owner }) = entry.work && opening(owner) {
+            entry.waiting_for_document = true;
+            return None;
+        }
+        self.start(id)
     }
 
     pub(super) fn start(&mut self, id: u64) -> Option<Work> {
@@ -168,8 +183,7 @@ impl Operations {
         self.entries.remove(&id)
     }
 
-    pub(super) fn shutdown(&mut self) -> BTreeMap<u64, Operation> {
-        self.stop();
+    pub(super) fn take_all(&mut self) -> BTreeMap<u64, Operation> {
         std::mem::take(&mut self.entries)
     }
 

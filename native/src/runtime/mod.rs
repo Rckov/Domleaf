@@ -84,6 +84,12 @@ struct RequestQueue {
 pub(crate) enum OpeningResult { Open, Canceled(CancellationReason), Failed(String) }
 
 impl RequestQueue {
+    fn stop(&mut self) -> Vec<(u64, Result<std::sync::Arc<crate::storage::Stream>, CallError>)> {
+        self.stopping = true;
+        self.operations.stop();
+        std::mem::take(&mut self.opened_streams)
+    }
+
     fn ensure_active(&self) -> Result<(), CallError> {
         if self.stopping {
             return Err(CallError {
@@ -202,7 +208,9 @@ impl Shared {
     }
 
     pub(crate) fn start_operation(&self, id: u64) -> Option<Work> {
-        self.queue.lock().unwrap_or_else(PoisonError::into_inner).operations.start(id)
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        let RequestQueue { operations, opening_windows, .. } = &mut *queue;
+        operations.start_unless_opening(id, |owner| opening_windows.contains_key(&owner))
     }
 
     pub(crate) fn finish_operation(&self, id: u64, value: Result<*const std::ffi::c_void, &str>) {
@@ -243,14 +251,19 @@ impl Shared {
     }
 
     pub(crate) fn cancel_pending(&self) {
-        let entries = self.queue.lock().unwrap_or_else(PoisonError::into_inner).operations.shutdown();
+        let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
+        let streams = queue.stop();
+        let entries = queue.operations.take_all();
+        drop(queue);
+        drop(streams);
         for (id, entry) in entries { entry.finish(id, Ok(std::ptr::null())); }
     }
 
-    pub(crate) fn opened(&self, owner: u64) {
+    pub(crate) fn opened(&self, owner: u64) -> Vec<u64> {
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
         queue.opening_windows.remove(&owner);
         queue.open_windows.insert(owner);
+        queue.operations.waiting_for_document(owner)
     }
 
     pub(crate) fn close_owner(&self, owner: u64) {
@@ -365,18 +378,18 @@ impl Shared {
 
     pub(crate) fn stop_if_idle(&self) -> bool {
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
-        if queue.pending.is_empty() {
-            queue.stopping = true;
-            queue.operations.stop();
-        }
-        queue.stopping
+        if !queue.pending.is_empty() { return queue.stopping; }
+        let streams = queue.stop();
+        drop(queue);
+        drop(streams);
+        true
     }
 
     pub(crate) fn stop(&self) {
         let mut queue = self.queue.lock().unwrap_or_else(PoisonError::into_inner);
-        queue.stopping = true;
-        queue.operations.stop();
+        let streams = queue.stop();
         drop(queue);
+        drop(streams);
         self.proxy.wake_up();
     }
 
