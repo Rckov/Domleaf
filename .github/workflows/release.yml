@@ -1,153 +1,53 @@
 ﻿name: Release
 on:
-  push:
-    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: SDK version (for example, 0.4.2)
+        required: true
+        type: string
+
 permissions:
-  contents: read
-concurrency:
-  group: domleaf-release
+  contents: write
+  pull-requests: read
+
 jobs:
-  build:
+  release:
     runs-on: windows-2025-vs2026
-    timeout-minutes: 45
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    env:
+      RELEASE_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: |
             10.0.x
             11.0.x
-      - name: Check release version
-        id: version
-        run: |
-          [xml] $props = Get-Content hosts/dotnet/Directory.Build.props -Raw
-          $version = [string] $props.Project.PropertyGroup.Version
-          if ($version -notmatch '^\d+\.\d+\.\d+$' -or $env:GITHUB_REF_NAME -cne "v$version") {
-              throw 'The tag must match the package version.'
-          }
-          "version=$version" >> $env:GITHUB_OUTPUT
-          "image=$env:ImageVersion" >> $env:GITHUB_OUTPUT
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/release
-          key: cargo-${{ runner.os }}-${{ steps.version.outputs.image }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', '**/Cargo.toml', '.cargo/config.toml') }}-${{ github.sha }}
-          restore-keys: cargo-${{ runner.os }}-${{ steps.version.outputs.image }}-
-      - name: Build native SDK and collect licenses
+
+      - name: Build release files
+        shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          cargo build --locked --release --package domleaf-native
-          $archive = "$env:RUNNER_TEMP/cargo-about.tar.gz"
-          Invoke-WebRequest 'https://github.com/EmbarkStudios/cargo-about/releases/download/0.9.3/cargo-about-0.9.3-x86_64-pc-windows-msvc.tar.gz' -OutFile $archive
-          if ((Get-FileHash $archive).Hash -ine '9e2942533ef1c592c4a70bdb384cae1550a3f5fc9ae40379b6662e3d2f16fe02') {
-              throw 'cargo-about checksum mismatch.'
-          }
-          tar -xzf $archive -C $env:RUNNER_TEMP
-          & "$env:RUNNER_TEMP/cargo-about-0.9.3-x86_64-pc-windows-msvc/cargo-about.exe" generate --locked --fail --manifest-path native/Cargo.toml --config native/about.toml --output-file target/release/THIRD-PARTY-LICENSES.txt native/licenses.hbs
-      - name: Build C++ host
-        run: cargo xtask build cpp
-      - name: Pack SDKs and templates
-        run: ./distribution/pack.ps1 -NativeDirectory target/release -OutputDirectory artifacts/packages
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: packages
-          path: artifacts/packages/*
-          if-no-files-found: error
-          retention-days: 90
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object name -eq 'domleaf-native').version
+          if ($env:RELEASE_VERSION -cne $version) { throw "This commit builds SDK $version." }
+          $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          ./.github/build-release.ps1
 
-  draft:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: packages
-          path: packages
-      - name: Create draft release with SDK archives
+      - name: Publish GitHub release
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" --draft --verify-tag --title "Domleaf $TAG" --notes "Windows x64 SDKs and application templates for .NET and C++." packages/*.zip packages/SHA256SUMS.txt
-
-  nuget:
-    name: Publish ${{ matrix.package }}
-    needs: [build, draft]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      id-token: write
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [Domleaf, Domleaf.Templates]
-    steps:
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: packages
-          path: packages
-      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
-        id: nuget
-        with:
-          user: Rckov
-      - name: Push package
-        env:
-          PACKAGE: ${{ matrix.package }}
-          VERSION: ${{ needs.build.outputs.version }}
-          NUGET_API_KEY: ${{ steps.nuget.outputs.NUGET_API_KEY }}
-        run: dotnet nuget push "packages/$PACKAGE.$VERSION.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
-
-  publish:
-    needs: [build, nuget]
-    runs-on: windows-2025-vs2026
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: packages
-          path: packages
-      - name: Publish release and verify public packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.build.outputs.version }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
-          $version = $env:VERSION
-          gh release edit "v$version" --draft=false
-          gh release download "v$version" --dir public
-          foreach ($file in Get-ChildItem public) {
-              if ((Get-FileHash $file.FullName).Hash -cne (Get-FileHash "packages/$($file.Name)").Hash) {
-                  throw "Public file differs from the package: $($file.Name)"
-              }
+          $tag = "v$env:RELEASE_VERSION"
+          $banner = "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/docs/assets/domleaf-header.png"
+          if ((git tag --list $tag) -and (git rev-list -1 $tag) -ne $env:GITHUB_SHA) {
+            throw "Tag $tag already points to another commit."
           }
-          foreach ($id in @('Domleaf', 'Domleaf.Templates')) {
-              $url = "https://api.nuget.org/v3-flatcontainer/$($id.ToLowerInvariant())/$version/$($id.ToLowerInvariant()).$version.nupkg"
-              $deadline = (Get-Date).AddMinutes(15)
-              do {
-                  $response = Invoke-WebRequest $url -SkipHttpErrorCheck
-                  if ($response.StatusCode -eq 200) { break }
-                  if ($response.StatusCode -ne 404 -or (Get-Date) -ge $deadline) { throw "NuGet ingestion failed: HTTP $($response.StatusCode)" }
-                  Start-Sleep -Seconds 15
-              } while ($true)
-              $path = "public/$id.$version.nupkg"
-              [IO.File]::WriteAllBytes($path, $response.Content)
-              dotnet nuget verify $path --all
-          }
+          gh release create $tag --target $env:GITHUB_SHA --title "Domleaf $tag" --generate-notes --notes "![Domleaf]($banner)" `
+            target/Domleaf.dll target/Domleaf.Host.Cpp.zip target/Domleaf.Host.Dotnet.zip target/Handbook.zip
