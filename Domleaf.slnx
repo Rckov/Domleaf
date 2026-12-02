@@ -13,8 +13,6 @@
   </Folder>
   <Folder Name="/native/">
     <File Path="native/Cargo.toml" />
-    <File Path="native/about.toml" />
-    <File Path="native/licenses.hbs" />
   </Folder>
   <Folder Name="/native/include/">
     <File Path="native/include/domleaf.h" />

@@ -12,17 +12,14 @@
     <RepositoryUrl>https://github.com/Rckov/Domleaf</RepositoryUrl>
     <FirstTargetFramework>$(TargetFrameworks.Split(';')[0])</FirstTargetFramework>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackModelGenerator</TargetsForTfmSpecificContentInPackage>
-    <NativeReleaseDirectory>$(MSBuildThisFileDirectory)../../../../target/release</NativeReleaseDirectory>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Domleaf.Generators/Domleaf.Generators.csproj"
                       OutputItemType="DomleafGenerator"
                       ReferenceOutputAssembly="false"
                       PrivateAssets="all" />
-    <None Include="$(NativeReleaseDirectory)/Domleaf.dll"
+    <None Include="../../../../target/release/Domleaf.dll"
           Pack="true" PackagePath="runtimes/win-x64/native/" />
-    <None Include="$(NativeReleaseDirectory)/THIRD-PARTY-LICENSES.txt"
-          Pack="true" PackagePath="/" />
     <None Include="../../../../LICENSE" Pack="true" PackagePath="/" />
   </ItemGroup>
   <Target Name="PackModelGenerator" DependsOnTargets="ResolveProjectReferences"
