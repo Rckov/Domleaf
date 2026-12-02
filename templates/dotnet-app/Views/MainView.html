@@ -3,23 +3,12 @@
     <head>
         <meta charset="utf-8">
         <link rel="stylesheet" href="MainView.css">
-        <link rel="component" href="FolderResults.html">
     </head>
     <body>
         <main>
-            <h1>Folder browser</h1>
-            <label for="folder">Folder</label>
-            <input id="folder" type="text" bind:value="Folder">
-            <button on:click="LoadFiles">Load files</button>
-            <button on:click="ChooseFolder">Choose folder</button>
-            <button on:click="OpenDocument">Open file</button>
-            <button on:click="SaveCopy">Save a copy</button>
-            <button on:click="RevealDocument">Show in folder</button>
-            <button on:click="OpenWebsite">Open example.org</button>
-            <button on:click="CopyStatus">Copy status</button>
-            <button on:click="ReadClipboard">Read clipboard</button>
-            <p role="status">{Status}</p>
-            <folder-results></folder-results>
+            <h1>Domleaf App</h1>
+            <p>Count: {Count}</p>
+            <button on:click="Increment">Increment</button>
         </main>
     </body>
 </html>

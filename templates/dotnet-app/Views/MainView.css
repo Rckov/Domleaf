@@ -1,87 +1,16 @@
-﻿html,
-body {
-    margin: 0;
-    height: 100%;
-}
-
-body {
-    color: #20262e;
+﻿body {
+    margin: 24px;
     background: #f5f6f8;
-    font: 16px "Segoe UI", sans-serif;
-}
-
-main {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    box-sizing: border-box;
-    height: 100%;
-    min-width: 0;
-    gap: 8px;
-    padding: 32px;
+    color: #20262e;
+    font: 18px "Segoe UI", sans-serif;
 }
 
 h1 {
-    margin: 0 0 16px;
-    font-size: 28px;
-    font-weight: 600;
-}
-
-input {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    padding: 8px 10px;
-    border: 1px solid #9aa4af;
-    border-radius: 6px;
-    background: #fff;
-    font: inherit;
-}
-
-input:focus {
-    outline: 2px solid #0f62d6;
-    outline-offset: 2px;
-}
-button {
-    align-self: flex-start;
-    padding: 8px 14px;
-    font: inherit;
-}
-
-button:disabled {
-    color: #697581;
-}
-
-p {
     margin: 0;
+    font-size: 28px;
 }
 
-folder-results {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-    gap: 8px;
-}
-
-list-box {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    border: 1px solid #9aa4af;
-    background: #fff;
-}
-
-list-box:focus {
-    outline: 2px solid #0f62d6;
-}
-
-list-item {
-    white-space: nowrap;
-}
-
-.selection {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
+button {
+    cursor: pointer;
+    padding: 6px 16px;
 }

@@ -62,6 +62,10 @@
     <ClInclude Include="include\domleaf\detail\property_value.hpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Target Name="RequireDomleafEngine" BeforeTargets="PrepareForBuild">
+    <Error Condition="!Exists('$(DomleafNativeDir)\Domleaf.dll') Or !Exists('$(DomleafNativeDir)\Domleaf.dll.lib')"
+           Text="Missing Domleaf.dll or Domleaf.dll.lib in $(DomleafNativeDir). Build domleaf-native first." />
+  </Target>
   <Target Name="CopyDomleafEngine" AfterTargets="Build">
     <Copy SourceFiles="$(DomleafNativeDir)\Domleaf.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>

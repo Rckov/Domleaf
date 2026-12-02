@@ -55,11 +55,9 @@ target_include_directories(domleaf_cpp
     PRIVATE "${domleaf_native_include}")
 target_link_libraries(domleaf_cpp
     PUBLIC "$<BUILD_INTERFACE:domleaf_native>" "$<INSTALL_INTERFACE:Domleaf::Native>")
-if(WIN32)
-    target_sources(domleaf_cpp PRIVATE src/platform/windows/bootstrap.cpp)
-    target_link_libraries(domleaf_cpp PRIVATE ole32 delayimp)
-    target_link_options(domleaf_cpp PRIVATE /DELAYLOAD:Domleaf.dll)
-endif()
+target_sources(domleaf_cpp PRIVATE src/platform/windows/bootstrap.cpp)
+target_link_libraries(domleaf_cpp PRIVATE ole32 delayimp)
+target_link_options(domleaf_cpp PRIVATE /DELAYLOAD:Domleaf.dll)
 set_target_properties(domleaf_cpp PROPERTIES EXPORT_NAME Cpp OUTPUT_NAME Domleaf.Host)
 
 option(DOMLEAF_BUILD_TESTS "Build the Windows host and ABI integration tests" OFF)
@@ -83,7 +81,7 @@ install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 install(FILES "${domleaf_native_include}/domleaf.h" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 install(IMPORTED_RUNTIME_ARTIFACTS domleaf_native RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES "${domleaf_import_library}" DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-install(FILES "${DOMLEAF_ROOT}/LICENSE" "${DOMLEAF_ROOT}/NOTICE"
+install(FILES "${DOMLEAF_ROOT}/LICENSE"
     "${domleaf_licenses}" DESTINATION "${domleaf_package_dir}")
 install(EXPORT DomleafTargets NAMESPACE Domleaf:: DESTINATION "${domleaf_package_dir}")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/DomleafConfig.cmake"

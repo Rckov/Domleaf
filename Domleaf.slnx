@@ -63,7 +63,6 @@
   </Folder>
   <Folder Name="/templates/dotnet-app/">
     <File Path="templates/dotnet-app/StarterApp.1.csproj" />
-    <Project Path="templates/dotnet-app/pack/Domleaf.Templates.csproj" />
   </Folder>
   <Folder Name="/templates/dotnet-app/.template.config/">
     <File Path="templates/dotnet-app/.template.config/template.json" />
