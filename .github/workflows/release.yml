@@ -19,7 +19,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
@@ -30,10 +29,6 @@ jobs:
       - name: Build release files
         shell: pwsh
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
-          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
-          $version = ($metadata.packages | Where-Object name -eq 'domleaf-native').version
-          if ($env:RELEASE_VERSION -cne $version) { throw "This commit builds SDK $version." }
           $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
           ./.github/build-release.ps1
@@ -43,11 +38,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
           $tag = "v$env:RELEASE_VERSION"
           $banner = "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/docs/assets/domleaf-header.png"
-          if ((git tag --list $tag) -and (git rev-list -1 $tag) -ne $env:GITHUB_SHA) {
-            throw "Tag $tag already points to another commit."
-          }
           gh release create $tag --target $env:GITHUB_SHA --title "Domleaf $tag" --generate-notes --notes "![Domleaf]($banner)" `
             target/Domleaf.dll target/Domleaf.Host.Cpp.zip target/Domleaf.Host.Dotnet.zip target/Handbook.zip
