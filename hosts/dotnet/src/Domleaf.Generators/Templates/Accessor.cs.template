@@ -33,5 +33,5 @@ file static class {{Accessor}}Registration
 {
     [global::System.Runtime.CompilerServices.ModuleInitializer]
     internal static void Register() =>
-        global::Domleaf.Binding.ModelAccessors.Register<{{ModelType}}>(static model => new {{Accessor}}(model));
+        global::Domleaf.Binding.Generated.ModelAccessors.Register<{{ModelType}}>(static model => new {{Accessor}}(model));
 }

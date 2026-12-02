@@ -150,7 +150,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
                 writeCases.AppendLine($$"""
                                 case {{name}}:
                                 {
-                                    if (!global::Domleaf.Binding.ModelConvert.TryConvert<{{writableType}}>(value, out var converted))
+                                    if (!global::Domleaf.Binding.Generated.ModelConvert.TryConvert<{{writableType}}>(value, out var converted))
                                     {
                                         return false;
                                     }
