@@ -9,13 +9,16 @@
       <Platform>x64</Platform>
     </ProjectConfiguration>
   </ItemGroup>
+
   <PropertyGroup Label="Globals">
     <ProjectGuid>{077BBD1C-819C-492D-AF17-F2C95EF75A7D}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>
     <RootNamespace>DomleafCpp</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
+
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+
   <PropertyGroup Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <PlatformToolset>v145</PlatformToolset>
@@ -23,13 +26,16 @@
     <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
     <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
   </PropertyGroup>
+
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+
   <PropertyGroup>
     <OutDir>$(MSBuildThisFileDirectory)bin\$(Configuration)\$(Platform)\</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)obj\$(Configuration)\$(Platform)\</IntDir>
     <TargetName>Domleaf.Host</TargetName>
-    <DomleafNativeDir Condition="'$(DomleafNativeDir)' == ''">$(MSBuildThisFileDirectory)..\..\target\release</DomleafNativeDir>
+    <DomleafNativeDir Condition="'$(DomleafNativeDir)' == ''">$(DomleafRoot)\target\release</DomleafNativeDir>
   </PropertyGroup>
+
   <ItemDefinitionGroup>
     <ClCompile>
       <LanguageStandard>stdcpp20</LanguageStandard>
@@ -37,35 +43,48 @@
       <ConformanceMode>true</ConformanceMode>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
       <PreprocessorDefinitions>DOMLEAF_HOST_EXPORTS;NOMINMAX;WIN32_LEAN_AND_MEAN;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>include;..\..\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>include;$(DomleafRoot)\native\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <AdditionalDependencies>$(DomleafNativeDir)\Domleaf.dll.lib;ole32.lib;delayimp.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <DelayLoadDLLs>Domleaf.dll;%(DelayLoadDLLs)</DelayLoadDLLs>
     </Link>
   </ItemDefinitionGroup>
+
   <ItemGroup>
-    <ClCompile Include="src\platform\windows\bootstrap.cpp" />
-    <ClInclude Include="src\platform\bootstrap.hpp" />
     <ClCompile Include="src\application.cpp" />
     <ClCompile Include="src\dom.cpp" />
-    <ClInclude Include="src\dom_internal.hpp" />
-    <ClInclude Include="include\domleaf\dom.hpp" />
-    <ClInclude Include="include\domleaf\export.hpp" />
     <ClCompile Include="src\model.cpp" />
     <ClCompile Include="src\observable_model.cpp" />
-    <ClInclude Include="include\domleaf\application.hpp" />
-    <ClInclude Include="include\domleaf\diagnostics.hpp" />
-    <ClInclude Include="include\domleaf\model.hpp" />
-    <ClInclude Include="include\domleaf\window.hpp" />
-    <ClInclude Include="include\domleaf\observable_model.hpp" />
-    <ClInclude Include="include\domleaf\detail\property_value.hpp" />
+    <ClCompile Include="src\platform\windows\bootstrap.cpp" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ClInclude Include="include\domleaf\application.hpp" />
+    <ClInclude Include="include\domleaf\desktop.hpp" />
+    <ClInclude Include="include\domleaf\detail\property_value.hpp" />
+    <ClInclude Include="include\domleaf\diagnostics.hpp" />
+    <ClInclude Include="include\domleaf\dialogs.hpp" />
+    <ClInclude Include="include\domleaf\dispatcher.hpp" />
+    <ClInclude Include="include\domleaf\dom.hpp" />
+    <ClInclude Include="include\domleaf\export.hpp" />
+    <ClInclude Include="include\domleaf\list_model.hpp" />
+    <ClInclude Include="include\domleaf\model.hpp" />
+    <ClInclude Include="include\domleaf\observable_model.hpp" />
+    <ClInclude Include="include\domleaf\operation.hpp" />
+    <ClInclude Include="include\domleaf\storage.hpp" />
+    <ClInclude Include="include\domleaf\window.hpp" />
+    <ClInclude Include="src\dom_internal.hpp" />
+    <ClInclude Include="src\platform\bootstrap.hpp" />
+  </ItemGroup>
+
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+
   <Target Name="RequireDomleafEngine" BeforeTargets="PrepareForBuild">
     <Error Condition="!Exists('$(DomleafNativeDir)\Domleaf.dll') Or !Exists('$(DomleafNativeDir)\Domleaf.dll.lib')"
            Text="Missing Domleaf.dll or Domleaf.dll.lib in $(DomleafNativeDir). Build domleaf-native first." />
   </Target>
+
   <Target Name="CopyDomleafEngine" AfterTargets="Build">
     <Copy SourceFiles="$(DomleafNativeDir)\Domleaf.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
   </Target>

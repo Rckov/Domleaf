@@ -4,6 +4,9 @@
     <AssemblyName>Domleaf.Host</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+
+  <PropertyGroup>
     <PackageId>Domleaf</PackageId>
     <Authors>Rckov</Authors>
     <Description>.NET bindings for Domleaf, a native desktop UI framework using HTML and CSS.</Description>
@@ -12,17 +15,17 @@
     <FirstTargetFramework>$(TargetFrameworks.Split(';')[0])</FirstTargetFramework>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackModelGenerator</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
+
   <ItemGroup>
-    <ProjectReference Include="../Domleaf.Generators/Domleaf.Generators.csproj"
-                      OutputItemType="DomleafGenerator"
-                      ReferenceOutputAssembly="false"
-                      PrivateAssets="all" />
-    <None Include="../../../../target/release/Domleaf.dll"
-          Pack="true" PackagePath="runtimes/win-x64/native/" />
-    <None Include="../../../../LICENSE" Pack="true" PackagePath="/" />
+    <ProjectReference Include="../Domleaf.Generators/Domleaf.Generators.csproj" OutputItemType="DomleafGenerator" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
-  <Target Name="PackModelGenerator" DependsOnTargets="ResolveProjectReferences"
-          Condition="'$(TargetFramework)' == '$(FirstTargetFramework)'">
+
+  <ItemGroup>
+    <None Include="$(DomleafRoot)/target/release/Domleaf.dll" Pack="true" PackagePath="runtimes/win-x64/native/" />
+    <None Include="$(DomleafRoot)/LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+
+  <Target Name="PackModelGenerator" DependsOnTargets="ResolveProjectReferences" Condition="'$(TargetFramework)' == '$(FirstTargetFramework)'">
     <ItemGroup>
       <TfmSpecificPackageFile Include="@(DomleafGenerator)" PackagePath="analyzers/dotnet/cs/" />
     </ItemGroup>

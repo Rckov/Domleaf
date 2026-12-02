@@ -41,7 +41,12 @@ set_target_properties(domleaf_native PROPERTIES
     IMPORTED_LOCATION "${DOMLEAF_NATIVE_DIR}/Domleaf.dll"
     IMPORTED_IMPLIB "${domleaf_import_library}")
 
-add_library(domleaf_cpp SHARED src/application.cpp src/dom.cpp src/model.cpp src/observable_model.cpp)
+add_library(domleaf_cpp SHARED
+    src/application.cpp
+    src/dom.cpp
+    src/model.cpp
+    src/observable_model.cpp
+    src/platform/windows/bootstrap.cpp)
 add_library(Domleaf::Cpp ALIAS domleaf_cpp)
 target_compile_features(domleaf_cpp PUBLIC cxx_std_20)
 target_compile_definitions(domleaf_cpp PRIVATE DOMLEAF_HOST_EXPORTS NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -52,9 +57,8 @@ target_include_directories(domleaf_cpp
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
     PRIVATE "${domleaf_native_include}")
 target_link_libraries(domleaf_cpp
-    PUBLIC "$<BUILD_INTERFACE:domleaf_native>" "$<INSTALL_INTERFACE:Domleaf::Native>")
-target_sources(domleaf_cpp PRIVATE src/platform/windows/bootstrap.cpp)
-target_link_libraries(domleaf_cpp PRIVATE ole32 delayimp)
+    PUBLIC "$<BUILD_INTERFACE:domleaf_native>" "$<INSTALL_INTERFACE:Domleaf::Native>"
+    PRIVATE ole32 delayimp)
 target_link_options(domleaf_cpp PRIVATE /DELAYLOAD:Domleaf.dll)
 set_target_properties(domleaf_cpp PROPERTIES EXPORT_NAME Cpp OUTPUT_NAME Domleaf.Host)
 

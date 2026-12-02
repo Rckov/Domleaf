@@ -1,4 +1,8 @@
 ﻿<Project>
+  <PropertyGroup>
+    <DomleafRoot>$([System.IO.Path]::GetDirectoryName('$(MSBuildThisFileFullPath)'))</DomleafRoot>
+  </PropertyGroup>
+
   <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

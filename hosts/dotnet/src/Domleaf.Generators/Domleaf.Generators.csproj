@@ -6,8 +6,12 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <NoWarn>$(NoWarn);RS2008</NoWarn>
   </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
     <EmbeddedResource Include="Templates/Accessor.cs.template"
                       LogicalName="Domleaf.Generators.Accessor.cs.template"
                       WithCulture="false" />

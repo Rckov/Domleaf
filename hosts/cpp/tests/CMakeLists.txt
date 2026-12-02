@@ -15,8 +15,6 @@ add_test(NAME cpp.window.before_run COMMAND cpp_window before-run)
 
 foreach(mode IN ITEMS defer-veto defer-commit defer-stop defer-direct defer-fail posted-failure closed-failure)
     add_test(NAME cpp.window.${mode} COMMAND cpp_window ${mode})
-    set_tests_properties(cpp.window.${mode} PROPERTIES TIMEOUT 90 ENVIRONMENT_MODIFICATION
-        "PATH=path_list_prepend:$<TARGET_FILE_DIR:domleaf_native>;PATH=path_list_prepend:$<TARGET_FILE_DIR:domleaf_cpp>")
 endforeach()
 
 add_executable(cpp_storage windows_storage.cpp)
@@ -25,7 +23,8 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/fixture.txt" "Domleaf storage fixture\n"
 add_test(NAME cpp.storage COMMAND cpp_storage "${CMAKE_CURRENT_BINARY_DIR}/fixture.txt")
 add_test(NAME cpp.clipboard COMMAND cpp_storage clipboard-private)
 
-set_tests_properties(abi.c.complete abi.c.deferred abi.c.dispose cpp.window cpp.window.before_run cpp.storage cpp.clipboard
+get_property(native_tests DIRECTORY PROPERTY TESTS)
+set_tests_properties(${native_tests}
     PROPERTIES TIMEOUT 90 ENVIRONMENT_MODIFICATION
     "PATH=path_list_prepend:$<TARGET_FILE_DIR:domleaf_native>;PATH=path_list_prepend:$<TARGET_FILE_DIR:domleaf_cpp>")
 

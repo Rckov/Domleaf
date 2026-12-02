@@ -2,9 +2,9 @@
 name = "domleaf-native"
 version.workspace = true
 license.workspace = true
-edition = "2024"
-rust-version = "1.91"
-publish = false
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
 
 [lib]
 name = "Domleaf"
@@ -22,11 +22,12 @@ url = "=2.5.8"
 [target.'cfg(not(windows))'.dependencies]
 image = { version = "0.25", default-features = false, features = ["ico"] }
 
+[build-dependencies]
+cc = "=1.11.1"
+
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 warnings = "deny"
 
 [lints.clippy]
 all = "deny"
-[build-dependencies]
-cc = "=1.11.1"

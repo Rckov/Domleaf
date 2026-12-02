@@ -6,22 +6,29 @@
     <AssemblyName>Domleaf.Handbook</AssemblyName>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
-    <DomleafRoot>$(MSBuildThisFileDirectory)../..</DomleafRoot>
     <ApplicationIcon>Handbook.ico</ApplicationIcon>
   </PropertyGroup>
+
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <OptimizationPreference>Size</OptimizationPreference>
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
     <PublishReferencesSymbols>false</PublishReferencesSymbols>
   </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <ProjectReference Include="$(DomleafRoot)/hosts/dotnet/src/Domleaf/Domleaf.csproj" />
     <ProjectReference Include="$(DomleafRoot)/hosts/dotnet/src/Domleaf.Generators/Domleaf.Generators.csproj"
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="$(DomleafRoot)/target/release/Domleaf.dll" Link="Domleaf.dll"
           CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
-    <EmbeddedResource Include="Views/*.html;Views/*.css;Localization/*.json;Examples/*/Demo.html;Examples/*/Demos.css;Examples/*/Model.cs;Examples/*/Model.hpp;Program.cs;Native/main.cpp;Handbook.csproj;Native/views.rc"
+    <EmbeddedResource Include="Views/*.html;Views/*.css;Localization/*.json;
+                               Examples/*/Demo.html;Examples/*/Demos.css;
+                               Examples/*/Model.cs;Examples/*/Model.hpp;
+                               Program.cs;Native/main.cpp;Handbook.csproj;Native/views.rc"
                       LogicalName="$([System.String]::Copy('%(Identity)').Replace('\', '/'))" WithCulture="false" />
   </ItemGroup>
 </Project>
