@@ -5,9 +5,9 @@ Your application defines the data each view can show and the actions a user can 
 
 ## Getting started
 
-Download the Domleaf Handbook from [GitHub Releases](https://github.com/Rckov/Domleaf/releases). This interactive demo introduces the basics through working examples you can try and explore alongside their source code.
+Download the Domleaf Handbook from [GitHub Releases](https://github.com/Rckov/Domleaf/releases). This interactive demo introduces the basics through working examples you can try and explore alongside their source code. Handbook languages: `ENG`, `CN`, `RU`
 
-<!-- ![Domleaf Handbook](docs/assets/handbook.png) -->
+![Domleaf Handbook](docs/assets/handbook.png)
 
 ## Support
 
