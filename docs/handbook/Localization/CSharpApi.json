@@ -1,0 +1,1692 @@
+{
+  "Domleaf.Application": [
+    {
+      "name": "public sealed class Application : IDisposable",
+      "contract": "The user interface of a process: its windows and its message loop."
+    },
+    {
+      "name": "public Application()",
+      "contract": "Creates an application on the main UI thread (STA on Windows), reading embedded resources from the entry assembly. Resource names must match their paths, such as Views/Main.html.\nSystem.InvalidOperationException: The Windows thread is not STA, or there is no managed entry assembly. An unmanaged host must supply a Domleaf.Resources.IResourceProvider.\nDomleaf.DomleafException: The process already created an application."
+    },
+    {
+      "name": "public Application(IResourceProvider resources)",
+      "contract": "Creates the application on the calling thread, which becomes its UI thread.\nresources: Provider for the application's pages and assets.\nSystem.InvalidOperationException: The calling Windows thread is not in a single-threaded apartment.\nDomleaf.DomleafException: The process already created an application."
+    },
+    {
+      "name": "public Task<PlatformCapabilities> GetCapabilitiesAsync(CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Queries currently available services on the UI thread. Cancellation or application shutdown ends the wait with a canceled task. The snapshot describes this engine only.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with availability at the time of the query."
+    },
+    {
+      "name": "public void AddConverter(string name, Func<object?, object?> converter)",
+      "contract": "Registers a converter that pages apply with {Value | name}; a name registers once. Call on the UI thread before the message loop ends.\nname: Converter name used in markup.\nconverter: Function that converts the bound value.\nSystem.ArgumentException: A converter with the name is already registered."
+    },
+    {
+      "name": "public void AddComponent(string tag, Func<ComponentContext, object> factory)",
+      "contract": "Registers a model factory for a component tag. Register each tag once on the UI thread before the message loop ends. Tag matching ignores case.\ntag: Component tag used in markup.\nfactory: Creates a model for the component instance.\nSystem.ArgumentException: A component with the tag is already registered."
+    },
+    {
+      "name": "public Window OpenWindow(WindowOptions options)",
+      "contract": "Queues creation on the UI thread. WaitForOpenAsync observes native creation and reports resource or platform errors after submission.\noptions: Settings for this request.\nReturns: A handle to the pending window. Wait for opening before using its native state."
+    },
+    {
+      "name": "public void Run()",
+      "contract": "Runs until no windows or queued requests remain, Quit is requested, or a failure ends the loop, then closes the windows still open.\nSystem.InvalidOperationException: The caller is on another thread or the application has already entered its message loop.\nSystem.Exception: The first exception thrown by a command, posted work or an event handler."
+    },
+    {
+      "name": "public void Quit()",
+      "contract": "Requests that the message loop end, closing all windows. Call on the UI thread before the loop ends; from another thread, use Domleaf.Threading.Dispatcher.Post(System.Action). This does not interrupt the current callback or dispose the application.\nSystem.InvalidOperationException: The call is not on the UI thread or the message loop has ended.\nSystem.ObjectDisposedException: The application has been disposed."
+    },
+    {
+      "name": "public void Dispose()",
+      "contract": "Ends the message loop if it has not ended and releases the engine; call it on the UI thread.\nSystem.InvalidOperationException: The caller is on another thread or the message loop is active."
+    },
+    {
+      "name": "public Task<bool> RequestExitAsync()",
+      "contract": "Requests a graceful exit on the UI thread. Forced shutdown cancels the task.\nReturns: True if the application commits to exiting, or false if a window vetoes the request."
+    },
+    {
+      "name": "public Dispatcher Dispatcher { get; }",
+      "contract": "Schedules work on the application thread."
+    },
+    {
+      "name": "public IDesktopIntegration Desktop { get; }",
+      "contract": "Access to the platform's URI and storage-item handlers."
+    },
+    {
+      "name": "public IPlatformPreferences Preferences { get; }",
+      "contract": "Current platform preferences and change notifications."
+    },
+    {
+      "name": "public event EventHandler<DomleafDiagnostic>? DiagnosticReported",
+      "contract": "Raised on the UI thread for a binding that failed or a file that did not load."
+    }
+  ],
+  "Domleaf.Binding.BindableModelAttribute": [
+    {
+      "name": "public sealed class BindableModelAttribute : Attribute",
+      "contract": "Generates reflection-free accessors for a top-level, non-generic, non-static model class. File-local models are unsupported. Public getters are readable. Only public ordinary setters are writable. With the CommunityToolkit.Mvvm source generators enabled, binding also sees the public properties generated by ObservableProperty and RelayCommand, including async cancel commands. Use the generated property name in markup. Commands are read-only."
+    },
+    {
+      "name": "public BindableModelAttribute()",
+      "contract": "Marks a class for binding accessor generation."
+    }
+  ],
+  "Domleaf.Binding.ComponentContext": [
+    {
+      "name": "public sealed class ComponentContext",
+      "contract": "Initial string attributes of the element a component model is created for. Declared reactive parameters are assigned to the returned model after the factory runs."
+    },
+    {
+      "name": "public string? GetAttribute(string name)",
+      "contract": "Looks up an attribute by name. Names are case-insensitive.\nname: Attribute name.\nReturns: The attribute text, or null if the attribute is absent."
+    }
+  ],
+  "Domleaf.Binding.Generated.ModelAccessors": [
+    {
+      "name": "public static class ModelAccessors",
+      "contract": "Registers model accessors supplied by generated code."
+    },
+    {
+      "name": "public static void Register<TModel>(Func<TModel, IModelAccessor> factory) where TModel : class",
+      "contract": "Registers the accessor factory for a model type.\nTModel: Model type served by the accessor factory.\nfactory: Creates an accessor for the supplied model.\nSystem.ArgumentNullException: factory is null.\nSystem.InvalidOperationException: The type already has an accessor."
+    }
+  ],
+  "Domleaf.Binding.Generated.ModelConvert": [
+    {
+      "name": "public static class ModelConvert",
+      "contract": "Converts values a page writes to the type of a model property for generated code."
+    },
+    {
+      "name": "public static bool TryConvert<T>(object? value, out T result)",
+      "contract": "Converts a value to T; null converts to reference and nullable types only.\nT: Target type of the converted value.\nvalue: Value supplied by the binding.\nresult: Receives the converted value on success.\nReturns: True if the value can be represented by the target type."
+    }
+  ],
+  "Domleaf.Binding.IEventCommand": [
+    {
+      "name": "public interface IEventCommand : ICommand",
+      "contract": "A command that can inspect the DOM event during synchronous event delivery."
+    },
+    {
+      "name": "void Execute(object? parameter, DomEvent e)",
+      "contract": "Executes with the same payload as Domleaf.Dom.DomEvent.Parameter. DOM access and cancellation are valid only until the handler returns.\nparameter: Argument supplied by the command binding.\ne: Event being handled on the UI thread."
+    }
+  ],
+  "Domleaf.Binding.IModelAccessor": [
+    {
+      "name": "public interface IModelAccessor",
+      "contract": "Reads and writes the properties of a model by name for generated code."
+    },
+    {
+      "name": "bool TryGet(string name, out object? value)",
+      "contract": "Reads a model property by its binding name.\nname: Readable model property name.\nvalue: Receives the property value on success.\nReturns: True if the accessor recognizes the property and reads it."
+    },
+    {
+      "name": "bool TrySet(string name, object? value)",
+      "contract": "Assigns a value through a writable model property.\nname: Writable model property name.\nvalue: Value to assign.\nReturns: False if the property is missing or read-only, or the value cannot be converted. Otherwise, true."
+    }
+  ],
+  "Domleaf.CancellationReason": [
+    {
+      "name": "public enum CancellationReason : uint",
+      "contract": "Identifies what canceled an operation."
+    },
+    {
+      "name": "Requested = 1",
+      "contract": "The caller requested cancellation."
+    },
+    {
+      "name": "OwnerClosed = 2",
+      "contract": "The owning window closed."
+    },
+    {
+      "name": "ApplicationStopping = 3",
+      "contract": "The application began shutting down."
+    }
+  ],
+  "Domleaf.Clipboard.IClipboard": [
+    {
+      "name": "public interface IClipboard",
+      "contract": "Plain text on the system clipboard associated with an open window. Calling from another thread or while the window is closed throws System.InvalidOperationException. A pending operation is canceled when the window closes or the event loop ends. Cancellation ends the wait with a typed reason."
+    },
+    {
+      "name": "Task<string?> GetTextAsync(CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Reads plain text from the clipboard.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with the text, an empty string for empty text, or null if no text format is available.\nDomleaf.DomleafException: The task faults if the platform cannot read the clipboard."
+    },
+    {
+      "name": "Task SetTextAsync(string text, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Replaces the clipboard contents with plain text.\ntext: Plain text to place on the clipboard, including an empty string.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes when the clipboard accepts the text.\nSystem.ArgumentException: The text contains a null character.\nDomleaf.DomleafException: The task faults if the platform cannot write the clipboard."
+    }
+  ],
+  "Domleaf.Desktop.IDesktopIntegration": [
+    {
+      "name": "public interface IDesktopIntegration",
+      "contract": "Desktop actions submitted on the application thread. A successful launch means the system accepted the target. Cancellation cannot undo an accepted external launch."
+    },
+    {
+      "name": "Task OpenUriAsync(Uri uri, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Asks the platform to open a URI with its registered handler.\nuri: Absolute URI to pass to the platform.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes when the platform accepts the launch request."
+    },
+    {
+      "name": "Task OpenItemAsync(IStorageItem item, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Asks the platform to open the selected storage item.\nitem: Storage item to open.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes when the platform accepts the request to open the item."
+    },
+    {
+      "name": "Task<RevealResult> RevealAsync(IStorageItem item, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Asks the file manager to show the selected storage item.\nitem: Storage item to open or reveal.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with the action accepted by the file manager."
+    }
+  ],
+  "Domleaf.Desktop.IPlatformPreferences": [
+    {
+      "name": "public interface IPlatformPreferences",
+      "contract": "System appearance on the application thread. Unknown settings remain unspecified. Changed reports actual changes while the application is running."
+    },
+    {
+      "name": "PlatformPreferencesSnapshot Current { get; }",
+      "contract": "Most recently observed platform preferences."
+    },
+    {
+      "name": "EventHandler<PlatformPreferencesSnapshot>? Changed",
+      "contract": "Raised on the application thread when a preference changes."
+    }
+  ],
+  "Domleaf.Desktop.PlatformCapabilities": [
+    {
+      "name": "public sealed class PlatformCapabilities",
+      "contract": "Availability at query time. The platform can change before a subsequent operation."
+    },
+    {
+      "name": "public bool IsAvailable(PlatformCapability capability)",
+      "contract": "Checks the availability recorded in this snapshot.\ncapability: Service or preference to look up.\nReturns: True if the service was available when the snapshot was taken.\nSystem.ArgumentOutOfRangeException: The capability is undefined."
+    },
+    {
+      "name": "public bool CanDisableOverwriteConfirmation { get; }",
+      "contract": "Whether the save picker can omit its overwrite prompt."
+    }
+  ],
+  "Domleaf.Desktop.PlatformCapability": [
+    {
+      "name": "public enum PlatformCapability : uint",
+      "contract": "A service or preference that the application can query for availability."
+    },
+    {
+      "name": "OpenFile = 0",
+      "contract": "Choose a single file."
+    },
+    {
+      "name": "OpenFiles = 1",
+      "contract": "Choose multiple files."
+    },
+    {
+      "name": "OpenFolder = 2",
+      "contract": "Choose a single folder."
+    },
+    {
+      "name": "OpenFolders = 3",
+      "contract": "Choose multiple folders."
+    },
+    {
+      "name": "SaveFile = 4",
+      "contract": "Choose a file destination."
+    },
+    {
+      "name": "MessageDialog = 5",
+      "contract": "Show a window-owned message."
+    },
+    {
+      "name": "ReadStorage = 6",
+      "contract": "Open a selected file for reading."
+    },
+    {
+      "name": "WriteStorage = 7",
+      "contract": "Open a selected file for writing."
+    },
+    {
+      "name": "OpenUri = 8",
+      "contract": "Launch a URI in its registered handler."
+    },
+    {
+      "name": "OpenItem = 9",
+      "contract": "Open a selected item with its registered handler."
+    },
+    {
+      "name": "RevealItem = 10",
+      "contract": "Show an item in its file manager."
+    },
+    {
+      "name": "ClipboardText = 11",
+      "contract": "Read or replace plain text on the clipboard."
+    },
+    {
+      "name": "Theme = 12",
+      "contract": "Read the platform color scheme."
+    },
+    {
+      "name": "ReducedMotion = 13",
+      "contract": "Read the platform preference for reduced motion."
+    }
+  ],
+  "Domleaf.Desktop.PlatformPreferencesSnapshot": [
+    {
+      "name": "public sealed record PlatformPreferencesSnapshot(PlatformTheme Theme, bool? ReducedMotion)",
+      "contract": "Platform preferences observed together.\nTheme: Color scheme reported by the platform.\nReducedMotion: True if reduced motion is requested, false if disabled, or null if unknown."
+    },
+    {
+      "name": "public PlatformPreferencesSnapshot(PlatformTheme Theme, bool? ReducedMotion)",
+      "contract": "Platform preferences observed together.\nTheme: Color scheme reported by the platform.\nReducedMotion: True if reduced motion is requested, false if disabled, or null if unknown."
+    },
+    {
+      "name": "public override string ToString()",
+      "contract": "Returns a string representation of this value."
+    },
+    {
+      "name": "public static bool operator !=(PlatformPreferencesSnapshot? left, PlatformPreferencesSnapshot? right)",
+      "contract": "Tests whether the values differ."
+    },
+    {
+      "name": "public static bool operator ==(PlatformPreferencesSnapshot? left, PlatformPreferencesSnapshot? right)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public override int GetHashCode()",
+      "contract": "Returns the hash code for this value."
+    },
+    {
+      "name": "public override bool Equals(object? obj)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public bool Equals(PlatformPreferencesSnapshot? other)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public void Deconstruct(out PlatformTheme Theme, out bool? ReducedMotion)",
+      "contract": "Writes the positional values to the corresponding output parameters."
+    },
+    {
+      "name": "public PlatformTheme Theme { get; init; }",
+      "contract": "Color scheme reported by the platform."
+    },
+    {
+      "name": "public bool? ReducedMotion { get; init; }",
+      "contract": "True if reduced motion is requested, false if disabled, or null if unknown."
+    }
+  ],
+  "Domleaf.Desktop.PlatformTheme": [
+    {
+      "name": "public enum PlatformTheme : uint",
+      "contract": "Color scheme reported by the platform."
+    },
+    {
+      "name": "Unspecified = 0",
+      "contract": "The platform supplied no known theme."
+    },
+    {
+      "name": "Light = 1",
+      "contract": "The platform prefers a light color scheme."
+    },
+    {
+      "name": "Dark = 2",
+      "contract": "The platform prefers a dark color scheme."
+    }
+  ],
+  "Domleaf.Desktop.RevealResult": [
+    {
+      "name": "public enum RevealResult : uint",
+      "contract": "Action accepted by the file manager."
+    },
+    {
+      "name": "SelectionRequested = 1",
+      "contract": "The file manager accepted a request to select the item."
+    },
+    {
+      "name": "ContainerOpened = 2",
+      "contract": "The file manager opened the containing folder."
+    }
+  ],
+  "Domleaf.Diagnostics.DiagnosticCode": [
+    {
+      "name": "public enum DiagnosticCode : uint",
+      "contract": "Category assigned to a diagnostic."
+    },
+    {
+      "name": "InvalidMarkup = 1",
+      "contract": "The document contains invalid markup."
+    },
+    {
+      "name": "MissingProperty = 2",
+      "contract": "A binding names a property that the model does not expose."
+    },
+    {
+      "name": "BindingReadFailed = 3",
+      "contract": "Reading a bound value failed."
+    },
+    {
+      "name": "BindingWriteFailed = 4",
+      "contract": "Writing a bound value failed."
+    },
+    {
+      "name": "ConversionFailed = 5",
+      "contract": "Converting a bound value failed."
+    },
+    {
+      "name": "ResourceMissing = 6",
+      "contract": "The requested resource was absent."
+    },
+    {
+      "name": "ResourceFailed = 7",
+      "contract": "The resource provider reported an error."
+    },
+    {
+      "name": "CommandFailed = 8",
+      "contract": "A command failed during evaluation or execution."
+    },
+    {
+      "name": "PlatformUnavailable = 9",
+      "contract": "The requested platform service is unavailable."
+    },
+    {
+      "name": "PlatformFailed = 10",
+      "contract": "The platform service reported a failure."
+    },
+    {
+      "name": "InvalidOperation = 11",
+      "contract": "The operation is invalid in the current context."
+    },
+    {
+      "name": "WrongThread = 12",
+      "contract": "The caller used a thread-affine operation from another thread."
+    },
+    {
+      "name": "InternalFailure = 13",
+      "contract": "The engine encountered an internal error."
+    }
+  ],
+  "Domleaf.Diagnostics.DiagnosticSeverity": [
+    {
+      "name": "public enum DiagnosticSeverity : uint",
+      "contract": "Importance assigned to a diagnostic."
+    },
+    {
+      "name": "Information = 1",
+      "contract": "An informational message."
+    },
+    {
+      "name": "Warning = 2",
+      "contract": "A condition that may require attention."
+    },
+    {
+      "name": "Error = 3",
+      "contract": "An operation failed."
+    }
+  ],
+  "Domleaf.Diagnostics.DomleafDiagnostic": [
+    {
+      "name": "public sealed record DomleafDiagnostic( DiagnosticCode Code, DiagnosticSeverity Severity, string Message, ulong? WindowId = null, string? ResourceUri = null, string? ComponentUri = null, string? BindingExpression = null, string? PropertyPath = null, ulong? OperationId = null, long? NativeErrorCode = null, Exception? OriginalException = null)",
+      "contract": "An owned diagnostic snapshot. OriginalException preserves host exception details when available.\nCode: Category of the reported condition.\nSeverity: Importance of the diagnostic.\nMessage: Human-readable description.\nWindowId: Associated window identifier, if known.\nResourceUri: Address of the resource being processed, if known.\nComponentUri: Address of the component definition, if known.\nBindingExpression: Markup expression associated with the diagnostic, if known.\nPropertyPath: Model property involved, if known.\nOperationId: Associated operation identifier, if known.\nNativeErrorCode: Platform error number, if supplied.\nOriginalException: Original managed exception, when available."
+    },
+    {
+      "name": "public DomleafDiagnostic(DiagnosticCode Code, DiagnosticSeverity Severity, string Message, ulong? WindowId = null, string? ResourceUri = null, string? ComponentUri = null, string? BindingExpression = null, string? PropertyPath = null, ulong? OperationId = null, long? NativeErrorCode = null, Exception? OriginalException = null)",
+      "contract": "An owned diagnostic snapshot. OriginalException preserves host exception details when available.\nCode: Category of the reported condition.\nSeverity: Importance of the diagnostic.\nMessage: Human-readable description.\nWindowId: Associated window identifier, if known.\nResourceUri: Address of the resource being processed, if known.\nComponentUri: Address of the component definition, if known.\nBindingExpression: Markup expression associated with the diagnostic, if known.\nPropertyPath: Model property involved, if known.\nOperationId: Associated operation identifier, if known.\nNativeErrorCode: Platform error number, if supplied.\nOriginalException: Original managed exception, when available."
+    },
+    {
+      "name": "public override string ToString()",
+      "contract": "Formats the diagnostic for display.\nReturns: Display text for this diagnostic, including the original exception when available."
+    },
+    {
+      "name": "public static bool operator !=(DomleafDiagnostic? left, DomleafDiagnostic? right)",
+      "contract": "Tests whether the values differ."
+    },
+    {
+      "name": "public static bool operator ==(DomleafDiagnostic? left, DomleafDiagnostic? right)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public override int GetHashCode()",
+      "contract": "Returns the hash code for this value."
+    },
+    {
+      "name": "public override bool Equals(object? obj)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public bool Equals(DomleafDiagnostic? other)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public void Deconstruct(out DiagnosticCode Code, out DiagnosticSeverity Severity, out string Message, out ulong? WindowId, out string? ResourceUri, out string? ComponentUri, out string? BindingExpression, out string? PropertyPath, out ulong? OperationId, out long? NativeErrorCode, out Exception? OriginalException)",
+      "contract": "Writes the positional values to the corresponding output parameters."
+    },
+    {
+      "name": "public DiagnosticCode Code { get; init; }",
+      "contract": "Category of the reported condition."
+    },
+    {
+      "name": "public DiagnosticSeverity Severity { get; init; }",
+      "contract": "Importance of the diagnostic."
+    },
+    {
+      "name": "public string Message { get; init; }",
+      "contract": "Human-readable description."
+    },
+    {
+      "name": "public ulong? WindowId { get; init; }",
+      "contract": "Associated window identifier, if known."
+    },
+    {
+      "name": "public string? ResourceUri { get; init; }",
+      "contract": "Address of the resource being processed, if known."
+    },
+    {
+      "name": "public string? ComponentUri { get; init; }",
+      "contract": "Address of the component definition, if known."
+    },
+    {
+      "name": "public string? BindingExpression { get; init; }",
+      "contract": "Markup expression associated with the diagnostic, if known."
+    },
+    {
+      "name": "public string? PropertyPath { get; init; }",
+      "contract": "Model property involved, if known."
+    },
+    {
+      "name": "public ulong? OperationId { get; init; }",
+      "contract": "Associated operation identifier, if known."
+    },
+    {
+      "name": "public long? NativeErrorCode { get; init; }",
+      "contract": "Platform error number, if supplied."
+    },
+    {
+      "name": "public Exception? OriginalException { get; init; }",
+      "contract": "Original managed exception, when available."
+    }
+  ],
+  "Domleaf.Dialogs.FileOpenOptions": [
+    {
+      "name": "public sealed class FileOpenOptions",
+      "contract": "Selection options for opening files."
+    },
+    {
+      "name": "public FileOpenOptions()",
+      "contract": "Allows one file to be chosen. The filter list is empty."
+    },
+    {
+      "name": "public string? Title { get; init; }",
+      "contract": "Caption displayed by the platform."
+    },
+    {
+      "name": "public bool AllowMultiple { get; init; }",
+      "contract": "Whether the user may select more than one item."
+    },
+    {
+      "name": "public IStorageFolder? SuggestedStartFolder { get; init; }",
+      "contract": "Advisory location from this application. Windows may choose a different folder."
+    },
+    {
+      "name": "public IReadOnlyList<FileTypeFilter> FileTypeFilters { get; init; }",
+      "contract": "Filters offered in the picker. The caller still validates the selected file."
+    }
+  ],
+  "Domleaf.Dialogs.FileSaveOptions": [
+    {
+      "name": "public sealed class FileSaveOptions",
+      "contract": "Options for choosing a destination file."
+    },
+    {
+      "name": "public FileSaveOptions()",
+      "contract": "Enables overwrite confirmation and leaves the suggested file name and default extension unset."
+    },
+    {
+      "name": "public string? Title { get; init; }",
+      "contract": "Caption displayed by the platform."
+    },
+    {
+      "name": "public IStorageFolder? SuggestedStartFolder { get; init; }",
+      "contract": "Preferred initial folder. The platform may choose another location."
+    },
+    {
+      "name": "public string? SuggestedFileName { get; init; }",
+      "contract": "Initial filename offered for editing."
+    },
+    {
+      "name": "public IReadOnlyList<FileTypeFilter> FileTypeChoices { get; init; }",
+      "contract": "File types offered in the save dialog."
+    },
+    {
+      "name": "public string? DefaultExtension { get; init; }",
+      "contract": "Preferred extension for the proposed filename."
+    },
+    {
+      "name": "public bool ConfirmOverwrite { get; init; }",
+      "contract": "Whether to ask before choosing an existing destination."
+    }
+  ],
+  "Domleaf.Dialogs.FileTypeFilter": [
+    {
+      "name": "public sealed class FileTypeFilter",
+      "contract": "Extensions are written without dots. Selection filters describe the picker UI."
+    },
+    {
+      "name": "public FileTypeFilter()",
+      "contract": "Starts with empty extension and MIME type lists. Set DisplayName in the initializer."
+    },
+    {
+      "name": "public required string DisplayName { get; init; }",
+      "contract": "Label displayed for this file type."
+    },
+    {
+      "name": "public IReadOnlyList<string> Extensions { get; init; }",
+      "contract": "Filename extensions offered by this filter."
+    },
+    {
+      "name": "public IReadOnlyList<string> MimeTypes { get; init; }",
+      "contract": "Media types used to select matching files."
+    }
+  ],
+  "Domleaf.Dialogs.FolderOpenOptions": [
+    {
+      "name": "public sealed class FolderOpenOptions",
+      "contract": "Selection options for opening folders."
+    },
+    {
+      "name": "public FolderOpenOptions()",
+      "contract": "Allows one folder to be chosen and leaves the starting folder unspecified."
+    },
+    {
+      "name": "public string? Title { get; init; }",
+      "contract": "Caption displayed by the platform."
+    },
+    {
+      "name": "public bool AllowMultiple { get; init; }",
+      "contract": "Whether the user may select more than one item."
+    },
+    {
+      "name": "public IStorageFolder? SuggestedStartFolder { get; init; }",
+      "contract": "Preferred initial folder. The platform may choose another location."
+    }
+  ],
+  "Domleaf.Dialogs.IWindowDialogs": [
+    {
+      "name": "public interface IWindowDialogs",
+      "contract": "Submit on the UI thread of the open owner. Requests share a FIFO queue per owner. Token cancellation, owner closure and application shutdown cancel accepted requests."
+    },
+    {
+      "name": "Task<IReadOnlyList<IStorageFile>> OpenFilesAsync(FileOpenOptions options, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Opens the owner's file picker.\noptions: Settings for this request.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with the selected files, or an empty list on user dismissal. Dispose each returned item."
+    },
+    {
+      "name": "Task<IReadOnlyList<IStorageFolder>> OpenFoldersAsync(FolderOpenOptions options, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Opens the owner's folder picker.\noptions: Settings for this request.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with the selected folders, or an empty list on user dismissal. Dispose each returned item."
+    },
+    {
+      "name": "Task<IStorageFile?> SaveFileAsync(FileSaveOptions options, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Chooses a save destination. Selecting a file leaves its contents unchanged.\noptions: Settings for this request.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with the selected destination, or null on user dismissal. Dispose the returned item."
+    },
+    {
+      "name": "Task<MessageResult> ShowMessageAsync(MessageOptions options, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Queues a message on this owner's UI thread. Closing its owner or canceling the token cancels the operation. Clicking Cancel returns the Cancel choice.\noptions: Settings for this request.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with the choice made in the dialog."
+    }
+  ],
+  "Domleaf.Dialogs.MessageButtons": [
+    {
+      "name": "public enum MessageButtons : uint",
+      "contract": "Button combinations supported by a message dialog."
+    },
+    {
+      "name": "Ok = 1",
+      "contract": "The OK button."
+    },
+    {
+      "name": "OkCancel = 2",
+      "contract": "Offers OK and Cancel."
+    },
+    {
+      "name": "YesNo = 3",
+      "contract": "Offers Yes and No."
+    },
+    {
+      "name": "YesNoCancel = 4",
+      "contract": "Offers Yes, No and Cancel."
+    }
+  ],
+  "Domleaf.Dialogs.MessageOptions": [
+    {
+      "name": "public sealed class MessageOptions",
+      "contract": "Text and button choices for a window-owned message."
+    },
+    {
+      "name": "public MessageOptions()",
+      "contract": "Uses the OK button and an empty title. Set Text in the initializer."
+    },
+    {
+      "name": "public string Title { get; init; }",
+      "contract": "Caption displayed by the platform."
+    },
+    {
+      "name": "public required string Text { get; init; }",
+      "contract": "Message displayed to the user."
+    },
+    {
+      "name": "public MessageButtons Buttons { get; init; }",
+      "contract": "Buttons offered to the user."
+    },
+    {
+      "name": "public MessageResult? DefaultButton { get; init; }",
+      "contract": "Button activated by Enter, or null for the dialog default."
+    }
+  ],
+  "Domleaf.Dialogs.MessageResult": [
+    {
+      "name": "public enum MessageResult : uint",
+      "contract": "Choice returned by a message dialog."
+    },
+    {
+      "name": "Ok = 1",
+      "contract": "The OK button."
+    },
+    {
+      "name": "Cancel = 2",
+      "contract": "The user chose Cancel or dismissed a dialog that permits cancellation."
+    },
+    {
+      "name": "Yes = 3",
+      "contract": "The user chose Yes."
+    },
+    {
+      "name": "No = 4",
+      "contract": "The user chose No."
+    }
+  ],
+  "Domleaf.Dom.Document": [
+    {
+      "name": "public sealed unsafe class Document",
+      "contract": "DOM access on the UI thread during an event or UpdateDom callback. The document and its nodes expire when that callback returns. Queries return snapshots; new nodes do not compile bindings. Imperative changes do not write the model and may be overwritten by a binding refresh."
+    },
+    {
+      "name": "public Node? QuerySelector(string selector)",
+      "contract": "Finds the first match for a CSS selector.\nselector: CSS selector to match.\nReturns: The first matching node, or null if there is no match."
+    },
+    {
+      "name": "public IReadOnlyList<Node> QuerySelectorAll(string selector)",
+      "contract": "Collects matches for a CSS selector in document order.\nselector: CSS selector to match.\nReturns: A snapshot of the matching handles, empty when there are no matches."
+    },
+    {
+      "name": "public Node CreateElement(string name)",
+      "contract": "Creates a detached element. Insert it before the callback returns to keep it.\nname: HTML tag name.\nReturns: The detached element in this document."
+    },
+    {
+      "name": "public Node CreateText(string value)",
+      "contract": "Creates a detached text node. Insert it before the callback returns to keep it.\nvalue: Literal text for the new node.\nReturns: The detached text node in this document."
+    },
+    {
+      "name": "public void ClearFocus()",
+      "contract": "Clears keyboard focus in the document."
+    },
+    {
+      "name": "public void ScrollTo(double x, double y)",
+      "contract": "Sets the horizontal and vertical scroll offsets in CSS pixels.\nx: Horizontal scroll offset in CSS pixels.\ny: Vertical scroll offset in CSS pixels."
+    },
+    {
+      "name": "public Point ScrollPosition { get; }",
+      "contract": "Current scroll offset in CSS pixels."
+    }
+  ],
+  "Domleaf.Dom.DomEvent": [
+    {
+      "name": "public sealed class DomEvent",
+      "contract": "A copied event snapshot. Parameter is the markup command argument. Document and nodes are usable only on the UI thread during the handler. Coordinates are CSS pixels; unrelated fields are empty or zero."
+    },
+    {
+      "name": "public void PreventDefault()",
+      "contract": "Prevents a cancelable event's default action. Has no effect for noncancelable events.\nSystem.InvalidOperationException: The handler has returned or this is not the UI thread."
+    },
+    {
+      "name": "public Document Document { get; }",
+      "contract": "Document available for the duration of the handler."
+    },
+    {
+      "name": "public Node? Target { get; }",
+      "contract": "Original event target, if present."
+    },
+    {
+      "name": "public Node? CurrentTarget { get; }",
+      "contract": "Node whose handler is running, if present."
+    },
+    {
+      "name": "public object? Parameter { get; }",
+      "contract": "Argument supplied by the command binding."
+    },
+    {
+      "name": "public string Type { get; }",
+      "contract": "DOM event name."
+    },
+    {
+      "name": "public string Key { get; }",
+      "contract": "Logical key value."
+    },
+    {
+      "name": "public string Code { get; }",
+      "contract": "Physical key code."
+    },
+    {
+      "name": "public string Text { get; }",
+      "contract": "Text supplied by the input event."
+    },
+    {
+      "name": "public string Value { get; }",
+      "contract": "Value reported by the event."
+    },
+    {
+      "name": "public ulong PointerId { get; }",
+      "contract": "Identifier of the pointer that produced the event."
+    },
+    {
+      "name": "public EventModifiers Modifiers { get; }",
+      "contract": "Modifier and lock states at dispatch."
+    },
+    {
+      "name": "public uint Location { get; }",
+      "contract": "Keyboard location, distinguishing left, right and keypad keys where available."
+    },
+    {
+      "name": "public PointerType PointerType { get; }",
+      "contract": "Device category reported for a pointer event."
+    },
+    {
+      "name": "public uint Buttons { get; }",
+      "contract": "Bit mask of pressed pointer buttons."
+    },
+    {
+      "name": "public ScrollDeltaMode DeltaMode { get; }",
+      "contract": "Units used for wheel deltas."
+    },
+    {
+      "name": "public int Button { get; }",
+      "contract": "Button associated with this event."
+    },
+    {
+      "name": "public double ClientX { get; }",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the viewport."
+    },
+    {
+      "name": "public double ClientY { get; }",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the viewport."
+    },
+    {
+      "name": "public double PageX { get; }",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the page."
+    },
+    {
+      "name": "public double PageY { get; }",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the page."
+    },
+    {
+      "name": "public double ScreenX { get; }",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the screen."
+    },
+    {
+      "name": "public double ScreenY { get; }",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the screen."
+    },
+    {
+      "name": "public double OffsetX { get; }",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the target."
+    },
+    {
+      "name": "public double OffsetY { get; }",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the target."
+    },
+    {
+      "name": "public double DeltaX { get; }",
+      "contract": "Horizontal wheel movement in the units given by DeltaMode."
+    },
+    {
+      "name": "public double DeltaY { get; }",
+      "contract": "Vertical wheel movement in the units given by DeltaMode."
+    },
+    {
+      "name": "public double Pressure { get; }",
+      "contract": "Normalized pointer pressure."
+    },
+    {
+      "name": "public double TangentialPressure { get; }",
+      "contract": "Normalized tangential pointer pressure."
+    },
+    {
+      "name": "public double TiltX { get; }",
+      "contract": "Pen tilt about the horizontal axis in degrees."
+    },
+    {
+      "name": "public double TiltY { get; }",
+      "contract": "Pen tilt about the vertical axis in degrees."
+    },
+    {
+      "name": "public double Twist { get; }",
+      "contract": "Rotation about the pen axis in degrees."
+    },
+    {
+      "name": "public double Altitude { get; }",
+      "contract": "Pen altitude angle in radians."
+    },
+    {
+      "name": "public double Azimuth { get; }",
+      "contract": "Pen azimuth angle in radians."
+    },
+    {
+      "name": "public bool Cancelable { get; }",
+      "contract": "Whether a handler can suppress the default action."
+    },
+    {
+      "name": "public bool Repeat { get; }",
+      "contract": "Whether this key event is a repeat."
+    },
+    {
+      "name": "public bool IsComposing { get; }",
+      "contract": "Whether the event occurred during text composition."
+    },
+    {
+      "name": "public bool IsPrimary { get; }",
+      "contract": "Whether this is the primary pointer for its device type."
+    },
+    {
+      "name": "public bool DefaultPrevented { get; }",
+      "contract": "Whether the default action has been suppressed."
+    }
+  ],
+  "Domleaf.Dom.EventModifiers": [
+    {
+      "name": "public enum EventModifiers : uint",
+      "contract": "Modifier keys and lock states recorded for the event."
+    },
+    {
+      "name": "None = 0",
+      "contract": "No value is set."
+    },
+    {
+      "name": "Shift = 1",
+      "contract": "The Shift key is active."
+    },
+    {
+      "name": "Control = 2",
+      "contract": "The Control key is active."
+    },
+    {
+      "name": "Alt = 4",
+      "contract": "The Alt key is active."
+    },
+    {
+      "name": "Meta = 8",
+      "contract": "The platform Meta key is active."
+    },
+    {
+      "name": "CapsLock = 16",
+      "contract": "Caps Lock is on."
+    },
+    {
+      "name": "NumLock = 32",
+      "contract": "Num Lock is on."
+    },
+    {
+      "name": "AltGraph = 64",
+      "contract": "The Alt Graph modifier is active."
+    }
+  ],
+  "Domleaf.Dom.Node": [
+    {
+      "name": "public sealed unsafe class Node : IEquatable<Node>",
+      "contract": "An element or text node borrowed from a Document callback. Deleted nodes cannot be used. Attribute operations require an element; invalid selectors and tree operations throw DomleafException."
+    },
+    {
+      "name": "public bool Equals(Node? other)",
+      "contract": "Compares node identity within one document callback, even after the callback ends.\nother: Node to compare with this handle.\nReturns: True if the handles identify the same node in the same document."
+    },
+    {
+      "name": "public override bool Equals(object? obj)",
+      "contract": "Compares document and node identity.\nobj: Object to compare with this node.\nReturns: True if the handles identify the same node in the same document."
+    },
+    {
+      "name": "public override int GetHashCode()",
+      "contract": "Computes a hash from document and node identity.\nReturns: A hash suitable for collections that compare nodes by identity."
+    },
+    {
+      "name": "public static bool operator ==(Node? left, Node? right)",
+      "contract": "Tests whether two handles identify the same node.\nleft: First node handle.\nright: Second node handle.\nReturns: True if both operands are null or identify the same node."
+    },
+    {
+      "name": "public static bool operator !=(Node? left, Node? right)",
+      "contract": "Tests whether two handles identify different nodes.\nleft: First node handle.\nright: Second node handle.\nReturns: True if the operands represent different nodes or exactly one is null."
+    },
+    {
+      "name": "public Node? QuerySelector(string selector)",
+      "contract": "Finds the first match for a CSS selector.\nselector: CSS selector to match.\nReturns: The first matching node, or null if there is no match."
+    },
+    {
+      "name": "public IReadOnlyList<Node> QuerySelectorAll(string selector)",
+      "contract": "Collects matches for a CSS selector in document order.\nselector: CSS selector to match.\nReturns: A snapshot of the matching handles, empty when there are no matches."
+    },
+    {
+      "name": "public string? GetAttribute(string name)",
+      "contract": "Reads an attribute by name.\nname: Attribute name.\nReturns: The attribute text, or null if the attribute is absent."
+    },
+    {
+      "name": "public void SetAttribute(string name, string value)",
+      "contract": "Sets or replaces an attribute.\nname: Attribute name.\nvalue: Value to assign."
+    },
+    {
+      "name": "public void RemoveAttribute(string name)",
+      "contract": "Removes the named attribute if present.\nname: Attribute name."
+    },
+    {
+      "name": "public void Insert(Node child, Node? before = null)",
+      "contract": "Moves a node before another child, or appends it when before is null. All nodes must belong to this callback's document.\nchild: Node to insert into this node.\nbefore: Existing child to insert before, or null to append."
+    },
+    {
+      "name": "public void Remove()",
+      "contract": "Removes this node and its subtree from the document."
+    },
+    {
+      "name": "public void Focus()",
+      "contract": "Moves keyboard focus to this node if it can receive focus."
+    },
+    {
+      "name": "public void ScrollTo(double x, double y)",
+      "contract": "Sets the horizontal and vertical scroll offsets in CSS pixels.\nx: Horizontal scroll offset in CSS pixels.\ny: Vertical scroll offset in CSS pixels."
+    },
+    {
+      "name": "public void ScrollIntoView()",
+      "contract": "Scrolls the containing view to show this node."
+    },
+    {
+      "name": "public string TagName { get; }",
+      "contract": "The element tag, or an empty string for a text node."
+    },
+    {
+      "name": "public string Text { get; set; }",
+      "contract": "Text content of this node."
+    },
+    {
+      "name": "public Node? Parent { get; }",
+      "contract": "Parent node, or null if the node has no parent."
+    },
+    {
+      "name": "public IReadOnlyList<Node> Children { get; }",
+      "contract": "Snapshot of the node's children in document order."
+    },
+    {
+      "name": "public Rect Bounds { get; }",
+      "contract": "Geometry in CSS pixels from the most recent layout."
+    },
+    {
+      "name": "public Point ScrollPosition { get; }",
+      "contract": "Current scroll offset in CSS pixels."
+    }
+  ],
+  "Domleaf.Dom.PointerType": [
+    {
+      "name": "public enum PointerType : uint",
+      "contract": "Device category reported for a pointer event."
+    },
+    {
+      "name": "None = 0",
+      "contract": "No value is set."
+    },
+    {
+      "name": "Mouse = 1",
+      "contract": "Input from a mouse."
+    },
+    {
+      "name": "Pen = 2",
+      "contract": "Input from a pen."
+    },
+    {
+      "name": "Touch = 3",
+      "contract": "Input from a touch surface."
+    }
+  ],
+  "Domleaf.Dom.ScrollDeltaMode": [
+    {
+      "name": "public enum ScrollDeltaMode : uint",
+      "contract": "Units for wheel deltas."
+    },
+    {
+      "name": "Pixels = 0",
+      "contract": "Wheel deltas are measured in pixels."
+    },
+    {
+      "name": "Lines = 1",
+      "contract": "Wheel deltas are measured in lines."
+    }
+  ],
+  "Domleaf.DomleafErrorCode": [
+    {
+      "name": "public enum DomleafErrorCode : uint",
+      "contract": "Identifies an SDK failure independently of the platform's native error number."
+    },
+    {
+      "name": "InvalidArgument = 1",
+      "contract": "An argument is outside the operation's contract."
+    },
+    {
+      "name": "WrongThread = 2",
+      "contract": "The caller used a thread-affine operation from another thread."
+    },
+    {
+      "name": "InvalidState = 3",
+      "contract": "The operation is unavailable in the current state."
+    },
+    {
+      "name": "Disposed = 4",
+      "contract": "The resource has been released."
+    },
+    {
+      "name": "Unsupported = 5",
+      "contract": "The requested operation is unavailable."
+    },
+    {
+      "name": "UnsupportedOption = 6",
+      "contract": "The platform cannot honor a requested option."
+    },
+    {
+      "name": "AccessDenied = 7",
+      "contract": "The provider denied access."
+    },
+    {
+      "name": "NotFound = 8",
+      "contract": "The requested resource does not exist."
+    },
+    {
+      "name": "AlreadyExists = 9",
+      "contract": "The operation required a new item, but an item already exists."
+    },
+    {
+      "name": "IoFailure = 10",
+      "contract": "A stream or storage operation failed."
+    },
+    {
+      "name": "PlatformFailure = 11",
+      "contract": "A platform call failed."
+    },
+    {
+      "name": "AbiMismatch = 12",
+      "contract": "The loaded native library implements an incompatible ABI."
+    },
+    {
+      "name": "InternalFailure = 13",
+      "contract": "The engine encountered an internal error."
+    }
+  ],
+  "Domleaf.DomleafException": [
+    {
+      "name": "public sealed class DomleafException : Exception",
+      "contract": "The engine refused or failed a call."
+    },
+    {
+      "name": "public DomleafException()",
+      "contract": "Creates an internal failure with the default exception message."
+    },
+    {
+      "name": "public DomleafException(string? message)",
+      "contract": "Creates an internal failure with a message.\nmessage: The failure message, or null to use the default message."
+    },
+    {
+      "name": "public DomleafException(string? message, Exception? innerException)",
+      "contract": "Creates an internal failure with a message and an optional cause.\nmessage: The failure message, or null to use the default message.\ninnerException: The exception that caused the failure, if any."
+    },
+    {
+      "name": "public DomleafErrorCode Code { get; }",
+      "contract": "SDK category for the failure."
+    },
+    {
+      "name": "public long? NativeErrorCode { get; }",
+      "contract": "The backend's original error number, when supplied by the platform."
+    }
+  ],
+  "Domleaf.DomleafOperationCanceledException": [
+    {
+      "name": "public sealed class DomleafOperationCanceledException : OperationCanceledException",
+      "contract": "Reports why an SDK operation was canceled."
+    },
+    {
+      "name": "public CancellationReason Reason { get; }",
+      "contract": "Cause of cancellation."
+    }
+  ],
+  "Domleaf.Point": [
+    {
+      "name": "public readonly record struct Point(double X, double Y)",
+      "contract": "A position in CSS pixels.\nX: Horizontal coordinate in CSS pixels.\nY: Vertical coordinate in CSS pixels."
+    },
+    {
+      "name": "public Point()",
+      "contract": "Creates the point (0, 0)."
+    },
+    {
+      "name": "public Point(double X, double Y)",
+      "contract": "A position in CSS pixels.\nX: Horizontal coordinate in CSS pixels.\nY: Vertical coordinate in CSS pixels."
+    },
+    {
+      "name": "public override string ToString()",
+      "contract": "Returns a string representation of this value."
+    },
+    {
+      "name": "public static bool operator !=(Point left, Point right)",
+      "contract": "Tests whether the values differ."
+    },
+    {
+      "name": "public static bool operator ==(Point left, Point right)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public override int GetHashCode()",
+      "contract": "Returns the hash code for this value."
+    },
+    {
+      "name": "public override bool Equals(object obj)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public bool Equals(Point other)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public void Deconstruct(out double X, out double Y)",
+      "contract": "Writes the positional values to the corresponding output parameters."
+    },
+    {
+      "name": "public double X { get; init; }",
+      "contract": "Horizontal coordinate in CSS pixels."
+    },
+    {
+      "name": "public double Y { get; init; }",
+      "contract": "Vertical coordinate in CSS pixels."
+    }
+  ],
+  "Domleaf.Rect": [
+    {
+      "name": "public readonly record struct Rect( double X, double Y, double Width, double Height)",
+      "contract": "A rectangle in CSS pixels.\nX: Horizontal coordinate in CSS pixels.\nY: Vertical coordinate in CSS pixels.\nWidth: Horizontal extent in CSS pixels.\nHeight: Vertical extent in CSS pixels."
+    },
+    {
+      "name": "public Rect()",
+      "contract": "Creates a rectangle at (0, 0) with zero width and height."
+    },
+    {
+      "name": "public Rect(double X, double Y, double Width, double Height)",
+      "contract": "A rectangle in CSS pixels.\nX: Horizontal coordinate in CSS pixels.\nY: Vertical coordinate in CSS pixels.\nWidth: Horizontal extent in CSS pixels.\nHeight: Vertical extent in CSS pixels."
+    },
+    {
+      "name": "public override string ToString()",
+      "contract": "Returns a string representation of this value."
+    },
+    {
+      "name": "public static bool operator !=(Rect left, Rect right)",
+      "contract": "Tests whether the values differ."
+    },
+    {
+      "name": "public static bool operator ==(Rect left, Rect right)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public override int GetHashCode()",
+      "contract": "Returns the hash code for this value."
+    },
+    {
+      "name": "public override bool Equals(object obj)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public bool Equals(Rect other)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public void Deconstruct(out double X, out double Y, out double Width, out double Height)",
+      "contract": "Writes the positional values to the corresponding output parameters."
+    },
+    {
+      "name": "public double X { get; init; }",
+      "contract": "Horizontal coordinate in CSS pixels."
+    },
+    {
+      "name": "public double Y { get; init; }",
+      "contract": "Vertical coordinate in CSS pixels."
+    },
+    {
+      "name": "public double Width { get; init; }",
+      "contract": "Horizontal extent in CSS pixels."
+    },
+    {
+      "name": "public double Height { get; init; }",
+      "contract": "Vertical extent in CSS pixels."
+    }
+  ],
+  "Domleaf.Resources.EmbeddedResourceProvider": [
+    {
+      "name": "public sealed class EmbeddedResourceProvider(Assembly assembly) : IResourceProvider",
+      "contract": "Reads the resources of an assembly whose manifest names are their paths, such as Views/Main.html.\nassembly: Assembly that contains the embedded resources."
+    },
+    {
+      "name": "public EmbeddedResourceProvider(Assembly assembly)",
+      "contract": "Reads the resources of an assembly whose manifest names are their paths, such as Views/Main.html.\nassembly: Assembly that contains the embedded resources."
+    },
+    {
+      "name": "public bool TryLoad(string path, out ReadOnlyMemory<byte> content)",
+      "contract": "Looks up the bytes of a provider-relative resource.\npath: Provider-relative resource path.\ncontent: Receives the resource bytes, including an empty sequence for an empty resource.\nReturns: True if the resource exists, including when its length is zero."
+    }
+  ],
+  "Domleaf.Resources.IResourceProvider": [
+    {
+      "name": "public interface IResourceProvider",
+      "contract": "Supplies page markup, stylesheets, images and fonts on the application thread."
+    },
+    {
+      "name": "bool TryLoad(string path, out ReadOnlyMemory<byte> content)",
+      "contract": "Receives a provider-relative path such as Views/Theme.css. Return false for a missing resource or true with its bytes, including a valid empty file. Keep the returned memory stable until the engine copies it. A thrown exception produces a resource diagnostic.\npath: Provider-relative resource path.\ncontent: Receives the resource bytes, including an empty sequence for an empty resource.\nReturns: True if the resource exists, including when its length is zero."
+    }
+  ],
+  "Domleaf.Size": [
+    {
+      "name": "public readonly record struct Size(double Width, double Height)",
+      "contract": "A width and height in CSS pixels.\nWidth: Horizontal extent in CSS pixels.\nHeight: Vertical extent in CSS pixels."
+    },
+    {
+      "name": "public Size()",
+      "contract": "Sets both width and height to zero."
+    },
+    {
+      "name": "public Size(double Width, double Height)",
+      "contract": "A width and height in CSS pixels.\nWidth: Horizontal extent in CSS pixels.\nHeight: Vertical extent in CSS pixels."
+    },
+    {
+      "name": "public override string ToString()",
+      "contract": "Returns a string representation of this value."
+    },
+    {
+      "name": "public static bool operator !=(Size left, Size right)",
+      "contract": "Tests whether the values differ."
+    },
+    {
+      "name": "public static bool operator ==(Size left, Size right)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public override int GetHashCode()",
+      "contract": "Returns the hash code for this value."
+    },
+    {
+      "name": "public override bool Equals(object obj)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public bool Equals(Size other)",
+      "contract": "Tests the values for equality."
+    },
+    {
+      "name": "public void Deconstruct(out double Width, out double Height)",
+      "contract": "Writes the positional values to the corresponding output parameters."
+    },
+    {
+      "name": "public double Width { get; init; }",
+      "contract": "Horizontal extent in CSS pixels."
+    },
+    {
+      "name": "public double Height { get; init; }",
+      "contract": "Vertical extent in CSS pixels."
+    }
+  ],
+  "Domleaf.Storage.IStorageFile": [
+    {
+      "name": "public interface IStorageFile : IStorageItem",
+      "contract": "A selected file with permission to request a stream."
+    },
+    {
+      "name": "Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Submit on the application thread. The caller owns the returned sequential stream. Stream I/O may run on other threads and outlives both the application and the item.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with a caller-owned sequential stream positioned for reading."
+    },
+    {
+      "name": "Task<Stream> OpenWriteAsync(StorageWriteMode mode, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Opens a sequential stream independently owned by the caller. Creation and truncation may take effect before cancellation wins. Closing the item or application leaves open streams usable.\nmode: How to open the file for writing.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with a caller-owned sequential stream opened in the requested mode."
+    }
+  ],
+  "Domleaf.Storage.IStorageFolder": [
+    {
+      "name": "public interface IStorageFolder : IStorageItem",
+      "contract": "A selected folder that can be passed to desktop operations or used as a picker starting point."
+    }
+  ],
+  "Domleaf.Storage.IStorageItem": [
+    {
+      "name": "public interface IStorageItem : IDisposable",
+      "contract": "Owns a provider grant. Dispose releases it. The name, URI and optional local path remain readable."
+    },
+    {
+      "name": "bool TryGetLocalPath(out string? path)",
+      "contract": "Metadata remains readable after disposal. A provider may omit a filesystem path.\npath: Receives the local filesystem path if one is available.\nReturns: True if a local path is available."
+    },
+    {
+      "name": "string Name { get; }",
+      "contract": "Display name supplied by the storage provider."
+    },
+    {
+      "name": "Uri Uri { get; }",
+      "contract": "Provider address of the selected item."
+    }
+  ],
+  "Domleaf.Storage.StorageWriteMode": [
+    {
+      "name": "public enum StorageWriteMode : uint",
+      "contract": "How opening a writable stream affects existing file contents."
+    },
+    {
+      "name": "CreateNew = 1",
+      "contract": "Creates a file and fails if it already exists."
+    },
+    {
+      "name": "Replace = 2",
+      "contract": "Creates a file or truncates the existing file."
+    },
+    {
+      "name": "Append = 3",
+      "contract": "Opens a file for writing at the end, creating it if needed."
+    }
+  ],
+  "Domleaf.Threading.Dispatcher": [
+    {
+      "name": "public sealed class Dispatcher",
+      "contract": "Runs work on the application's UI thread."
+    },
+    {
+      "name": "public bool CheckAccess()",
+      "contract": "Checks whether the caller is on the application's UI thread.\nReturns: True if the calling thread owns the application."
+    },
+    {
+      "name": "public void VerifyAccess()",
+      "contract": "Checks that the caller is on the application's UI thread.\nSystem.InvalidOperationException: The calling thread is not the UI thread."
+    },
+    {
+      "name": "public bool Post(Action action)",
+      "contract": "Queues work from any thread. Accepted work still in the queue can be discarded at shutdown.\naction: Work to run on the UI thread.\nReturns: True if the application accepted the callback."
+    },
+    {
+      "name": "public Task InvokeAsync(Action action, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Queues the action on the UI thread.\naction: Work to run on the UI thread.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes when the scheduled work finishes. Cancellation or shutdown can end the wait sooner."
+    },
+    {
+      "name": "public Task<T> InvokeAsync<T>(Func<T> callback, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Queues the callback on the UI thread. Its result or exception completes the task. Cancellation does not interrupt user code that has started.\nT: Type of the callback result.\ncallback: Function to invoke on the UI thread.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with the callback's result, or faults if the callback throws."
+    },
+    {
+      "name": "public Task InvokeAsync(Func<Task> callback, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Starts the callback on the UI thread. Shutdown or cancellation ends the public wait even if the callback's task still has work outstanding.\ncallback: Function to invoke on the UI thread.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes when the scheduled work finishes. Cancellation or shutdown can end the wait sooner."
+    },
+    {
+      "name": "public Task<T> InvokeAsync<T>(Func<Task<T>> callback, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Starts the callback on the UI thread and observes its eventual result. Shutdown or cancellation can finish the public task before the callback returns.\nT: Type of the callback result.\ncallback: Function to invoke on the UI thread.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with the callback's result, or faults if the callback throws."
+    }
+  ],
+  "Domleaf.Windowing.CloseDeferral": [
+    {
+      "name": "public sealed class CloseDeferral : IDisposable",
+      "contract": "Completes a deferred close decision once. Dispose and Complete are safe on any thread."
+    },
+    {
+      "name": "public void Complete()",
+      "contract": "Releases this deferral. Repeated calls have no further effect."
+    },
+    {
+      "name": "public void Dispose()",
+      "contract": "Releases this deferral, as Complete does."
+    }
+  ],
+  "Domleaf.Windowing.ClosingEventArgs": [
+    {
+      "name": "public sealed class ClosingEventArgs : EventArgs",
+      "contract": "A window's pending close decision. A deferral keeps the decision open after the event handler returns."
+    },
+    {
+      "name": "public CloseDeferral GetDeferral()",
+      "contract": "Acquire on the UI thread during the synchronous event. Complete on any thread.\nReturns: A deferral that holds the decision open until completed or disposed.\nSystem.InvalidOperationException: The caller is on another thread or the closing event has returned."
+    },
+    {
+      "name": "public bool Cancel { get; set; }",
+      "contract": "Set to true on the UI thread to veto this close attempt. A later assignment of false preserves the veto.\nSystem.InvalidOperationException: The caller is on another thread, or the decision has ended and the caller sets the property."
+    }
+  ],
+  "Domleaf.Windowing.SizeChangedEventArgs": [
+    {
+      "name": "public sealed class SizeChangedEventArgs(Size previous, Size current) : EventArgs",
+      "contract": "OS-confirmed client sizes in CSS pixels.\nprevious: Value before the change.\ncurrent: Value after the change."
+    },
+    {
+      "name": "public SizeChangedEventArgs(Size previous, Size current)",
+      "contract": "OS-confirmed client sizes in CSS pixels.\nprevious: Value before the change.\ncurrent: Value after the change."
+    },
+    {
+      "name": "public Size Previous { get; }",
+      "contract": "Value before the change."
+    },
+    {
+      "name": "public Size Current { get; }",
+      "contract": "Value after the change."
+    }
+  ],
+  "Domleaf.Windowing.StateChangedEventArgs": [
+    {
+      "name": "public sealed class StateChangedEventArgs(WindowState previous, WindowState current) : EventArgs",
+      "contract": "OS-confirmed states before and after a window transition.\nprevious: Value before the change.\ncurrent: Value after the change."
+    },
+    {
+      "name": "public StateChangedEventArgs(WindowState previous, WindowState current)",
+      "contract": "OS-confirmed states before and after a window transition.\nprevious: Value before the change.\ncurrent: Value after the change."
+    },
+    {
+      "name": "public WindowState Previous { get; }",
+      "contract": "Value before the change."
+    },
+    {
+      "name": "public WindowState Current { get; }",
+      "contract": "Value after the change."
+    }
+  ],
+  "Domleaf.Windowing.Window": [
+    {
+      "name": "public sealed class Window",
+      "contract": "A UI-thread handle to a window. Native size and state are absent before opening. Read-only snapshots remain available after closure."
+    },
+    {
+      "name": "public void Resize(Size size)",
+      "contract": "Requests a new size in CSS pixels on the UI thread. ClientSize changes after OS confirmation.\nsize: Requested client dimensions in CSS pixels."
+    },
+    {
+      "name": "public void SetState(WindowState state)",
+      "contract": "Requests a state transition on the UI thread. State tracks the OS-confirmed value.\nstate: Requested presentation of the native window."
+    },
+    {
+      "name": "public Task WaitForOpenAsync(CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Waits for native opening. This method can be called from another thread.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes when the native window opens. Canceling the wait leaves the opening request in place."
+    },
+    {
+      "name": "public Task<bool> RequestCloseAsync()",
+      "contract": "Requests closure on the UI thread. Concurrent requests share the decision. Forced shutdown cancels pending requests.\nReturns: Completes with true if closing commits, or false if an affected window vetoes it."
+    },
+    {
+      "name": "public Task UpdateDomAsync(Action<Document> update, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Runs synchronous DOM work on the UI thread. The document and its nodes expire when the callback returns. Closing the owner cancels work still pending.\nupdate: Work to perform while the document is available.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes when the callback finishes. A callback exception faults the task."
+    },
+    {
+      "name": "public Task<T> UpdateDomAsync<T>(Func<Document, T> update, CancellationToken cancellationToken = default(CancellationToken))",
+      "contract": "Runs a function on the UI thread with access to the window's document. Copy any data needed after the callback returns.\nT: Type of the callback result.\nupdate: Work to perform while the document is available.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with the callback's result, or faults if the callback throws."
+    },
+    {
+      "name": "public IWindowDialogs Dialogs { get; }",
+      "contract": "Dialogs owned by this window."
+    },
+    {
+      "name": "public IClipboard Clipboard { get; }",
+      "contract": "Access to the system's text clipboard on this window's UI thread."
+    },
+    {
+      "name": "public string Page { get; }",
+      "contract": "Resource address of the window's initial document."
+    },
+    {
+      "name": "public object? DataContext { get; }",
+      "contract": "Root model used by bindings in the page."
+    },
+    {
+      "name": "public Window? Owner { get; }",
+      "contract": "Owning window, or null for an independent window."
+    },
+    {
+      "name": "public string Title { get; set; }",
+      "contract": "Caption displayed by the platform."
+    },
+    {
+      "name": "public WindowLifecycle Lifecycle { get; }",
+      "contract": "The creation and closure state observed on the UI thread."
+    },
+    {
+      "name": "public bool IsOpen { get; }",
+      "contract": "Whether the native window is open, including while a close decision is pending."
+    },
+    {
+      "name": "public Size? ClientSize { get; }",
+      "contract": "Current client area in CSS pixels, or null before a native size is available."
+    },
+    {
+      "name": "public WindowState? State { get; }",
+      "contract": "Observed native presentation, or null before the first snapshot."
+    },
+    {
+      "name": "public ulong Id { get; }",
+      "contract": "Identifier assigned to the window by its application."
+    },
+    {
+      "name": "public event EventHandler? Closed",
+      "contract": "Runs once after destruction of a window that successfully opened, including force shutdown."
+    },
+    {
+      "name": "public event EventHandler<SizeChangedEventArgs>? SizeChanged",
+      "contract": "Raised when the client area changes size."
+    },
+    {
+      "name": "public event EventHandler<StateChangedEventArgs>? StateChanged",
+      "contract": "Raised when the native presentation changes."
+    },
+    {
+      "name": "public event EventHandler? Opened",
+      "contract": "Raised after the native window opens."
+    },
+    {
+      "name": "public event EventHandler<ClosingEventArgs>? Closing",
+      "contract": "Raised on the UI thread to collect the window's close decision."
+    }
+  ],
+  "Domleaf.Windowing.WindowChrome": [
+    {
+      "name": "public enum WindowChrome",
+      "contract": "Who draws the frame and title bar of a window."
+    },
+    {
+      "name": "Native = 0",
+      "contract": "The system draws them."
+    },
+    {
+      "name": "Custom = 1",
+      "contract": "The page draws them with data-window-drag and data-window-action elements."
+    }
+  ],
+  "Domleaf.Windowing.WindowLifecycle": [
+    {
+      "name": "public enum WindowLifecycle",
+      "contract": "Lifecycle of a window handle on its application thread."
+    },
+    {
+      "name": "Opening = 0",
+      "contract": "The application accepted the request to create the window."
+    },
+    {
+      "name": "Open = 1",
+      "contract": "The native window has opened."
+    },
+    {
+      "name": "ClosePending = 2",
+      "contract": "A close decision is outstanding."
+    },
+    {
+      "name": "Closed = 3",
+      "contract": "The window is closed or its creation was canceled."
+    },
+    {
+      "name": "Failed = 4",
+      "contract": "The native window could not open."
+    }
+  ],
+  "Domleaf.Windowing.WindowOptions": [
+    {
+      "name": "public sealed class WindowOptions",
+      "contract": "Initial settings copied when an application accepts a window. Sizes are CSS pixels. The owner, if specified, must be open in the same application."
+    },
+    {
+      "name": "public WindowOptions()",
+      "contract": "Defaults to a resizable window with a native frame and a 960 by 640 CSS pixel client area. Set Page in the initializer."
+    },
+    {
+      "name": "public required string Page { get; init; }",
+      "contract": "Resource address of the window's initial document."
+    },
+    {
+      "name": "public object? DataContext { get; init; }",
+      "contract": "Root model used by bindings in the page."
+    },
+    {
+      "name": "public string Title { get; init; }",
+      "contract": "Caption displayed by the platform."
+    },
+    {
+      "name": "public Size ClientSize { get; init; }",
+      "contract": "Size of the client area in CSS pixels."
+    },
+    {
+      "name": "public Size MinClientSize { get; init; }",
+      "contract": "Smallest permitted client area in CSS pixels."
+    },
+    {
+      "name": "public WindowChrome Chrome { get; init; }",
+      "contract": "Window frame and title bar style."
+    },
+    {
+      "name": "public bool Resizable { get; init; }",
+      "contract": "Whether the user can resize the window."
+    },
+    {
+      "name": "public WindowState InitialState { get; init; }",
+      "contract": "Presentation requested when the window opens."
+    },
+    {
+      "name": "public Window? Owner { get; init; }",
+      "contract": "Owning window, or null for an independent window."
+    },
+    {
+      "name": "public string? IconPath { get; init; }",
+      "contract": "Local Windows .ico path, or null for the application default."
+    }
+  ],
+  "Domleaf.Windowing.WindowState": [
+    {
+      "name": "public enum WindowState",
+      "contract": "Presentation of the native window."
+    },
+    {
+      "name": "Normal = 0",
+      "contract": "Displays the window at its restored size."
+    },
+    {
+      "name": "Minimized = 1",
+      "contract": "Minimizes the window."
+    },
+    {
+      "name": "Maximized = 2",
+      "contract": "Expands the window to the available work area."
+    }
+  ]
+}

@@ -1,9 +1,9 @@
 ﻿<component name="demo-selection">
     <template>
         <div class="demo-pair">
-            <list-box class="demo-field" aria-label="{'Раздел' | selectionText}" bind:value="Choice">
+            <list-box class="demo-field" aria-label="Section" bind:value="Choice">
                 <template each="item in Items">
-                    <list-item>{item | selectionText}</list-item>
+                    <list-item>{item}</list-item>
                 </template>
             </list-box>
             <div class="demo-readout">

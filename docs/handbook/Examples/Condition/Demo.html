@@ -3,13 +3,13 @@
         <div class="demo-pair">
             <label class="demo-field" for="show-details">
                 <input id="show-details" type="checkbox" bind:checked="Expanded">
-                {'Показать подробности' | conditionText}
+                Show details
             </label>
             <div class="demo-readout">
                 <span class="property">Expanded</span>
                 <strong>{Expanded}</strong>
                 <template if="Expanded">
-                    <p>{'Эта строка появилась в документе.' | conditionText}</p>
+                    <p>Expanded is true.</p>
                 </template>
             </div>
         </div>

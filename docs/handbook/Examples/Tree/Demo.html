@@ -1,16 +1,16 @@
 ﻿<component name="demo-tree">
     <template>
         <div class="demo-pair">
-            <tree-view class="demo-tree" aria-label="{'Файлы проекта' | treeText}" bind:value="Selected">
+            <tree-view class="demo-tree" aria-label="Project files" bind:value="Selected">
                 <template each="entry in Roots" children="entry.Children">
                     <span>{entry.Name}</span>
                 </template>
             </tree-view>
             <div class="demo-readout">
-                <span class="property">{'Путь в проекте' | treeText}</span>
+                <span class="property">Project path</span>
                 <strong>{Selected.Path}</strong>
-                <span class="property">{'Тип' | treeText}</span>
-                <span>{Selected.Kind | treeText}</span>
+                <span class="property">Type</span>
+                <span>{Selected.Kind}</span>
             </div>
         </div>
     </template>

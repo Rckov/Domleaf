@@ -47,7 +47,7 @@ int run(const Example& example) {
     std::ranges::transform(id, id.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     const std::string tag = "demo-" + id;
     const auto page = std::format(R"(<!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
     <meta charset="utf-8">
     <link rel="component" href="Examples/{0}/Demo.html">
@@ -75,7 +75,6 @@ int run(const Example& example) {
         std::cerr << diagnostic.message << '\n';
         reported = true;
     });
-    app.add_converter(id + "Text", [](const domleaf::Value& caption) { return caption; });
     auto model = example.create(app);
     app.add_component(tag, [model](const domleaf::Application::Attributes&) { return model; });
     app.open_window({

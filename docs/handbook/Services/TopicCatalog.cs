@@ -1,90 +1,65 @@
-﻿using Domleaf.Handbook.Localization;
+﻿using System.Text.Json;
+using System.Text;
+using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;
 
 namespace Domleaf.Handbook.Services;
 
 internal class TopicCatalog
 {
-    private readonly Dictionary<string, Topic> _byKey;
+    private static readonly Lazy<ApiGroup[]> s_csharp = new(() => LoadApi("cs", "CSharp"));
+    private static readonly Lazy<ApiGroup[]> s_cpp = new(() => LoadApi("cpp", "Cpp"));
+
+    internal static ApiGroup[] ApiGroups(string sdk) => sdk == "cs" ? s_csharp.Value : s_cpp.Value;
+
+    private static ApiGroup[] LoadApi(string sdk, string language)
+    {
+        string json = HandbookResources.Source($"Localization/{language}Api.json");
+        var groups = JsonSerializer.Deserialize(json, HandbookJsonContext.Default.ApiGroups)
+            ?? throw new InvalidDataException($"Empty {language} reference.");
+        return [.. groups.OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new ApiGroup(pair.Key, sdk, pair.Value))];
+    }
+
+    private readonly UiText _ui;
+    private Dictionary<string, string>? _searchText;
 
     internal TopicCatalog(UiText ui)
     {
-        Topics =
-        [
-            new(ui, "Palette", "Graphics", "combo-box",
-                "combo-box PaletteModel on:input list-box list-item Selected выбор цвета выпадающий список F4 @keyframes animation transform анимация постер афиша движение пауза CSS",
-                "<combo-box"),
-            new(ui, "Moire", "Graphics", "repeating-linear-gradient",
-                "moire moiré муар печать оптика полосы штриховка transform rotate angle overlay CSS 条纹",
-                "<section class=\"moire-press\""),
-            new(ui, "Tree", "ControlsGroup", "tree-view",
-                "tree-view tree-item tree-toggle aria-expanded ProjectEntry children Roots дерево иерархия файлы",
-                "<tree-view"),
-            new(ui, "Input", "Data", "bind:value",
-                "input text ввод редактирование two-way двусторонняя привязка INotifyPropertyChanged ObservableModel",
-                "<input"),
-            new(ui, "Condition", "Data", "template if",
-                "bind:checked checkbox boolean template if видимость условие флаг",
-                "<template if="),
-            new(ui, "Selection", "ControlsGroup", "list-box",
-                "template each Items IList ObservableCollection size at выбор коллекции список",
-                "<list-box"),
-            new(ui, "Command", "Interaction", "on:click",
-                "RelayCommand Action ICommand CanExecute bind_command command кнопка событие",
-                "<button"),
-            new(ui, "Tabs", "ControlsGroup", "tab-control",
-                "tab-item tab-panel tab-list bind:value вкладки навигация клавиатура",
-                "<tab-control"),
-            new(ui, "Focus", "Interaction", "on:keydown",
-                "QuerySelector query_selector Focus PreventDefault prevent_default DOM клавиатура Escape DomEvent",
-                "<input id=\"editor\""),
-            new(ui, "Dispatch", "ApplicationGroup", "Dispatcher.Post",
-                "async dispatcher post поток очередь фоновые операции",
-                "<button"),
-            new(ui, "Window", "ApplicationGroup", "Application",
-                "show Run Quit Close close quit WindowOptions DataContext ресурсы жизненный цикл ошибки диагностика DiagnosticReported on_diagnostic WindowChrome.Custom WindowChrome::custom data-window-drag data-window-action minimize maximize close рамка окна заголовок chrome title bar 窗框 标题栏"),
-            new(ui, "Resources", "ApplicationGroup", "memory:/",
-                "IResourceProvider EmbeddedResourceProvider ResourceLoader RCDATA csproj rc css link stylesheet memory"),
-        ];
-
-        _byKey = Topics.ToDictionary(topic => topic.Key, StringComparer.Ordinal);
-        Groups =
-        [
-            .. Topics.GroupBy(topic => topic.GroupKey)
-                .Select(group => new TopicGroup(ui, group.Key, group.Key, [.. group]))
-        ];
-        GalleryGroups =
-        [
-            Gallery("selection", "SelectionGroup", "Tree", "Tabs", "Selection"),
-            Gallery("input", "InputGroup", "Input", "Condition"),
-            Gallery("actions", "ActionsGroup", "Command", "Focus", "Dispatch"),
-        ];
-
-        TopicGroup Gallery(string key, string title, params string[] entries) =>
-            new(ui, key, title, [.. entries.Select(name => _byKey[name])]);
+        _ui = ui;
+        string[] keys = ["first", "windows", "views", "binding", "commands", "diagnostics"];
+        Topics = [.. keys.Select(key => new Topic(key, ui[$"{key}.Title"], ui[$"{key}.Description"]))];
+        Fundamentals = [.. Topics.Where(topic => topic.Key is "windows" or "views" or "binding" or "commands")];
     }
 
     internal Topic[] Topics { get; }
-    internal TopicGroup[] Groups { get; }
-    internal TopicGroup[] GalleryGroups { get; }
-    internal Topic this[string key] => _byKey[key];
+    internal Topic[] Fundamentals { get; }
 
     internal Topic[] Search(string query)
     {
-        string term = query.Trim();
-        return term.Length == 0 ? Topics : [.. Topics.Where(topic => topic.Matches(term))];
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return Topics;
+        }
+
+        _searchText ??= Topics.ToDictionary(topic => topic.Key, BuildSearchText);
+        string[] terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return [.. Topics.Where(topic => terms.All(term =>
+            _searchText[topic.Key].Contains(term, StringComparison.OrdinalIgnoreCase)))];
     }
 
-    internal void RefreshLanguage(UiText ui)
+    private string BuildSearchText(Topic topic)
     {
-        foreach (Topic topic in Topics)
+        StringBuilder text = new();
+        text.AppendLine(topic.Title).AppendLine(topic.Description);
+        foreach (bool csharp in new[] { true, false })
         {
-            topic.RefreshLanguage(ui);
+            foreach (ArticleSection section in ArticleGuide.Create(topic.Key, _ui, csharp))
+            {
+                text.AppendLine(section.Heading).AppendLine(section.Text).AppendLine(section.File?.Text);
+            }
         }
 
-        foreach (TopicGroup group in Groups.Concat(GalleryGroups))
-        {
-            group.RefreshLanguage(ui);
-        }
+        return text.ToString();
     }
 }

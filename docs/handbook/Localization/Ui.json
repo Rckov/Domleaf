@@ -1,71 +1,212 @@
 ﻿{
-  "Handbook": ["Справочник Domleaf", "Domleaf handbook", "Domleaf 开发手册"],
-  "ArticleSections": ["Разделы статьи", "Article sections", "文章分区"],
-  "LiveExample": ["Пример", "Live example", "交互示例"],
-  "Gallery": ["Галерея", "Gallery", "展厅"],
-  "ApiIndex": ["Индекс API", "API index", "API 索引"],
-  "Settings": ["Настройки", "Settings", "设置"],
-  "Sections": ["Разделы", "Sections", "导航"],
-  "WindowControls": ["Управление окном", "Window controls", "窗口控件"],
-  "DragWindow": ["Перетащить окно", "Move window", "移动窗口"],
-  "Minimize": ["Свернуть", "Minimize", "最小化"],
-  "Maximize": ["Развернуть или восстановить", "Maximize or restore", "最大化或还原"],
-  "Close": ["Закрыть окно", "Close window", "关闭窗口"],
-  "GalleryHome": ["Domleaf, галерея", "Domleaf gallery", "Domleaf 展厅"],
-  "Search": ["Поиск", "Search", "搜索"],
-  "Lookup": ["Найти возможность или API", "Find a feature or API", "搜索功能或 API"],
-  "GalleryTitle": ["Атлас интерфейсов", "Interface atlas", "界面图鉴"],
-  "GalleryIntro": ["Пробуйте элементы Domleaf. Рядом с каждым — его HTML, CSS и модели для C# и C++.", "Explore Domleaf controls alongside their HTML, CSS and models for C# and C++.", "动手体验 Domleaf 控件，查看对应的 HTML、CSS 以及 C# 和 C++ 模型。"],
-  "MoireSource": ["Как устроен муар", "How the moiré works", "查看摩尔纹原理"],
-  "PosterArticle": ["Разбор плаката", "Explore the poster", "查看海报示例"],
-  "Controls": ["Элементы в работе", "Controls in action", "交互控件"],
-  "FullIndex": ["Весь индекс API", "Browse the API index", "浏览 API 索引"],
-  "ExampleGroups": ["Группы примеров", "Example groups", "示例分组"],
-  "FocusHint": ["Escape из поля «Заметка» возвращает фокус в «Фильтр».", "Press Escape in the note field to focus the filter.", "在备注框中按 Esc 将焦点移回筛选框。"],
-  "ReadExample": ["Открыть пример", "Open example", "查看示例"],
-  "Results": ["Результаты поиска", "Search results", "搜索结果"],
-  "IndexIntro": ["Разметка, привязки и контракты оболочек по задачам.", "Find markup, bindings and host APIs by task.", "按任务查找标记语法、数据绑定与宿主 API。"],
-  "NoResults": ["Совпадений нет. Попробуйте название элемента или API, например tree-view.", "No matches. Try a control or API name such as tree-view.", "未找到匹配项。请尝试控件名或 API 名，例如 tree-view。"],
-  "OpenIndex": ["Открыть индекс", "Open index", "打开索引"],
-  "HowItWorks": ["Как это работает", "How it works", "工作原理"],
-  "SourceCode": ["Исходный код", "Source code", "源代码"],
-  "HostNotes": ["Особенности оболочек", "Host-specific details", "宿主差异"],
-  "Integration": ["Подключение", "Integration", "接入"],
-  "ViewSource": ["Исходник представления", "View source files", "视图源文件"],
-  "Fragment": ["Фрагмент", "Excerpt", "代码片段"],
-  "ModelLanguage": ["Язык модели", "Model language", "模型语言"],
-  "Copy": ["Копировать", "Copy", "复制"],
-  "Copied": ["Скопировано", "Copied", "已复制"],
-  "EmptyFile": ["Файл пуст", "Empty file", "文件为空"],
-  "ClipboardBusy": ["Буфер обмена занят. Попробуйте ещё раз.", "Clipboard busy. Try again.", "剪贴板正忙，请重试。"],
-  "Back": ["Назад", "Back", "返回"],
-  "Language": ["Язык интерфейса", "Display language", "界面语言"],
-  "LanguageHint": ["Навигация, справочные статьи и подписи элементов.", "Navigation, reference articles and control labels.", "更改导航、参考文章和控件标签的语言。"],
-  "Appearance": ["Оформление", "Appearance", "外观"],
-  "ThemeHint": ["Выберите фон для галереи, статей и панелей.", "Choose the background for the gallery, articles and panels.", "选择展厅、文章和面板的配色。"],
-  "Light": ["Светлая", "Light", "浅色"],
-  "Dark": ["Тёмная", "Dark", "深色"],
-  "PreferencesHint": ["Язык и тема сохраняются в settings.json рядом с приложением.", "Language and theme are saved in settings.json next to the executable.", "语言和主题保存在可执行文件旁的 settings.json 中。"],
-  "SaveFailed": ["Не удалось сохранить настройки. Изменения действуют до закрытия приложения.", "Couldn’t save settings. These changes apply until you close the app.", "无法保存设置。本次更改在关闭应用前仍然有效。"],
-  "ReadFailed": ["Не удалось прочитать настройки. Используются начальные значения.", "Couldn’t read settings. The defaults are in use.", "无法读取设置，已恢复为默认值。"],
-  "Graphics": ["Графика и движение", "Graphics and motion", "图形与动效"],
-  "ControlsGroup": ["Элементы управления", "Controls", "控件"],
-  "Data": ["Данные", "Data", "数据"],
-  "Interaction": ["Взаимодействие", "Interaction", "交互"],
-  "ApplicationGroup": ["Приложение", "Application", "应用"],
-  "SelectionGroup": ["Выбор и навигация", "Selection and navigation", "选择与导航"],
-  "InputGroup": ["Ввод данных", "Data entry", "数据输入"],
-  "ActionsGroup": ["Действия", "Actions", "操作"],
-  "BackToResults": ["К результатам поиска", "Back to search results", "返回搜索结果"],
-  "BackToIndex": ["К указателю", "Back to index", "返回索引"],
-  "BackToGallery": ["В галерею", "Back to gallery", "返回展厅"],
-  "InsideHead": ["Внутри head", "Inside head", "放在 head 内"],
-  "InsideBody": ["Внутри body", "Inside body", "放在 body 内"],
-  "ExcerptSuffix": ["фрагмент", "excerpt", "片段"],
-  "FrameTitle": ["Рамка этого окна", "This window’s frame", "本窗口的边框"],
-  "FrameGuide": ["Перед показом окна включите собственную рамку. В C# добавьте строку в инициализатор WindowOptions. В C++ добавьте .chrome после .client_size в параметрах app.open_window. В начало body добавьте строку заголовка. За область data-window-drag можно тянуть окно, а двойной щелчок разворачивает его или возвращает прежний размер. Поместите поиск, меню и кнопки рядом с этой областью: нажатие внутри неё начинает перетаскивание. Кнопки data-window-action выполняют действия minimize, maximize и close.", "Enable the custom frame before showing the window. In C#, add the line to the WindowOptions initializer. In C++, add .chrome after .client_size in the options passed to app.open_window. Put the title bar at the start of body. Drag the data-window-drag region to move the window, or double-click it to maximize or restore it. Place search fields, menus and buttons beside the drag region, since pressing inside it starts a drag. The data-window-action buttons handle minimize, maximize and close.", "显示窗口之前先启用自定义边框。在 C# 中，将下方的属性行添加到 WindowOptions 初始化器。在 C++ 中，在传给 app.open_window 的窗口选项中，将 .chrome 添加到 .client_size 之后。将标题栏放在 body 开头。拖动 data-window-drag 区域可以移动窗口，双击它可以最大化或还原窗口。将搜索框、菜单和按钮放在拖动区域旁边，因为在区域内按下鼠标会开始拖动。带有 data-window-action 的按钮分别执行 minimize、maximize 和 close 操作。"],
-  "MarkupSetup": ["Сохраните Demo.html и Demos.css в Views. В MainView.html поместите обе ссылки в head, а контейнер с классом demo — в body.", "Save Demo.html and Demos.css in Views. In MainView.html, put both links in head and the container with class demo in body.", "将 Demo.html 和 Demos.css 保存到 Views。在 MainView.html 中，将两个 link 放入 head，并将带有 demo 类的容器放入 body。"],
-  "CSharpSetup": ["Включите оба файла как EmbeddedResource в проект C#. Сохраните модель в проекте и добавьте регистрацию перед application.OpenWindow в Program.cs.", "Include both files as EmbeddedResource items in the C# project. Save the model in your project and add the registration before application.OpenWindow in Program.cs.", "请在 C# 项目中将这两个文件设为 EmbeddedResource。将模型保存到项目中，并在 Program.cs 的 application.OpenWindow 之前添加注册代码。"],
-  "CppSetup": ["Рядом с main.cpp сохраните Model.hpp и подключите его директивой #include \"Model.hpp\". В main добавьте регистрацию перед app.open_window. В views.rc поместите отдельными строками Views/Demo.html RCDATA \"Views/Demo.html\" и Views/Demos.css RCDATA \"Views/Demos.css\".", "Save Model.hpp next to main.cpp and include it with #include \"Model.hpp\". In main, register the component before app.open_window. Add Views/Demo.html RCDATA \"Views/Demo.html\" and Views/Demos.css RCDATA \"Views/Demos.css\" on separate lines in views.rc.", "将 Model.hpp 保存在 main.cpp 旁边，并用 #include \"Model.hpp\" 引入。在 main 中，先注册组件，再调用 app.open_window。在 views.rc 中分别添加两行：Views/Demo.html RCDATA \"Views/Demo.html\" 和 Views/Demos.css RCDATA \"Views/Demos.css\"。"],
-  "ToolkitSetup": ["Установите пакет CommunityToolkit.Mvvm командой dotnet add package CommunityToolkit.Mvvm.", "Install CommunityToolkit.Mvvm with dotnet add package CommunityToolkit.Mvvm.", "运行 dotnet add package CommunityToolkit.Mvvm 安装 CommunityToolkit.Mvvm。"]
+  "Handbook": [
+    "Domleaf Handbook",
+    "Domleaf Handbook",
+    "Domleaf Handbook"
+  ],
+  "ApiIndex": [
+    "Справочник API",
+    "API reference",
+    "API 参考"
+  ],
+  "Search": [
+    "Поиск",
+    "Search",
+    "搜索"
+  ],
+  "SearchHint": [
+    "Тема или имя API",
+    "Topic or API name",
+    "主题或 API 名称"
+  ],
+  "Sections": [
+    "Оглавление",
+    "Contents",
+    "目录"
+  ],
+  "Overview": [
+    "Обзор",
+    "Overview",
+    "概览"
+  ],
+  "GettingStarted": [
+    "Начало работы",
+    "Getting started",
+    "入门"
+  ],
+  "Fundamentals": [
+    "Основы",
+    "Fundamentals",
+    "基础知识"
+  ],
+  "Troubleshooting": [
+    "Решение проблем",
+    "Troubleshooting",
+    "故障排查"
+  ],
+  "Settings": [
+    "Настройки",
+    "Settings",
+    "设置"
+  ],
+  "Language": [
+    "Язык интерфейса",
+    "Display language",
+    "界面语言"
+  ],
+  "Appearance": [
+    "Оформление",
+    "Appearance",
+    "外观"
+  ],
+  "Light": [
+    "Светлая",
+    "Light",
+    "浅色"
+  ],
+  "Dark": [
+    "Тёмная",
+    "Dark",
+    "深色"
+  ],
+  "Back": [
+    "Назад",
+    "Back",
+    "返回"
+  ],
+  "StartTitle": [
+    "Первое приложение на Domleaf",
+    "Your first Domleaf application",
+    "第一个 Domleaf 应用"
+  ],
+  "StartIntro": [
+    "Запустите стартовый проект в Windows, затем измените заголовок страницы в HTML.",
+    "Run the starter project on Windows, then change the page heading in HTML.",
+    "在 Windows 上运行示例项目，然后修改 HTML 中的页面标题。"
+  ],
+  "CreateApp": [
+    "Открыть урок",
+    "Open tutorial",
+    "打开教程"
+  ],
+  "Topics": [
+    "Основы Domleaf",
+    "Domleaf fundamentals",
+    "Domleaf 基础"
+  ],
+  "Diagnose": [
+    "Разобрать ошибку",
+    "Troubleshoot an error",
+    "排查错误"
+  ],
+  "ProjectLanguage": [
+    "Язык проекта",
+    "Project language",
+    "项目语言"
+  ],
+  "SaveProject": [
+    "Сохранить ZIP",
+    "Save ZIP",
+    "保存 ZIP"
+  ],
+  "OnThisPage": [
+    "На этой странице",
+    "On this page",
+    "本页内容"
+  ],
+  "Results": [
+    "Результаты поиска",
+    "Search results",
+    "搜索结果"
+  ],
+  "NoResults": [
+    "Совпадений нет. Попробуйте часть названия темы или имени API.",
+    "No matches. Try part of a topic title or API name.",
+    "没有匹配结果。请尝试输入部分主题标题或 API 名称。"
+  ],
+  "IndexIntro": [
+    "Описания API приведены на английском языке.",
+    "Search by type or member name.",
+    "API 说明使用英文。"
+  ],
+  "ExampleResult": [
+    "Интерактивный пример",
+    "Try it here",
+    "试一试"
+  ],
+  "ProjectName": [
+    "Название проекта",
+    "Project name",
+    "项目名称"
+  ],
+  "ResetTitle": [
+    "Вернуть исходное название",
+    "Restore name",
+    "恢复初始名称"
+  ],
+  "WindowControls": [
+    "Управление окном",
+    "Window controls",
+    "窗口控件"
+  ],
+  "Minimize": [
+    "Свернуть",
+    "Minimize",
+    "最小化"
+  ],
+  "Maximize": [
+    "Развернуть или восстановить",
+    "Maximize or restore",
+    "最大化或还原"
+  ],
+  "Close": [
+    "Закрыть",
+    "Close",
+    "关闭"
+  ],
+  "DragWindow": [
+    "Переместить окно",
+    "Move window",
+    "移动窗口"
+  ],
+  "Copy": [
+    "Копировать",
+    "Copy",
+    "复制"
+  ],
+  "Copied": [
+    "Скопировано",
+    "Copied",
+    "已复制"
+  ],
+  "EmptyFile": [
+    "Файл пуст",
+    "File is empty",
+    "文件为空"
+  ],
+  "ClipboardBusy": [
+    "Не удалось скопировать текст. Попробуйте ещё раз.",
+    "Couldn’t copy the text. Try again.",
+    "无法复制文本，请重试。"
+  ],
+  "SaveFailed": [
+    "Не удалось сохранить настройки. Изменения действуют до закрытия приложения.",
+    "Couldn’t save settings. Your changes apply until you close the app.",
+    "无法保存设置。更改在本次运行期间仍然有效。"
+  ],
+  "SettingsFocusUnavailable": [
+    "Не удалось переместить фокус клавиатуры.",
+    "Couldn’t move keyboard focus.",
+    "无法移动键盘焦点。"
+  ],
+  "SectionUnavailable": [
+    "Не удалось прокрутить страницу.",
+    "Couldn’t scroll to the requested position.",
+    "无法滚动到指定位置。"
+  ],
+  "ReadFailed": [
+    "Не удалось прочитать настройки. Используются начальные значения.",
+    "Couldn’t read settings. The defaults are in use.",
+    "无法读取设置，已使用默认值。"
+  ]
 }

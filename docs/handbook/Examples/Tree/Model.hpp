@@ -23,13 +23,13 @@ public:
                             std::vector<domleaf::ModelPtr> children = {}) {
             return std::make_shared<ProjectEntry>(app, std::move(path), std::move(kind), std::move(children));
         };
-        auto views = entry("Views", "Каталог", {
+        auto views = entry("Views", "Folder", {
             entry("Views/MainView.html", "HTML"),
             entry("Views/MainView.css", "CSS")
         });
         std::vector<domleaf::ModelPtr> roots{
             views,
-            entry("ViewModels", "Каталог", {entry("ViewModels/MainViewModel.cs", "C#")}),
+            entry("ViewModels", "Folder", {entry("ViewModels/MainViewModel.cs", "C#")}),
             entry("Program.cs", "C#")
         };
         auto entries = std::make_shared<domleaf::ListModel<domleaf::ModelPtr>>(app, std::move(roots));

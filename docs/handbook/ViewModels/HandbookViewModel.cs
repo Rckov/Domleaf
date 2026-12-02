@@ -1,164 +1,212 @@
-﻿using Domleaf.Binding;
-using System.ComponentModel;
+﻿using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Domleaf.Binding;
+using Domleaf.Dialogs;
 using Domleaf.Handbook.Models;
 using Domleaf.Handbook.Services;
+using Domleaf.Storage;
 
 namespace Domleaf.Handbook.ViewModels;
 
 [BindableModel]
 internal partial class HandbookViewModel : ObservableObject
 {
-    private readonly TopicCatalog _catalog;
-    private bool _settingsOpen;
-    private string _catalogPage = "gallery";
+    private readonly Stack<(string Page, string Query, string Sdk)> _history = new();
+    private TopicCatalog _catalog;
     private string _query = "";
+    private string _sdk = "cs";
 
-    internal HandbookViewModel(TopicCatalog catalog, SettingsViewModel settings, SourceWorkspaceViewModel sources)
+    internal HandbookViewModel(SettingsViewModel settings)
     {
-        _catalog = catalog;
         Settings = settings;
-        Sources = sources;
-        Results = catalog.Topics;
-        GallerySection = catalog.GalleryGroups[0].Key;
-
+        _catalog = new TopicCatalog(settings.Ui);
         Settings.PropertyChanged += OnSettingsChanged;
     }
 
     internal event Action? PageChanged;
-
-    public SourceWorkspaceViewModel Sources { get; }
     internal SettingsViewModel Settings { get; }
-    public Topic Palette => _catalog["Palette"];
-    public Topic Moire => _catalog["Moire"];
-    public TopicGroup[] Groups => _catalog.Groups;
-    public TopicGroup[] GalleryGroups => _catalog.GalleryGroups;
-    public Topic[] Results { get; private set; }
+    internal IWindowDialogs Dialogs { private get; set; } = null!;
 
-    [ObservableProperty]
-    public partial string GallerySection { get; set; }
-
-    [ObservableProperty]
-    public partial string ArticleSection { get; set; } = "example";
-
-    public Topic? CurrentTopic { get; private set; }
-
-    public string Page
+    public string Page { get; private set; } = "home";
+    public Topic[] Topics => _catalog.Topics;
+    public Topic First => Topics.First(topic => topic.Key == "first");
+    public Topic Diagnostics => Topics.First(topic => topic.Key == "diagnostics");
+    public Topic[] Fundamentals => _catalog.Fundamentals;
+    public Topic[] Results => _catalog.Search(_query);
+    public ApiGroup[] ApiGroups => TopicCatalog.ApiGroups(Sdk);
+    public ApiGroup? CurrentApi => Page.StartsWith("api/", StringComparison.Ordinal)
+        ? ApiGroups.First(group => group.Name == Page[4..]) : null;
+    public ApiGroup[] ApiResults
     {
         get
         {
-            if (_settingsOpen)
+            if (Page != "search")
             {
-                return "settings";
+                return [];
             }
-
-            return CurrentTopic is null ? ReturnPage : "article";
+            string[] terms = Query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var groups = TopicCatalog.ApiGroups("cs").Concat(TopicCatalog.ApiGroups("cpp"));
+            return [.. groups.Where(group => terms.All(term => group.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || group.Members.Any(member => member.Name.Contains(term, StringComparison.OrdinalIgnoreCase))))];
         }
     }
+    public Topic? CurrentTopic { get; private set; }
+    public ArticleSection[] Sections { get; private set; } = [];
+    public string Problem { get; internal set => SetProperty(ref field, value); } = "";
 
-    private string ReturnPage => string.IsNullOrWhiteSpace(Query) ? _catalogPage : "search";
+    [ObservableProperty]
+    public partial string ProjectTitle { get; set; } = "My project";
 
-    public string BackLabel => ReturnPage switch
+    [ObservableProperty]
+    public partial bool SettingsOpen { get; private set; }
+
+    [RelayCommand]
+    private void ShowSettings()
     {
-        "search" => Settings.Ui["BackToResults"],
-        "index" => Settings.Ui["BackToIndex"],
-        _ => Settings.Ui["BackToGallery"]
-    };
+        SettingsOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseSettings()
+    {
+        SettingsOpen = false;
+    }
+
+    public string Sdk
+    {
+        get => _sdk;
+        set
+        {
+            if (value is not ("cs" or "cpp") || value == _sdk)
+            {
+                return;
+            }
+
+            _sdk = value;
+            RefreshPage();
+        }
+    }
 
     public string Query
     {
         get => _query;
         set
         {
-            if (_query != value)
+            if (SettingsOpen || _query == value)
             {
-                ShowCatalog(_catalogPage, value);
+                return;
+            }
+
+            bool enteringSearch = Page != "search" && !string.IsNullOrWhiteSpace(value);
+            if (enteringSearch)
+            {
+                _history.Push((Page, _query, _sdk));
+                Page = "search";
+            }
+
+            _query = value;
+            if (Page == "search" && string.IsNullOrWhiteSpace(value))
+            {
+                Back();
+                return;
+            }
+
+            RefreshPage();
+            if (enteringSearch)
+            {
+                PageChanged?.Invoke();
             }
         }
     }
 
-    public string Problem { get; internal set => SetProperty(ref field, value); } = "";
-
     [RelayCommand]
-    private void ShowGallery()
+    private void OpenApi(ApiGroup group)
     {
-        ShowCatalog("gallery");
+        OpenPage("api/" + group.Name, group.Sdk);
     }
 
     [RelayCommand]
-    private void ShowIndex()
-    {
-        ShowCatalog("index");
-    }
+    private void Navigate(string key) => OpenPage(key, Sdk);
 
-    [RelayCommand]
-    private void OpenTopic(Topic? topic)
+    private void OpenPage(string key, string sdk)
     {
-        if (topic is null)
+        if (SettingsOpen || key == Page)
         {
             return;
         }
 
-        ArticleSection = "example";
-        Sources.Open(topic);
-        CurrentTopic = topic;
-        _settingsOpen = false;
-        NotifyPageChanged();
-    }
-
-    private void ShowCatalog(string page, string query = "")
-    {
-        _catalogPage = page;
-        _query = query;
-        Results = _catalog.Search(query);
-        CurrentTopic = null;
-        _settingsOpen = false;
-        NotifyPageChanged();
-    }
-
-    [RelayCommand]
-    private void ShowSettings()
-    {
-        if (_settingsOpen)
+        if (key is not ("home" or "api") && !Topics.Any(topic => topic.Key == key)
+            && !(key.StartsWith("api/", StringComparison.Ordinal) && TopicCatalog.ApiGroups(sdk).Any(group => group.Name == key[4..])))
         {
-            return;
+            throw new ArgumentOutOfRangeException(nameof(key), key, null);
         }
 
-        _settingsOpen = true;
-        NotifyPageChanged();
+        _history.Push((Page, _query, _sdk));
+        Page = key;
+        _sdk = sdk;
+        _query = "";
+        RefreshPage();
+        PageChanged?.Invoke();
     }
 
     [RelayCommand]
     private void Back()
     {
-        if (_settingsOpen)
-        {
-            _settingsOpen = false;
-        }
-        else
-        {
-            CurrentTopic = null;
-        }
+        (Page, _query, _sdk) = _history.TryPop(out var previous) ? previous : ("home", "", _sdk);
+        RefreshPage();
+        PageChanged?.Invoke();
+    }
 
-        NotifyPageChanged();
+    [RelayCommand]
+    private void ResetTitle()
+    {
+        ProjectTitle = "My project";
+    }
+
+    [RelayCommand]
+    private async Task SaveProjectAsync()
+    {
+        string sdk = Sdk;
+        Problem = "";
+        try
+        {
+            using IStorageFile? destination = await Dialogs.SaveFileAsync(new FileSaveOptions
+            {
+                Title = Settings.Ui["SaveProject"],
+                SuggestedFileName = $"FirstWindow-{sdk}.zip",
+                DefaultExtension = "zip",
+                FileTypeChoices = [new FileTypeFilter { DisplayName = "ZIP", Extensions = ["zip"] }]
+            });
+            if (destination is null)
+            {
+                return;
+            }
+
+            await StarterProject.SaveAsync(destination, sdk);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or DomleafException)
+        {
+            Problem = error.Message;
+        }
     }
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(SettingsViewModel.Language))
+        if (e.PropertyName == nameof(SettingsViewModel.Language))
         {
-            return;
+            _catalog = new TopicCatalog(Settings.Ui);
+            RefreshPage();
         }
-
-        _catalog.RefreshLanguage(Settings.Ui);
-        Sources.RefreshLanguage();
-        OnPropertyChanged(nameof(BackLabel));
     }
 
-    private void NotifyPageChanged()
+    private void RefreshPage()
     {
+        CurrentTopic = Topics.FirstOrDefault(topic => topic.Key == Page);
+        Sections = CurrentTopic is null ? [] : ArticleGuide.Create(Page, Settings.Ui, Sdk == "cs");
         OnPropertyChanged(string.Empty);
-        PageChanged?.Invoke();
     }
 }

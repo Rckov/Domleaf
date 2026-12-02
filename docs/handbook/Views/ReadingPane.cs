@@ -3,6 +3,30 @@ namespace Domleaf.Handbook.Views;
 
 internal static class ReadingPane
 {
+    internal static bool TryScrollToSection(Document document, string? key)
+    {
+        if (document.QuerySelector("#reading") is not { } pane)
+        {
+            return false;
+        }
+
+        if (key is null)
+        {
+            pane.ScrollTo(0, 0);
+            return true;
+        }
+
+        if (pane.QuerySelector(".page") is not { } page ||
+            page.QuerySelector($"#section-{key}") is not { } section ||
+            section.Bounds is not { Height: > 0 } bounds)
+        {
+            return false;
+        }
+
+        pane.ScrollTo(pane.ScrollPosition.X, bounds.Y - page.Bounds.Y);
+        return true;
+    }
+
     internal static void RevealFocus(DomEvent e)
     {
         if (e.CurrentTarget is not { } pane || e.Target is not { } target || target == pane)
@@ -22,9 +46,14 @@ internal static class ReadingPane
         }
     }
 
+    private static bool Unmodified(DomEvent e)
+    {
+        return (e.Modifiers & (EventModifiers.Alt | EventModifiers.Control | EventModifiers.Meta | EventModifiers.Shift | EventModifiers.AltGraph)) == 0;
+    }
+
     internal static void ScrollPage(DomEvent e)
     {
-        if (!Keyboard.Unmodified(e) || e.Key is not ("PageUp" or "PageDown" or "Home" or "End"))
+        if (e.DefaultPrevented || !Unmodified(e) || e.Key is not ("PageUp" or "PageDown" or "Home" or "End"))
         {
             return;
         }
@@ -51,9 +80,18 @@ internal static class ReadingPane
         pane.ScrollTo(scroll.X, Math.Max(0, y));
     }
 
+    internal static void ShowKeyboardFocus(DomEvent e)
+    {
+        if (e.Key is "Tab" or "ArrowUp" or "ArrowDown" or "ArrowLeft" or "ArrowRight" or "Home" or "End" or "PageUp" or "PageDown" or "Escape" or "Enter" or " ")
+        {
+            e.Document.QuerySelector("body[data-pointer-focus]")?.RemoveAttribute("data-pointer-focus");
+        }
+    }
+
     internal static void ScrollCode(DomEvent e)
     {
-        if (e.CurrentTarget is not { } pane || !Keyboard.Unmodified(e))
+        ShowKeyboardFocus(e);
+        if (e.CurrentTarget is not { } pane || !Unmodified(e))
         {
             return;
         }

@@ -17,11 +17,6 @@ internal class UiText(string language) : IModelAccessor
 
     public string this[string key] => s_translations[key][_column];
 
-    internal static IEnumerable<string> AllTranslations(string key)
-    {
-        return s_translations[key];
-    }
-
     public bool TryGet(string name, out object? value)
     {
         value = s_translations.TryGetValue(name, out string[]? translations) ? translations[_column] : null;

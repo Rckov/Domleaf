@@ -1,198 +1,70 @@
-﻿source-workspace,
-code-pane {
-    display: block;
-    min-width: 0;
-}
-
-.code-workspace {
-    display: flex;
-    align-items: flex-start;
-    gap: 16px;
-}
-
-.file-group {
-    flex: 1;
-    min-width: 0;
-    position: relative;
-    background: #242128;
-    color: #eeeaf5;
-    border: 1px solid #3d3743;
-    border-radius: 4px;
+﻿.code-block {
+    margin: 13px 0;
+    border: 1px solid var(--line);
+    border-radius: 5px;
     overflow: hidden;
+    background: var(--code);
+    color: var(--ink);
 }
-
-[data-theme="dark"] .file-group {
-    background: #17151b;
-    border-color: #524959;
-}
-
-.file-group tab-list {
-    min-height: 36px;
-    align-items: stretch;
-    background: #302b34;
-    border-bottom: 1px solid #49414f;
-    padding: 0 8px;
-    gap: 2px;
-}
-
-.file-group tab-item {
-    padding: 5px 10px;
-    font: 14px "Segoe UI", "Microsoft YaHei", sans-serif;
-    color: #c9c0d1;
-    cursor: pointer;
-}
-
-.file-group tab-item:hover {
-    background: #423b4a;
-}
-
-.file-group tab-item[aria-selected="true"] {
-    color: #f1e4ff;
-    border-bottom: 2px solid #bb9ce5;
-}
-
-.file-group tab-item:focus,
-.copy-code:focus,
-.code-scroll:focus {
-    outline: 2px solid #c0a4e4;
-    outline-offset: -2px;
-}
-
 .file-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
+    min-height: 32px;
     gap: 10px;
-    min-height: 35px;
-    padding: 2px 8px 2px 12px;
-    background: #29252d;
-    border-bottom: 1px solid #423b47;
+    padding: 3px 12px;
+    border-bottom: 1px solid var(--line);
 }
-
-.file-name {
-    color: #e7deee;
-    font: 13px Consolas, "Microsoft YaHei", monospace;
+.file-name, .code-line code, .line-number {
+    font: 13px/20px var(--font-code);
 }
-
 .copy-code {
-    background: #38313e;
-    border: 1px solid #675b71;
-    color: #eee8f4;
-    border-radius: 4px;
-    padding: 4px 10px;
-    font-size: 13px;
+    padding: 4px 8px;
+    min-height: 24px;
+    color: var(--ink);
+    border-radius: 3px;
+    font-size: 12px;
 }
-
 .copy-code:hover {
-    background: #4e4357;
+    background: var(--hover);
 }
-
 .code-scroll {
-    height: 320px;
+    max-height: 320px;
+    padding: 9px 0;
     overflow: auto;
-    padding: 10px 0;
 }
-
 .code-line {
     display: flex;
     align-items: baseline;
     min-width: 100%;
     width: max-content;
-    min-height: 21px;
+    min-height: 20px;
 }
-
-.code-line code,
-.line-number {
-    font: 14px/21px Consolas, "Courier New", "Microsoft YaHei", monospace;
-    white-space: pre;
-}
-
 .code-line code {
     display: block;
     padding: 0 14px 0 10px;
-    color: #e5dfeb;
+    white-space: pre;
 }
-
 .line-number {
+    flex: 0 0 32px;
     text-align: right;
-    flex: 0 0 42px;
-    padding-right: 10px;
-    color: #aba2b4;
-    border-right: 1px solid #423b47;
+    padding-right: 7px;
+    color: var(--muted);
+    border-right: 1px solid var(--line);
     user-select: none;
 }
-
-.tok-tag,
-.tok-keyword {
-    color: #d6adff;
+.tok-tag, .tok-keyword {
+    color: var(--keyword);
 }
-
 .tok-string {
-    color: #a2dcbb;
+    color: var(--literal);
 }
-
-.tok-type,
-.tok-attribute {
-    color: #f4cc94;
+.tok-type, .tok-attribute {
+    color: var(--type);
 }
-
 .tok-number {
-    color: #f3ada3;
+    color: var(--number);
 }
-
 .tok-comment {
-    color: #a9a0b3;
-}
-
-.tok-punctuation {
-    color: #c4b9d1;
-}
-
-.host-picker {
-    display: flex;
-    gap: 4px;
-    border: 0;
-}
-
-.host-picker tab-item {
-    padding: 5px 14px;
-    border: 1px solid var(--border-color);
-    border-radius: 3px;
-    color: var(--text-color);
-    cursor: pointer;
-}
-
-.host-picker tab-item[aria-selected=true] {
-    color: var(--selected-ink);
-    background: var(--selected-color);
-    border-color: var(--focus-color);
-}
-
-.host-picker tab-item:focus,
-main:focus {
-    outline: 2px solid var(--focus-color);
-    outline-offset: -2px;
-}
-
-.setup-instructions {
-    margin: 12px 0 18px;
-}
-
-.setup-file .code-scroll {
-    max-height: 320px;
-    height: auto;
-}
-
-@media (max-width: 900px) {
-    .code-workspace {
-        flex-direction: column;
-    }
-
-    .file-group {
-        width: 100%;
-    }
-
-    .code-scroll {
-        height: 260px;
-    }
+    color: var(--muted);
 }

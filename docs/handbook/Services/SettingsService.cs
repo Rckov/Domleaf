@@ -1,12 +1,11 @@
 ﻿using System.Text.Json;
 using Domleaf.Handbook.Models;
-using Domleaf.Handbook.Services.Interfaces;
 
 namespace Domleaf.Handbook.Services;
 
-internal class SettingsService(string path) : ISettingsService
+internal class SettingsService(string path)
 {
-    public bool TryLoad(out HandbookSettings settings)
+    internal bool TryLoad(out HandbookSettings settings)
     {
         settings = new HandbookSettings();
         try
@@ -36,7 +35,7 @@ internal class SettingsService(string path) : ISettingsService
         }
     }
 
-    public bool TrySave(HandbookSettings settings)
+    internal bool TrySave(HandbookSettings settings)
     {
         try
         {

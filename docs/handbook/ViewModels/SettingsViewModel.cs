@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;
-using Domleaf.Handbook.Services.Interfaces;
+using Domleaf.Handbook.Services;
 using System.Diagnostics.CodeAnalysis;
 
 namespace Domleaf.Handbook.ViewModels;
@@ -11,10 +11,10 @@ namespace Domleaf.Handbook.ViewModels;
 [BindableModel]
 internal class SettingsViewModel : ObservableObject
 {
-    private readonly ISettingsService _settingsService;
+    private readonly SettingsService _settingsService;
     private HandbookSettings _settings;
 
-    internal SettingsViewModel(ISettingsService settingsService)
+    internal SettingsViewModel(SettingsService settingsService)
     {
         _settingsService = settingsService;
         if (!settingsService.TryLoad(out _settings))
@@ -26,6 +26,12 @@ internal class SettingsViewModel : ObservableObject
     }
 
     public UiText Ui { get; private set; }
+
+    public bool ReducedMotion
+    {
+        get;
+        internal set => SetProperty(ref field, value);
+    }
     
     [AllowNull]
     public string SaveProblem

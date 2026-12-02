@@ -52,7 +52,7 @@ internal partial class CodePane(IClipboard clipboard) : ObservableObject
         {
             return;
         }
-        catch (DomleafException error) when (error.Code == DomleafErrorCode.PlatformFailure)
+        catch (DomleafException)
         {
             label = "ClipboardBusy";
         }

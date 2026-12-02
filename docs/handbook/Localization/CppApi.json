@@ -1,0 +1,1792 @@
+﻿{
+  "domleaf": [
+    {
+      "name": "std::optional<std::string> load_embedded_resource(std::string_view uri)",
+      "contract": "Loads memory:/path from the executable's RCDATA resources. Use an unquoted path as the RC identifier; Windows matches names case-insensitively and requires uppercase non-ASCII letters in the RC identifier. The loader decodes percent-encoded UTF-8 paths and ignores queries and fragments. A custom loader can supply DLL or other resources.\nuri: UTF-8 memory URI identifying an executable resource.\nThrows std::system_error if loading an existing resource fails.\nReturns: Resource bytes, or std::nullopt for an invalid URI or a missing resource."
+    },
+    {
+      "name": "template<class T> requires (std::same_as<T, MouseButtons> || std::same_as<T, EventModifiers>) constexpr T operator|(T left, T right)",
+      "contract": "Combines two flag sets.\nType parameter T: Flag enumeration.\nleft: First flag set.\nright: Second flag set.\nReturns: Flags present in either operand."
+    },
+    {
+      "name": "template<class T> requires (std::same_as<T, MouseButtons> || std::same_as<T, EventModifiers>) constexpr T operator&(T left, T right)",
+      "contract": "Intersects two flag sets.\nType parameter T: Flag enumeration.\nleft: First flag set.\nright: Second flag set.\nReturns: Flags present in both operands."
+    },
+    {
+      "name": "using ModelPtr = std::shared_ptr<Model>",
+      "contract": "Shared ownership of a host model exposed to the engine."
+    },
+    {
+      "name": "using Value = std::variant<std::monostate, bool, std::int64_t, double, std::string, ModelPtr>",
+      "contract": "A scalar, UTF-8 string, null or shared model reference used in bindings. Strings are UTF-8. An empty ModelPtr is sent to the engine as null."
+    },
+    {
+      "name": "template<class T> using Result = std::variant<std::conditional_t<std::is_void_v<T>, std::monostate, T>, CancellationReason, Error>",
+      "contract": "Terminal outcome of an operation. Success without a value is represented by std::monostate.\nType parameter T: Successful result type."
+    },
+    {
+      "name": "template<class T> using Completion = std::function<void(Result<T>)>",
+      "contract": "Receives the terminal result of an accepted operation.\nType parameter T: Successful result type."
+    },
+    {
+      "name": "using WindowId = std::uint64_t",
+      "contract": "Application-assigned window identifier."
+    }
+  ],
+  "domleaf::Application": [
+    {
+      "name": "class Application final",
+      "contract": "Owns the UI event loop and its windows. Create one application per process. Call its methods and destroy it on the creating thread except where noted. Join threads calling post() before destruction."
+    },
+    {
+      "name": "using ResourceLoader = std::function<std::optional<std::string>(std::string_view uri)>",
+      "contract": "Supplies resource bytes for a URI, or nullopt if the resource is missing."
+    },
+    {
+      "name": "using Attributes = std::map<std::string, std::string, std::less<>>",
+      "contract": "Initial attributes passed to a component factory. Component tags use ASCII case-insensitive matching; attribute keys are ASCII lowercase. Attributes are an initial string snapshot. Declared parameters are assigned after the factory returns."
+    },
+    {
+      "name": "using Component = std::function<ModelPtr(const Attributes&)>",
+      "contract": "Creates the model for one component instance."
+    },
+    {
+      "name": "using Converter = std::function<Value(const Value&)>",
+      "contract": "Converts a bound value for display or assignment."
+    },
+    {
+      "name": "using DiagnosticHandler = std::function<void(const Diagnostic&)>",
+      "contract": "Receives a diagnostic snapshot on the UI thread."
+    },
+    {
+      "name": "explicit Application(ResourceLoader resources = load_embedded_resource)",
+      "contract": "Creates the process application on its owning thread.\nresources: Provider for the application's pages and assets."
+    },
+    {
+      "name": "Operation get_capabilities(Completion<PlatformCapabilities> complete)",
+      "contract": "Queries current platform capabilities. On acceptance, delivers one snapshot or cancellation on the UI thread, including during shutdown.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "~Application()",
+      "contract": "Releases the application on its creating thread."
+    },
+    {
+      "name": "Application(const Application&) = delete",
+      "contract": "Copy construction is disabled."
+    },
+    {
+      "name": "Application& operator=(const Application&) = delete",
+      "contract": "Copy assignment is disabled."
+    },
+    {
+      "name": "void add_component(std::string tag, Component factory)",
+      "contract": "Registers a model factory for a component tag. Register each name once on the UI thread before the loop ends, including while it runs.\ntag: Tag name used in markup.\nfactory: Creates a model for the component instance."
+    },
+    {
+      "name": "void add_converter(std::string name, Converter converter)",
+      "contract": "Registers a named binding converter.\nname: Name of the property exposed to bindings.\nconverter: Function that converts the bound value."
+    },
+    {
+      "name": "Connection on_diagnostic(DiagnosticHandler handler)",
+      "contract": "Subscribes to application diagnostics.\nhandler: Receives diagnostic snapshots on the UI thread until the connection is disconnected.\nReturns: A connection that controls this subscription."
+    },
+    {
+      "name": "Window open_window(WindowOptions options)",
+      "contract": "Requests a window on the engine thread. Dropping the returned handle leaves the window open.\noptions: Settings for this request.\nReturns: A handle for waiting until the window opens."
+    },
+    {
+      "name": "void run()",
+      "contract": "Runs the application event loop. Run once, returning when no windows or queued requests remain, or quit() is called. Exceptions from commands, posted actions and event handlers end the loop and are rethrown by run()."
+    },
+    {
+      "name": "void quit()",
+      "contract": "Requests forced shutdown without waiting for close votes."
+    },
+    {
+      "name": "Operation request_exit(Completion<bool> complete)",
+      "contract": "Requests an orderly exit. Completion reports false if a window vetoes closing.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "void changed(const Model& model, std::string_view property = {})",
+      "contract": "Invalidates bindings that depend on the model. Notify on the UI thread. An empty property invalidates the whole object or collection. A model with no references from the engine needs no notification.\nmodel: Model whose bindings may have changed.\nproperty: Property name, or an empty view to invalidate the model."
+    },
+    {
+      "name": "Dispatcher& dispatcher() noexcept",
+      "contract": "Returns a borrowed dispatcher for the application's UI queue."
+    },
+    {
+      "name": "DesktopIntegration& desktop() noexcept",
+      "contract": "Returns the application's borrowed service for launching and revealing items."
+    },
+    {
+      "name": "PlatformPreferences& preferences() noexcept",
+      "contract": "Returns the desktop preferences service borrowed from this application."
+    }
+  ],
+  "domleaf::CancellationReason": [
+    {
+      "name": "enum class CancellationReason : std::uint32_t",
+      "contract": "Cause of cancellation of an accepted operation."
+    },
+    {
+      "name": "requested = 1",
+      "contract": "The caller requested cancellation."
+    },
+    {
+      "name": "owner_closed = 2",
+      "contract": "The owning window closed."
+    },
+    {
+      "name": "application_stopping = 3",
+      "contract": "The application began shutting down."
+    }
+  ],
+  "domleaf::Clipboard": [
+    {
+      "name": "class Clipboard final",
+      "contract": "Plain-text clipboard for an open window."
+    },
+    {
+      "name": "Operation get_text(Completion<std::optional<std::string>> complete) const",
+      "contract": "Reads clipboard text. On success, an empty optional means the clipboard has no text format. A present string can be empty.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "Operation set_text(std::string text, Completion<void> complete) const",
+      "contract": "Replaces clipboard text with a copy of the supplied UTF-8 text.\ntext: Plain text to place on the clipboard, including an empty string.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    }
+  ],
+  "domleaf::CloseDeferral": [
+    {
+      "name": "class CloseDeferral final",
+      "contract": "Keeps a close decision pending beyond its event handler. Complete on any thread. Destruction completes an outstanding deferral. Cancel the decision on its UI thread before completion. A late completion after force shutdown is harmless."
+    },
+    {
+      "name": "CloseDeferral(const CloseDeferral&) = delete",
+      "contract": "Copy construction is disabled."
+    },
+    {
+      "name": "CloseDeferral& operator=(const CloseDeferral&) = delete",
+      "contract": "Copy assignment is disabled."
+    },
+    {
+      "name": "CloseDeferral(CloseDeferral&& other) noexcept",
+      "contract": "Transfers responsibility for completing the deferral.\nother: Handle to move from."
+    },
+    {
+      "name": "~CloseDeferral()",
+      "contract": "Completes the outstanding deferral."
+    },
+    {
+      "name": "void complete()",
+      "contract": "Completes this deferral once, from any thread."
+    },
+    {
+      "name": "void cancel_close() const",
+      "contract": "Records a veto before completing the deferral."
+    }
+  ],
+  "domleaf::ClosingEventArgs": [
+    {
+      "name": "class ClosingEventArgs final",
+      "contract": "Decision for one window in the current close attempt."
+    },
+    {
+      "name": "void cancel() const",
+      "contract": "Vetoes this close attempt on the UI thread."
+    },
+    {
+      "name": "CloseDeferral get_deferral() const",
+      "contract": "Keeps the decision open after the synchronous handler returns.\nReturns: A deferral the caller must complete or destroy."
+    }
+  ],
+  "domleaf::Command": [
+    {
+      "name": "class Command final : public Model",
+      "contract": "A bindable action with an optional availability predicate."
+    },
+    {
+      "name": "using Action = std::function<void(const Value&)>",
+      "contract": "Handles a command argument."
+    },
+    {
+      "name": "using EventAction = std::function<void(const Value&, DomEvent&)>",
+      "contract": "Handles a command argument and the originating DOM event."
+    },
+    {
+      "name": "using Predicate = std::function<bool(const Value&)>",
+      "contract": "Tests whether the command can execute for an argument."
+    },
+    {
+      "name": "explicit Command(Action action, Predicate enabled = {})",
+      "contract": "Creates a command that receives the bound argument.\naction: Callable to execute.\nenabled: Optional availability predicate.\nThrows std::invalid_argument if the action is empty."
+    },
+    {
+      "name": "template<class Callback> requires std::invocable<Callback&, const Value&, DomEvent&> && (!std::invocable<Callback&, const Value&>) explicit Command(Callback action, Predicate enabled = {})",
+      "contract": "Creates a command that also receives a live DOM event.\nType parameter Callback: Event-aware callable type.\naction: Callable to execute.\nenabled: Optional availability predicate.\nThrows std::invalid_argument if the action is empty."
+    },
+    {
+      "name": "bool can_execute(const Value& parameter) const",
+      "contract": "Tests whether the command is enabled for an argument.\nparameter: Argument from the command binding.\nReturns: True when execution is enabled."
+    },
+    {
+      "name": "void execute(const Value& parameter) const",
+      "contract": "Invokes the command with its bound argument. Event-aware commands require the overload supplying a live DOM event.\nparameter: Argument from the command binding.\nThrows std::logic_error if this command requires a DOM event."
+    },
+    {
+      "name": "void execute(const Value& parameter, DomEvent& event) const",
+      "contract": "Invokes the command with its bound argument and event.\nparameter: Argument from the command binding.\nevent: Live DOM event for this invocation."
+    }
+  ],
+  "domleaf::Connection": [
+    {
+      "name": "class Connection final",
+      "contract": "Owns one event subscription. Destroying it drops the subscription."
+    },
+    {
+      "name": "Connection(const Connection&) = delete",
+      "contract": "Copy construction is disabled."
+    },
+    {
+      "name": "Connection& operator=(const Connection&) = delete",
+      "contract": "Copy assignment is disabled."
+    },
+    {
+      "name": "Connection(Connection&&) noexcept = default",
+      "contract": "Transfers a subscription from another connection."
+    },
+    {
+      "name": "Connection& operator=(Connection&&) noexcept = default",
+      "contract": "Replaces this subscription with the source subscription.\nReturns: This connection."
+    },
+    {
+      "name": "void disconnect()",
+      "contract": "Stops subsequent notifications to this handler. Explicit disconnect is UI-affine. Destruction on another thread drops only the slot.\nThrows Error if called outside the owning thread."
+    }
+  ],
+  "domleaf::DesktopIntegration": [
+    {
+      "name": "class DesktopIntegration final",
+      "contract": "Opens URIs and storage items through their platform handlers."
+    },
+    {
+      "name": "Operation open_uri(std::string uri, Completion<void> complete) const",
+      "contract": "Requests launch of an absolute HTTP, HTTPS or mailto URI. Submit on the application thread. Success means that the OS accepted the request.\nuri: Resource or launch URI in UTF-8.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "Operation open_item(StorageItem item, Completion<void> complete) const",
+      "contract": "Opens the selected item in its registered handler.\nitem: Storage grant for the selected item.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "Operation reveal(StorageItem item, Completion<RevealResult> complete) const",
+      "contract": "Requests selection of an item or opening of its containing folder.\nitem: Storage grant for the selected item.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    }
+  ],
+  "domleaf::Diagnostic": [
+    {
+      "name": "struct Diagnostic",
+      "contract": "An owned diagnostic snapshot with the available window, binding and platform context."
+    },
+    {
+      "name": "DiagnosticCode code",
+      "contract": "Category of the reported condition."
+    },
+    {
+      "name": "DiagnosticSeverity severity",
+      "contract": "Severity assigned to the condition."
+    },
+    {
+      "name": "std::string message",
+      "contract": "Human-readable description."
+    },
+    {
+      "name": "std::optional<std::uint64_t> window_id",
+      "contract": "ID of the associated window, when known."
+    },
+    {
+      "name": "std::optional<std::uint64_t> operation_id",
+      "contract": "ID of the associated operation, when known."
+    },
+    {
+      "name": "std::optional<std::string> resource_uri",
+      "contract": "Resource address, when known."
+    },
+    {
+      "name": "std::optional<std::string> component_uri",
+      "contract": "Component address, when known."
+    },
+    {
+      "name": "std::optional<std::string> binding_expression",
+      "contract": "Binding expression involved, when known."
+    },
+    {
+      "name": "std::optional<std::string> property_path",
+      "contract": "Bound property path, when known."
+    },
+    {
+      "name": "std::optional<std::int64_t> native_error_code",
+      "contract": "Numeric error from the platform, when supplied."
+    }
+  ],
+  "domleaf::DiagnosticCode": [
+    {
+      "name": "enum class DiagnosticCode : std::uint32_t",
+      "contract": "Categories of conditions reported by the engine and host."
+    },
+    {
+      "name": "invalid_markup = 1",
+      "contract": "The document contains invalid markup."
+    },
+    {
+      "name": "missing_property = 2",
+      "contract": "A binding names a property that the model does not expose."
+    },
+    {
+      "name": "binding_read_failed = 3",
+      "contract": "Reading a bound value failed."
+    },
+    {
+      "name": "binding_write_failed = 4",
+      "contract": "Writing a bound value failed."
+    },
+    {
+      "name": "conversion_failed = 5",
+      "contract": "Converting a bound value failed."
+    },
+    {
+      "name": "resource_missing = 6",
+      "contract": "The requested resource was absent."
+    },
+    {
+      "name": "resource_failed = 7",
+      "contract": "The resource provider reported an error."
+    },
+    {
+      "name": "command_failed = 8",
+      "contract": "A command failed during evaluation or execution."
+    },
+    {
+      "name": "platform_unavailable = 9",
+      "contract": "The requested platform service is unavailable."
+    },
+    {
+      "name": "platform_failed = 10",
+      "contract": "The platform service reported a failure."
+    },
+    {
+      "name": "invalid_operation = 11",
+      "contract": "The operation is invalid in the current context."
+    },
+    {
+      "name": "wrong_thread = 12",
+      "contract": "The caller used a thread-affine operation from another thread."
+    },
+    {
+      "name": "internal_failure = 13",
+      "contract": "The engine encountered an internal error."
+    }
+  ],
+  "domleaf::DiagnosticSeverity": [
+    {
+      "name": "enum class DiagnosticSeverity : std::uint32_t",
+      "contract": "Severity of a reported diagnostic."
+    },
+    {
+      "name": "information = 1",
+      "contract": "An informational message."
+    },
+    {
+      "name": "warning = 2",
+      "contract": "A condition that may require attention."
+    },
+    {
+      "name": "error = 3",
+      "contract": "An operation failed."
+    }
+  ],
+  "domleaf::Dispatcher": [
+    {
+      "name": "class Dispatcher final",
+      "contract": "Schedules work on the application thread."
+    },
+    {
+      "name": "Dispatcher(const Dispatcher&) = delete",
+      "contract": "Copy construction is disabled."
+    },
+    {
+      "name": "Dispatcher& operator=(const Dispatcher&) = delete",
+      "contract": "Copy assignment is disabled."
+    },
+    {
+      "name": "bool post(std::function<void()> action)",
+      "contract": "Posts a fire-and-forget action. Call from any thread while the application lives. Shutdown may discard accepted actions.\naction: Callable to execute.\nReturns: True if the application accepted the action."
+    },
+    {
+      "name": "template<class Action, class T = std::invoke_result_t<Action&>> Operation invoke(Action action, Completion<std::type_identity_t<T>> complete)",
+      "contract": "Queues a callback and delivers its result on the UI thread. Cancellation before execution skips the action.\nType parameter Action: Callable type.\nType parameter T: Successful result type.\naction: Callable to execute.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    }
+  ],
+  "domleaf::Document": [
+    {
+      "name": "class Document",
+      "contract": "Access to a document during a DOM callback. Access is scoped to update_dom or an event callback, including every returned element. Mutations do not write the model or compile bindings. Binding refreshes can overwrite bound values. Detached creations are discarded at callback exit. Geometry and scrolling use CSS pixels; geometry describes the latest layout, not unlaid-out mutations."
+    },
+    {
+      "name": "std::optional<Node> query_selector(std::string_view selector) const",
+      "contract": "Finds the first matching node in the document.\nselector: CSS selector to match.\nReturns: A node handle, or an empty optional."
+    },
+    {
+      "name": "std::vector<Node> query_selector_all(std::string_view selector) const",
+      "contract": "Collects matching nodes in document order.\nselector: CSS selector to match.\nReturns: A snapshot of callback-scoped handles."
+    },
+    {
+      "name": "Node create_element(std::string_view tag) const",
+      "contract": "Creates a detached element.\ntag: Tag name used in markup.\nReturns: The new element, valid in this callback."
+    },
+    {
+      "name": "Node create_text(std::string_view text) const",
+      "contract": "Creates a detached text node.\ntext: Plain text to place on the clipboard, including an empty string.\nReturns: The new text node, valid in this callback."
+    },
+    {
+      "name": "void clear_focus() const",
+      "contract": "Clears keyboard focus."
+    },
+    {
+      "name": "Point scroll_position() const",
+      "contract": "Reads the viewport scroll offset.\nReturns: Viewport coordinates in CSS pixels."
+    },
+    {
+      "name": "void scroll_to(double x, double y) const",
+      "contract": "Sets the viewport scroll offset in CSS pixels.\nx: Horizontal scroll offset in CSS pixels.\ny: Vertical scroll offset in CSS pixels."
+    }
+  ],
+  "domleaf::DomEvent": [
+    {
+      "name": "class DomEvent",
+      "contract": "Input event delivered to a command. Data fields are a copyable snapshot. DOM access and cancellation expire with the callback."
+    },
+    {
+      "name": "std::string type",
+      "contract": "Event name."
+    },
+    {
+      "name": "std::string key",
+      "contract": "Logical key for a keyboard event."
+    },
+    {
+      "name": "std::string code",
+      "contract": "Physical key code."
+    },
+    {
+      "name": "std::string text",
+      "contract": "Input text delivered with the event."
+    },
+    {
+      "name": "std::string value",
+      "contract": "Control value reported with the event."
+    },
+    {
+      "name": "std::uint64_t pointer_id = 0",
+      "contract": "Identifier of the pointer that produced the event."
+    },
+    {
+      "name": "EventModifiers modifiers{}",
+      "contract": "Modifier keys and lock states."
+    },
+    {
+      "name": "KeyboardLocation location{}",
+      "contract": "Keyboard location reported by the device."
+    },
+    {
+      "name": "PointerType pointer_type{}",
+      "contract": "Pointer device category."
+    },
+    {
+      "name": "MouseButtons buttons{}",
+      "contract": "Mask of currently pressed pointer buttons."
+    },
+    {
+      "name": "ScrollDeltaMode delta_mode{}",
+      "contract": "Units for the wheel deltas."
+    },
+    {
+      "name": "MouseButton button = MouseButton::none",
+      "contract": "Button associated with this event."
+    },
+    {
+      "name": "double client_x = 0",
+      "contract": "Viewport-relative x coordinate in CSS pixels."
+    },
+    {
+      "name": "double client_y = 0",
+      "contract": "Viewport-relative y coordinate in CSS pixels."
+    },
+    {
+      "name": "double page_x = 0",
+      "contract": "Document-relative x coordinate in CSS pixels."
+    },
+    {
+      "name": "double page_y = 0",
+      "contract": "Document-relative y coordinate in CSS pixels."
+    },
+    {
+      "name": "double screen_x = 0",
+      "contract": "Screen-relative x coordinate in CSS pixels."
+    },
+    {
+      "name": "double screen_y = 0",
+      "contract": "Screen-relative y coordinate in CSS pixels."
+    },
+    {
+      "name": "double offset_x = 0",
+      "contract": "Target-relative x coordinate in CSS pixels."
+    },
+    {
+      "name": "double offset_y = 0",
+      "contract": "Target-relative y coordinate in CSS pixels."
+    },
+    {
+      "name": "double delta_x = 0",
+      "contract": "Wheel movement along the x axis in delta_mode units."
+    },
+    {
+      "name": "double delta_y = 0",
+      "contract": "Wheel movement along the y axis in delta_mode units."
+    },
+    {
+      "name": "double pressure = 0",
+      "contract": "Pointer pressure reported by the device."
+    },
+    {
+      "name": "double tangential_pressure = 0",
+      "contract": "Tangential pressure reported by the device."
+    },
+    {
+      "name": "double tilt_x = 0",
+      "contract": "Pointer tilt on the x axis reported by the device."
+    },
+    {
+      "name": "double tilt_y = 0",
+      "contract": "Pointer tilt on the y axis reported by the device."
+    },
+    {
+      "name": "double twist = 0",
+      "contract": "Pointer twist reported by the device."
+    },
+    {
+      "name": "double altitude = 0",
+      "contract": "Pointer altitude angle reported by the device."
+    },
+    {
+      "name": "double azimuth = 0",
+      "contract": "Pointer azimuth angle reported by the device."
+    },
+    {
+      "name": "bool cancelable = false",
+      "contract": "Whether the default action can be prevented."
+    },
+    {
+      "name": "bool repeat = false",
+      "contract": "Whether the key event is a repeat."
+    },
+    {
+      "name": "bool is_composing = false",
+      "contract": "Whether text composition is active."
+    },
+    {
+      "name": "bool is_primary = false",
+      "contract": "Whether this is the primary pointer."
+    },
+    {
+      "name": "Document document() const",
+      "contract": "Accesses the document during this event.\nReturns: A callback-scoped document."
+    },
+    {
+      "name": "Node target() const",
+      "contract": "Accesses the original event target.\nReturns: A callback-scoped node."
+    },
+    {
+      "name": "Node current_target() const",
+      "contract": "Accesses the node handling the event.\nReturns: A callback-scoped node."
+    },
+    {
+      "name": "bool default_prevented() const",
+      "contract": "Checks whether the default action was suppressed.\nReturns: True when the event's default action is prevented."
+    },
+    {
+      "name": "void prevent_default() const",
+      "contract": "Suppresses the default action for a cancelable event. Has no effect for a noncancelable event. Throws if used after the callback."
+    }
+  ],
+  "domleaf::Error": [
+    {
+      "name": "class Error : public std::runtime_error",
+      "contract": "An SDK failure with a stable category and optional native error number."
+    },
+    {
+      "name": "Error(ErrorCode code, const std::string& message, std::optional<std::int64_t> native_code = {})",
+      "contract": "Constructs an error with its message and available platform context.\nnative_code: Platform error number, if available.\ncode: SDK error category.\nmessage: Human-readable description."
+    },
+    {
+      "name": "ErrorCode code() const noexcept",
+      "contract": "Reads the SDK failure category.\nReturns: The category shared with the native status code."
+    },
+    {
+      "name": "std::optional<std::int64_t> native_error_code() const noexcept",
+      "contract": "Reads the original platform error number.\nReturns: An empty optional if the platform supplied no code."
+    }
+  ],
+  "domleaf::ErrorCode": [
+    {
+      "name": "enum class ErrorCode : std::uint32_t",
+      "contract": "Status categories shared with the native SDK."
+    },
+    {
+      "name": "invalid_argument = 1",
+      "contract": "An argument is outside the operation's contract."
+    },
+    {
+      "name": "wrong_thread = 2",
+      "contract": "The caller used a thread-affine operation from another thread."
+    },
+    {
+      "name": "invalid_state = 3",
+      "contract": "The operation is unavailable in the current state."
+    },
+    {
+      "name": "disposed = 4",
+      "contract": "The resource has been released."
+    },
+    {
+      "name": "unsupported = 5",
+      "contract": "The requested operation is unavailable."
+    },
+    {
+      "name": "unsupported_option = 6",
+      "contract": "The platform cannot honor a requested option."
+    },
+    {
+      "name": "access_denied = 7",
+      "contract": "The provider denied access."
+    },
+    {
+      "name": "not_found = 8",
+      "contract": "The requested resource does not exist."
+    },
+    {
+      "name": "already_exists = 9",
+      "contract": "The operation required a new item, but an item already exists."
+    },
+    {
+      "name": "io_failure = 10",
+      "contract": "A stream or storage operation failed."
+    },
+    {
+      "name": "platform_failure = 11",
+      "contract": "A platform call failed."
+    },
+    {
+      "name": "abi_mismatch = 12",
+      "contract": "The loaded native library implements an incompatible ABI."
+    },
+    {
+      "name": "internal_failure = 13",
+      "contract": "The engine encountered an internal error."
+    }
+  ],
+  "domleaf::EventModifiers": [
+    {
+      "name": "enum class EventModifiers : std::uint32_t",
+      "contract": "Modifier keys and lock states active during dispatch."
+    },
+    {
+      "name": "none = 0",
+      "contract": "No modifier or lock flags are set."
+    },
+    {
+      "name": "shift = 1",
+      "contract": "The Shift key is active."
+    },
+    {
+      "name": "control = 2",
+      "contract": "The Control key is active."
+    },
+    {
+      "name": "alt = 4",
+      "contract": "The Alt key is active."
+    },
+    {
+      "name": "meta = 8",
+      "contract": "The platform Meta key is active."
+    },
+    {
+      "name": "caps_lock = 16",
+      "contract": "Caps Lock is on."
+    },
+    {
+      "name": "num_lock = 32",
+      "contract": "Num Lock is on."
+    },
+    {
+      "name": "alt_graph = 64",
+      "contract": "The Alt Graph modifier is active."
+    }
+  ],
+  "domleaf::FileOpenOptions": [
+    {
+      "name": "struct FileOpenOptions",
+      "contract": "Options for choosing one or more files. Start folders must belong to this application. The picker may choose a different location."
+    },
+    {
+      "name": "std::string title",
+      "contract": "Caption displayed by the picker."
+    },
+    {
+      "name": "bool allow_multiple = false",
+      "contract": "Whether the user may choose several files."
+    },
+    {
+      "name": "std::optional<StorageFolder> suggested_start_folder",
+      "contract": "Preferred starting folder, if available."
+    },
+    {
+      "name": "std::vector<FileTypeFilter> file_type_filters",
+      "contract": "Filters offered to the user."
+    }
+  ],
+  "domleaf::FileSaveOptions": [
+    {
+      "name": "struct FileSaveOptions",
+      "contract": "Options for choosing a save destination. Selecting a name grants access. Creation, truncation and append occur only at open_write."
+    },
+    {
+      "name": "std::string title",
+      "contract": "Caption displayed by the picker."
+    },
+    {
+      "name": "std::optional<StorageFolder> suggested_start_folder",
+      "contract": "Preferred starting folder from this application."
+    },
+    {
+      "name": "std::string suggested_file_name",
+      "contract": "Initial filename offered for editing."
+    },
+    {
+      "name": "std::vector<FileTypeFilter> file_type_choices",
+      "contract": "File types offered to the user."
+    },
+    {
+      "name": "std::string default_extension",
+      "contract": "Preferred extension for the proposed filename."
+    },
+    {
+      "name": "bool confirm_overwrite = true",
+      "contract": "Whether the picker prompts before selecting an existing file."
+    }
+  ],
+  "domleaf::FileTypeFilter": [
+    {
+      "name": "struct FileTypeFilter",
+      "contract": "A named set of filename extensions or media types. Extensions omit the leading dot. Filters guide selection and do not validate returned items."
+    },
+    {
+      "name": "std::string display_name",
+      "contract": "Label shown in the picker."
+    },
+    {
+      "name": "std::vector<std::string> extensions",
+      "contract": "Filename extensions without leading dots."
+    },
+    {
+      "name": "std::vector<std::string> mime_types",
+      "contract": "MIME types offered by the picker."
+    }
+  ],
+  "domleaf::FolderOpenOptions": [
+    {
+      "name": "struct FolderOpenOptions",
+      "contract": "Options for choosing one or more folders."
+    },
+    {
+      "name": "std::string title",
+      "contract": "Caption displayed by the picker."
+    },
+    {
+      "name": "bool allow_multiple = false",
+      "contract": "Whether the user may choose several folders."
+    },
+    {
+      "name": "std::optional<StorageFolder> suggested_start_folder",
+      "contract": "Preferred starting folder from this application. The platform can choose another."
+    }
+  ],
+  "domleaf::KeyboardLocation": [
+    {
+      "name": "enum class KeyboardLocation : std::uint32_t",
+      "contract": "Physical location of a keyboard key."
+    },
+    {
+      "name": "standard",
+      "contract": "Standard key location."
+    },
+    {
+      "name": "left",
+      "contract": "Left-hand key."
+    },
+    {
+      "name": "right",
+      "contract": "Right-hand key."
+    },
+    {
+      "name": "numpad",
+      "contract": "Numeric keypad."
+    }
+  ],
+  "domleaf::ListModel": [
+    {
+      "name": "template<detail::PropertyValue T> class ListModel final : public Model",
+      "contract": "A collection exposed to page bindings. Read and modify it on the UI thread.\nType parameter T: Collection element type. T can be bool, a signed or unsigned integer from signed char through long long, float, double, std::string, Value, or std::shared_ptr to a Model subtype. Numeric, bool and string types also support std::optional."
+    },
+    {
+      "name": "ListModel(Application& app, std::vector<T> items = {})",
+      "contract": "Creates a collection containing the supplied items.\napp: Application that owns this model.\nitems: Initial collection contents."
+    },
+    {
+      "name": "ListModel(const ListModel&) = delete",
+      "contract": "Copy construction is disabled."
+    },
+    {
+      "name": "ListModel& operator=(const ListModel&) = delete",
+      "contract": "Copy assignment is disabled."
+    },
+    {
+      "name": "std::optional<std::size_t> size() const override",
+      "contract": "Reads the number of items.\nReturns: Current collection length."
+    },
+    {
+      "name": "Value at(std::size_t i) const override",
+      "contract": "Reads the item at a zero-based index.\ni: Zero-based item position.\nThrows Error if the index is out of range or the application cannot be accessed on this thread.\nReturns: The item as a binding value."
+    },
+    {
+      "name": "std::vector<T> snapshot() const",
+      "contract": "Copies the collection on the UI thread.\nReturns: An independent copy of the item vector."
+    },
+    {
+      "name": "void replace(std::size_t i, T value)",
+      "contract": "Replaces one item and notifies bindings.\nvalue: Value to store.\ni: Zero-based item position.\nThrows Error if the index is out of range or the application cannot be accessed on this thread."
+    },
+    {
+      "name": "void replace(std::vector<T> values)",
+      "contract": "Replaces all items and notifies bindings.\nvalues: Replacement contents."
+    },
+    {
+      "name": "void insert(std::size_t i, T value)",
+      "contract": "Inserts an item before the index, or appends at the collection length.\nvalue: Value to store.\ni: Zero-based item position.\nThrows Error if the index is out of range or the application cannot be accessed on this thread."
+    },
+    {
+      "name": "void erase(std::size_t i)",
+      "contract": "Removes one item and notifies bindings.\ni: Zero-based item position.\nThrows Error if the index is out of range or the application cannot be accessed on this thread."
+    },
+    {
+      "name": "void clear()",
+      "contract": "Removes all items and notifies bindings."
+    }
+  ],
+  "domleaf::MessageButtons": [
+    {
+      "name": "enum class MessageButtons : std::uint32_t",
+      "contract": "Buttons offered by a message dialog."
+    },
+    {
+      "name": "ok = 1",
+      "contract": "The OK button."
+    },
+    {
+      "name": "ok_cancel",
+      "contract": "Offers OK and Cancel."
+    },
+    {
+      "name": "yes_no",
+      "contract": "Offers Yes and No."
+    },
+    {
+      "name": "yes_no_cancel",
+      "contract": "Offers Yes, No and Cancel."
+    }
+  ],
+  "domleaf::MessageOptions": [
+    {
+      "name": "struct MessageOptions",
+      "contract": "Contents and button configuration for an owner-modal message."
+    },
+    {
+      "name": "std::string title",
+      "contract": "Caption of the message dialog."
+    },
+    {
+      "name": "std::string text",
+      "contract": "Message displayed in the dialog."
+    },
+    {
+      "name": "MessageButtons buttons = MessageButtons::ok",
+      "contract": "Button set offered to the user."
+    },
+    {
+      "name": "std::optional<MessageResult> default_button",
+      "contract": "Choice activated by Enter, or an empty optional for the dialog default."
+    }
+  ],
+  "domleaf::MessageResult": [
+    {
+      "name": "enum class MessageResult : std::uint32_t",
+      "contract": "Choice made in a message dialog."
+    },
+    {
+      "name": "ok = 1",
+      "contract": "The OK button."
+    },
+    {
+      "name": "cancel",
+      "contract": "The user chose Cancel."
+    },
+    {
+      "name": "yes",
+      "contract": "The user chose Yes."
+    },
+    {
+      "name": "no",
+      "contract": "The user chose No."
+    }
+  ],
+  "domleaf::Model": [
+    {
+      "name": "class Model",
+      "contract": "Base class for a model read or written by markup. Domleaf calls models on the UI thread. Form input writes UTF-8 strings (including \"true\" and \"false\" for checkboxes), while list, tree and tab selection writes the selected value."
+    },
+    {
+      "name": "virtual ~Model() = default",
+      "contract": "Releases resources owned by the model."
+    },
+    {
+      "name": "virtual Value get(std::string_view name) const",
+      "contract": "Reads a named property.\nname: Name of the property exposed to bindings.\nReturns: The value exposed to bindings.\nThrows std::invalid_argument: The default implementation has no readable properties."
+    },
+    {
+      "name": "virtual void set(std::string_view name, const Value& value)",
+      "contract": "Assigns a value to a named property.\nname: Name of the property exposed to bindings.\nvalue: Value to store.\nThrows std::invalid_argument: The default implementation has no writable properties."
+    },
+    {
+      "name": "virtual std::optional<std::size_t> size() const",
+      "contract": "An iterable model supplies its item count through size() and its items through at().\nReturns: Item count, or an empty optional for a noncollection model."
+    },
+    {
+      "name": "virtual Value at(std::size_t index) const",
+      "contract": "Reads one collection item.\nindex: Zero-based item position.\nReturns: The binding value at the specified index.\nThrows std::invalid_argument: The default model is not a collection."
+    },
+    {
+      "name": "virtual std::string display() const",
+      "contract": "Formats the model for use as text.\nReturns: UTF-8 display text."
+    },
+    {
+      "name": "virtual bool equals(const Model& other) const",
+      "contract": "Compares the model with another model.\nother: Model to compare with this instance.\nReturns: True when the models compare equal."
+    }
+  ],
+  "domleaf::MouseButton": [
+    {
+      "name": "enum class MouseButton : std::int32_t",
+      "contract": "Button that caused a pointer event."
+    },
+    {
+      "name": "none = -1",
+      "contract": "No pointer button is associated with this event."
+    },
+    {
+      "name": "primary",
+      "contract": "Primary button."
+    },
+    {
+      "name": "auxiliary",
+      "contract": "Auxiliary button."
+    },
+    {
+      "name": "secondary",
+      "contract": "Secondary button."
+    },
+    {
+      "name": "back",
+      "contract": "Back button."
+    },
+    {
+      "name": "forward",
+      "contract": "Forward button."
+    }
+  ],
+  "domleaf::MouseButtons": [
+    {
+      "name": "enum class MouseButtons : std::uint32_t",
+      "contract": "Bit mask of currently pressed pointer buttons."
+    },
+    {
+      "name": "none = 0",
+      "contract": "No pointer button is pressed."
+    },
+    {
+      "name": "primary = 1",
+      "contract": "Primary button."
+    },
+    {
+      "name": "secondary = 2",
+      "contract": "Secondary button."
+    },
+    {
+      "name": "auxiliary = 4",
+      "contract": "Auxiliary button."
+    },
+    {
+      "name": "back = 8",
+      "contract": "Back button."
+    },
+    {
+      "name": "forward = 16",
+      "contract": "Forward button."
+    }
+  ],
+  "domleaf::Node": [
+    {
+      "name": "class Node",
+      "contract": "Handle to a node in the current DOM callback. Nodes belong to the supplying callback. Copies expire when it returns, and deleted nodes cannot be accessed again. DOM operations require that callback's thread. Equality compares identity within one callback and remains valid after it returns."
+    },
+    {
+      "name": "bool operator==(const Node& other) const = default",
+      "contract": "Compares document scope and node identity.\nother: Handle to compare.\nReturns: True when both handles identify the same node in the same scope."
+    },
+    {
+      "name": "std::optional<Node> query_selector(std::string_view selector) const",
+      "contract": "Finds the first matching descendant.\nselector: CSS selector to match.\nReturns: A node handle, or an empty optional."
+    },
+    {
+      "name": "std::vector<Node> query_selector_all(std::string_view selector) const",
+      "contract": "Collects matching descendants in document order.\nselector: CSS selector to match.\nReturns: A snapshot of callback-scoped node handles."
+    },
+    {
+      "name": "std::optional<Node> parent() const",
+      "contract": "Looks up the parent node.\nReturns: The parent, or an empty optional."
+    },
+    {
+      "name": "std::vector<Node> children() const",
+      "contract": "Reads the node's immediate children.\nReturns: Handles in document order."
+    },
+    {
+      "name": "std::string tag() const",
+      "contract": "Reads the element tag.\nReturns: The tag name in UTF-8."
+    },
+    {
+      "name": "std::string text() const",
+      "contract": "Reads the node's text content.\nReturns: A copy of the UTF-8 text."
+    },
+    {
+      "name": "void set_text(std::string_view text) const",
+      "contract": "Replaces the node's text content.\ntext: Plain text to place on the clipboard, including an empty string."
+    },
+    {
+      "name": "std::optional<std::string> attribute(std::string_view name) const",
+      "contract": "Reads an attribute.\nname: UTF-8 attribute name.\nReturns: Its UTF-8 value, or an empty optional if absent."
+    },
+    {
+      "name": "void set_attribute(std::string_view name, std::string_view value) const",
+      "contract": "Sets or replaces an attribute.\nname: UTF-8 attribute name.\nvalue: Value to store."
+    },
+    {
+      "name": "void remove_attribute(std::string_view name) const",
+      "contract": "Removes the named attribute if present.\nname: UTF-8 attribute name."
+    },
+    {
+      "name": "void append(const Node& child) const",
+      "contract": "Appends a node as the last child.\nchild: Node to insert into this node."
+    },
+    {
+      "name": "void insert_before(const Node& child, const Node& before) const",
+      "contract": "Inserts a node before an existing child.\nchild: Node to insert into this node.\nbefore: Child before which to insert the node."
+    },
+    {
+      "name": "void remove() const",
+      "contract": "Removes this node and its subtree."
+    },
+    {
+      "name": "void focus() const",
+      "contract": "Requests keyboard focus for this node."
+    },
+    {
+      "name": "Rect rect() const",
+      "contract": "Reads the bounds from the most recent layout.\nReturns: The bounding rectangle in CSS pixels."
+    },
+    {
+      "name": "Point scroll_position() const",
+      "contract": "Reads the scroll offset.\nReturns: The horizontal and vertical offsets in CSS pixels."
+    },
+    {
+      "name": "void scroll_to(double x, double y) const",
+      "contract": "Sets the scroll offset in CSS pixels.\nx: Horizontal scroll offset in CSS pixels.\ny: Vertical scroll offset in CSS pixels."
+    },
+    {
+      "name": "void scroll_into_view() const",
+      "contract": "Scrolls the containing view to show this node."
+    }
+  ],
+  "domleaf::ObservableModel": [
+    {
+      "name": "class ObservableModel : public Model",
+      "contract": "Base class for models with named properties and commands."
+    },
+    {
+      "name": "explicit ObservableModel(Application& app)",
+      "contract": "Associates the model with its application.\napp: Application that owns this model."
+    },
+    {
+      "name": "ObservableModel(const ObservableModel&) = delete",
+      "contract": "Copy construction is disabled."
+    },
+    {
+      "name": "ObservableModel& operator=(const ObservableModel&) = delete",
+      "contract": "Copy assignment is disabled."
+    },
+    {
+      "name": "Value get(std::string_view name) const override",
+      "contract": "Reads a registered property.\nname: Name of the property exposed to bindings.\nReturns: The value exposed to bindings."
+    },
+    {
+      "name": "void set(std::string_view name, const Value& value) override",
+      "contract": "Writes a registered, writable property and notifies bindings.\nname: Name of the property exposed to bindings.\nvalue: Value to store."
+    },
+    {
+      "name": "template<detail::PropertyValue T> Property<T> define_property(std::string name, T value)",
+      "contract": "Protected. Defines a writable property with its initial value.\nType parameter T: Bound property type.\nname: Name of the property exposed to bindings.\nvalue: Value to store.\nReturns: A typed handle that expires with the model.\nThrows Error if the name is empty or already registered, or the application cannot be accessed on this thread."
+    },
+    {
+      "name": "template<class Getter> void define_computed(std::string name, Getter getter)",
+      "contract": "Protected. Defines a read-only property evaluated by its getter.\nType parameter Getter: Read-only property getter type.\nname: Name of the property exposed to bindings.\ngetter: Function evaluated when the property is read.\nThrows Error if the name is empty or already registered, or the application cannot be accessed on this thread."
+    },
+    {
+      "name": "template<class Action> auto define_command(std::string name, Action action, Command::Predicate enabled = {})",
+      "contract": "Protected. Defines a command that markup can invoke by name.\nType parameter Action: Callable type.\naction: Callable to execute.\nname: Name of the property exposed to bindings.\nenabled: Optional availability predicate.\nReturns: Shared ownership of the registered command.\nThrows Error if the name is empty or already registered, or the application cannot be accessed on this thread."
+    },
+    {
+      "name": "void invalidate_command(const std::shared_ptr<Command>& command)",
+      "contract": "Protected. Requests reevaluation of bindings that depend on the command.\ncommand: Command whose availability has changed. Throws Error for a null command, an expired application or access outside its owning thread."
+    }
+  ],
+  "domleaf::Operation": [
+    {
+      "name": "class Operation final",
+      "contract": "A movable handle for requesting cancellation. Dropping this handle leaves the accepted callback registered. A moved-from handle has ID zero."
+    },
+    {
+      "name": "Operation(const Operation&) = delete",
+      "contract": "Copy construction is disabled."
+    },
+    {
+      "name": "Operation& operator=(const Operation&) = delete",
+      "contract": "Copy assignment is disabled."
+    },
+    {
+      "name": "Operation(Operation&& other) noexcept",
+      "contract": "Transfers the operation handle from another instance.\nother: Handle to move from."
+    },
+    {
+      "name": "Operation& operator=(Operation&& other) noexcept",
+      "contract": "Replaces this handle with the source handle.\nother: Handle to move from.\nReturns: This handle after the transfer."
+    },
+    {
+      "name": "std::uint64_t id() const noexcept",
+      "contract": "Reads the operation identifier.\nReturns: The accepted operation ID, or zero after a move."
+    },
+    {
+      "name": "void cancel() const",
+      "contract": "Requests cancellation while the operation is pending. Cancel from any thread. Engine operations complete on the UI thread and stream operations on their I/O executor. Late cancellation leaves a terminal result unchanged."
+    }
+  ],
+  "domleaf::PlatformCapabilities": [
+    {
+      "name": "class PlatformCapabilities final",
+      "contract": "Platform services available when the application queried its capabilities."
+    },
+    {
+      "name": "bool is_available(PlatformCapability capability) const",
+      "contract": "Tests availability of a single capability.\ncapability: Service or preference to look up.\nReturns: True if the service was available when queried.\nThrows Error if the capability identifier is unknown."
+    },
+    {
+      "name": "bool can_disable_overwrite_confirmation() const noexcept",
+      "contract": "Checks whether the save picker supports disabling its overwrite prompt.\nReturns: True if the platform honors that option."
+    }
+  ],
+  "domleaf::PlatformCapability": [
+    {
+      "name": "enum class PlatformCapability : std::uint32_t",
+      "contract": "Service or preference whose availability can be queried."
+    },
+    {
+      "name": "open_file = 0",
+      "contract": "Choose a single file."
+    },
+    {
+      "name": "open_files = 1",
+      "contract": "Choose multiple files."
+    },
+    {
+      "name": "open_folder = 2",
+      "contract": "Choose a single folder."
+    },
+    {
+      "name": "open_folders = 3",
+      "contract": "Choose multiple folders."
+    },
+    {
+      "name": "save_file = 4",
+      "contract": "Choose a file destination."
+    },
+    {
+      "name": "message_dialog = 5",
+      "contract": "Show a window-owned message."
+    },
+    {
+      "name": "read_storage = 6",
+      "contract": "Open a selected file for reading."
+    },
+    {
+      "name": "write_storage = 7",
+      "contract": "Open a selected file for writing."
+    },
+    {
+      "name": "open_uri = 8",
+      "contract": "Launch a URI in its registered handler."
+    },
+    {
+      "name": "open_item = 9",
+      "contract": "Open a selected item with its registered handler."
+    },
+    {
+      "name": "reveal_item = 10",
+      "contract": "Show an item in its file manager."
+    },
+    {
+      "name": "clipboard_text = 11",
+      "contract": "Read or replace plain text on the clipboard."
+    },
+    {
+      "name": "theme = 12",
+      "contract": "Read the platform color scheme."
+    },
+    {
+      "name": "reduced_motion = 13",
+      "contract": "Read the platform preference for reduced motion."
+    }
+  ],
+  "domleaf::PlatformPreferences": [
+    {
+      "name": "class PlatformPreferences final",
+      "contract": "Provides the current desktop preferences and change notifications."
+    },
+    {
+      "name": "PlatformPreferencesSnapshot current() const",
+      "contract": "Reads the current preference values.\nReturns: A copy of the latest snapshot."
+    },
+    {
+      "name": "Connection on_changed(std::function<void(const PlatformPreferencesSnapshot&)> handler) const",
+      "contract": "Subscribes to preference changes on the UI thread. The returned connection controls the subscription.\nhandler: Callback invoked for this subscription.\nReturns: A connection that controls this subscription."
+    }
+  ],
+  "domleaf::PlatformPreferencesSnapshot": [
+    {
+      "name": "struct PlatformPreferencesSnapshot",
+      "contract": "A snapshot of theme and motion preferences."
+    },
+    {
+      "name": "PlatformTheme theme",
+      "contract": "Current color scheme, or unspecified if unknown."
+    },
+    {
+      "name": "std::optional<bool> reduced_motion",
+      "contract": "True for reduced motion, false for full motion, or an empty optional if unknown."
+    },
+    {
+      "name": "bool operator==(const PlatformPreferencesSnapshot&) const = default",
+      "contract": "Compares both preference values.\nReturns: True if the snapshots agree."
+    }
+  ],
+  "domleaf::PlatformTheme": [
+    {
+      "name": "enum class PlatformTheme : std::uint32_t",
+      "contract": "Platform color scheme."
+    },
+    {
+      "name": "unspecified",
+      "contract": "The platform supplied no known theme."
+    },
+    {
+      "name": "light",
+      "contract": "The platform prefers a light color scheme."
+    },
+    {
+      "name": "dark",
+      "contract": "The platform prefers a dark color scheme."
+    }
+  ],
+  "domleaf::Point": [
+    {
+      "name": "struct Point",
+      "contract": "Position in CSS pixels."
+    },
+    {
+      "name": "double x",
+      "contract": "Horizontal coordinate."
+    },
+    {
+      "name": "double y",
+      "contract": "Vertical coordinate."
+    }
+  ],
+  "domleaf::PointerType": [
+    {
+      "name": "enum class PointerType : std::uint32_t",
+      "contract": "Device category reported by a pointer event."
+    },
+    {
+      "name": "none",
+      "contract": "No pointer device was reported."
+    },
+    {
+      "name": "mouse",
+      "contract": "Input from a mouse."
+    },
+    {
+      "name": "pen",
+      "contract": "Input from a pen."
+    },
+    {
+      "name": "touch",
+      "contract": "Input from a touch surface."
+    }
+  ],
+  "domleaf::Property": [
+    {
+      "name": "template<detail::PropertyValue T> class Property final",
+      "contract": "A typed handle to a model property. Access requires the live model and its application thread.\nType parameter T: Bound property type. T can be bool, a signed or unsigned integer from signed char through long long, float, double, std::string, Value, or std::shared_ptr to a Model subtype. Numeric, bool and string types also support std::optional."
+    },
+    {
+      "name": "T get() const",
+      "contract": "Reads the current property value.\nThrows Error if the model or application has expired, or the caller is on another thread.\nReturns: A copy of the stored value."
+    },
+    {
+      "name": "void set(T value) const",
+      "contract": "Stores a value and invalidates bindings to this property.\nvalue: Value to store.\nThrows Error if the model or application has expired, or the caller is on another thread."
+    }
+  ],
+  "domleaf::Rect": [
+    {
+      "name": "struct Rect",
+      "contract": "Rectangle in CSS pixels from the most recent layout."
+    },
+    {
+      "name": "double x",
+      "contract": "Left edge."
+    },
+    {
+      "name": "double y",
+      "contract": "Top edge."
+    },
+    {
+      "name": "double width",
+      "contract": "Horizontal extent."
+    },
+    {
+      "name": "double height",
+      "contract": "Vertical extent."
+    }
+  ],
+  "domleaf::RevealResult": [
+    {
+      "name": "enum class RevealResult : std::uint32_t",
+      "contract": "Action accepted by the file manager."
+    },
+    {
+      "name": "selection_requested = 1",
+      "contract": "The file manager accepted a request to select the item."
+    },
+    {
+      "name": "container_opened",
+      "contract": "The file manager opened the containing folder."
+    }
+  ],
+  "domleaf::ScrollDeltaMode": [
+    {
+      "name": "enum class ScrollDeltaMode : std::uint32_t",
+      "contract": "Units used for wheel deltas."
+    },
+    {
+      "name": "pixels",
+      "contract": "Wheel deltas are measured in pixels."
+    },
+    {
+      "name": "lines",
+      "contract": "Wheel deltas are measured in lines."
+    }
+  ],
+  "domleaf::Size": [
+    {
+      "name": "struct Size",
+      "contract": "Client-area dimensions in CSS pixels."
+    },
+    {
+      "name": "double width",
+      "contract": "Horizontal extent."
+    },
+    {
+      "name": "double height",
+      "contract": "Vertical extent."
+    },
+    {
+      "name": "bool operator==(const Size&) const = default",
+      "contract": "Returns: True when both dimensions match."
+    }
+  ],
+  "domleaf::StorageFile": [
+    {
+      "name": "class StorageFile final : public StorageItem",
+      "contract": "A selected file that can be opened through its provider grant."
+    },
+    {
+      "name": "Operation open_read(Completion<Stream> complete) const",
+      "contract": "Requests a sequential stream for reading. Submit on the application thread. A successful completion transfers an independent stream.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "Operation open_write(StorageWriteMode mode, Completion<Stream> complete) const",
+      "contract": "Requests a writable stream using the supplied mode. Canceling a create or truncate can win after the OS changed the file. Changes persist.\nmode: Creation or append mode.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    }
+  ],
+  "domleaf::StorageFolder": [
+    {
+      "name": "class StorageFolder final : public StorageItem",
+      "contract": "A selected folder that can be passed to a picker or desktop handler."
+    }
+  ],
+  "domleaf::StorageItem": [
+    {
+      "name": "class StorageItem",
+      "contract": "A shared storage grant and its provider metadata. Copying an item shares its access grant. The immutable metadata remains readable after application shutdown. A provider can omit the local path."
+    },
+    {
+      "name": "StorageItem(const StorageItem&) = default",
+      "contract": "Shares the source item's grant and metadata."
+    },
+    {
+      "name": "StorageItem& operator=(const StorageItem&) = default",
+      "contract": "Replaces this item's grant and metadata with the source item's.\nReturns: This item."
+    },
+    {
+      "name": "std::string name() const",
+      "contract": "Reads the provider's display name.\nReturns: The selected item's name."
+    },
+    {
+      "name": "std::string uri() const",
+      "contract": "Reads the provider address.\nReturns: The item's URI."
+    },
+    {
+      "name": "std::optional<std::string> local_path() const",
+      "contract": "Reads the filesystem location if the provider exposes one.\nReturns: A local path, or an empty optional."
+    },
+    {
+      "name": "struct Data",
+      "contract": "Protected. Shared state associated with a provider-issued item."
+    },
+    {
+      "name": "explicit StorageItem(std::shared_ptr<Data> data)",
+      "contract": "Protected. Constructs a handle sharing the supplied item state.\ndata: Shared state for this handle."
+    },
+    {
+      "name": "std::shared_ptr<Data> data_",
+      "contract": "Protected. Shared ownership of this item's state."
+    }
+  ],
+  "domleaf::StorageWriteMode": [
+    {
+      "name": "enum class StorageWriteMode : std::uint32_t",
+      "contract": "How opening a writable file affects existing content."
+    },
+    {
+      "name": "create_new = 1",
+      "contract": "Creates a file and fails if it already exists."
+    },
+    {
+      "name": "replace",
+      "contract": "Creates a file or truncates the existing file."
+    },
+    {
+      "name": "append",
+      "contract": "Opens a file for writing at the end, creating it if needed."
+    }
+  ],
+  "domleaf::Stream": [
+    {
+      "name": "class Stream final",
+      "contract": "A non-seekable stream that outlives its storage item and application. Asynchronous completions run on the I/O executor. Each write copies its input. Completion handlers should handle their own exceptions."
+    },
+    {
+      "name": "Stream(Stream&& other) noexcept",
+      "contract": "Transfers ownership of the stream handle.\nother: Handle to move from."
+    },
+    {
+      "name": "Stream& operator=(Stream&& other) noexcept",
+      "contract": "Replaces this stream handle with the source handle.\nother: Handle to move from.\nReturns: This stream after the transfer."
+    },
+    {
+      "name": "std::size_t read(std::span<std::uint8_t> destination) const",
+      "contract": "Reads up to the size of the destination.\ndestination: Writable buffer for the bytes read.\nReturns: Number of bytes read. A zero-byte read into a nonempty buffer means EOF."
+    },
+    {
+      "name": "void write(std::span<const std::uint8_t> data) const",
+      "contract": "Writes the supplied bytes in order.\ndata: Bytes supplied by the caller."
+    },
+    {
+      "name": "void flush() const",
+      "contract": "Flushes pending writes."
+    },
+    {
+      "name": "void close() const",
+      "contract": "Cancels pending I/O and requests closure without waiting."
+    },
+    {
+      "name": "Operation read_async(std::size_t count, Completion<std::vector<std::uint8_t>> complete) const",
+      "contract": "Queues a read. Completion receives owned bytes, empty at EOF.\ncomplete: Receives the result, cancellation reason or error of the accepted request.\ncount: Maximum number of bytes to read.\nThrows Error if submission is rejected. Failures after acceptance reach the completion callback.\nReturns: A handle for canceling the accepted operation."
+    },
+    {
+      "name": "Operation write_async(std::span<const std::uint8_t> data, Completion<void> complete) const",
+      "contract": "Queues a write and copies the input before returning.\ncomplete: Receives the result, cancellation reason or error of the accepted request.\ndata: Bytes supplied by the caller.\nThrows Error if submission is rejected. Failures after acceptance reach the completion callback.\nReturns: A handle for canceling the accepted operation."
+    },
+    {
+      "name": "Operation flush_async(Completion<void> complete) const",
+      "contract": "Queues a flush after earlier I/O.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    }
+  ],
+  "domleaf::Window": [
+    {
+      "name": "class Window final",
+      "contract": "Copyable UI-thread handle to a window. The window remains open when its last handle is destroyed."
+    },
+    {
+      "name": "WindowId id() const",
+      "contract": "Reads the window identifier.\nReturns: The identifier assigned at creation."
+    },
+    {
+      "name": "Connection on_opened(std::function<void()> handler) const",
+      "contract": "Subscribes to successful native opening.\nhandler: Callback invoked for this subscription.\nReturns: A connection that controls this subscription."
+    },
+    {
+      "name": "Connection on_closed(std::function<void()> handler) const",
+      "contract": "Subscribes to window closure.\nhandler: Callback invoked for this subscription.\nReturns: A connection that controls this subscription."
+    },
+    {
+      "name": "Connection on_closing(std::function<void(ClosingEventArgs&)> handler) const",
+      "contract": "Subscribes to close decisions.\nhandler: Callback invoked for this subscription.\nReturns: A connection that controls this subscription."
+    },
+    {
+      "name": "Connection on_size_changed(std::function<void(Size, Size)> handler) const",
+      "contract": "Subscribes to client size changes. The handler receives the previous and current sizes.\nhandler: Callback invoked for this subscription.\nReturns: A connection that controls this subscription."
+    },
+    {
+      "name": "Connection on_state_changed(std::function<void(WindowState, WindowState)> handler) const",
+      "contract": "Subscribes to presentation changes. The handler receives the previous and current states.\nhandler: Callback invoked for this subscription.\nReturns: A connection that controls this subscription."
+    },
+    {
+      "name": "Operation wait_for_open(Completion<void> complete) const",
+      "contract": "Waits for native opening without blocking the caller. Any thread. Canceling this wait leaves the window's opening attempt active.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "WindowLifecycle lifecycle() const",
+      "contract": "Reads the lifecycle snapshot.\nReturns: The last known lifecycle state."
+    },
+    {
+      "name": "std::optional<Size> client_size() const",
+      "contract": "Reads the current client area.\nReturns: CSS pixel dimensions, or an empty optional before opening."
+    },
+    {
+      "name": "std::optional<WindowState> state() const",
+      "contract": "Reads the current native presentation.\nReturns: The state, or an empty optional before opening."
+    },
+    {
+      "name": "std::string title() const",
+      "contract": "Reads the window caption.\nReturns: The title in UTF-8."
+    },
+    {
+      "name": "void set_title(std::string title) const",
+      "contract": "Changes the window caption.\ntitle: New caption in UTF-8."
+    },
+    {
+      "name": "void resize(Size size) const",
+      "contract": "Requests a client area size in CSS pixels.\nsize: Requested client dimensions in CSS pixels."
+    },
+    {
+      "name": "void set_state(WindowState state) const",
+      "contract": "Requests a native presentation state.\nstate: Requested presentation of the native window."
+    },
+    {
+      "name": "Operation request_close(Completion<bool> complete) const",
+      "contract": "Requests closure of the window and its descendants. Completion reports false on veto.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "WindowDialogs dialogs() const",
+      "contract": "Accesses dialogs owned by this window.\nReturns: A window-bound dialog service."
+    },
+    {
+      "name": "Clipboard clipboard() const",
+      "contract": "Accesses the system clipboard for this window.\nReturns: A window-bound clipboard service."
+    },
+    {
+      "name": "std::string page() const",
+      "contract": "Reads the initial page address.\nReturns: The resource address used at creation."
+    },
+    {
+      "name": "ModelPtr data_context() const",
+      "contract": "Reads the root model.\nReturns: Shared ownership of the root, or an empty pointer for an unbound page."
+    },
+    {
+      "name": "std::optional<Window> owner() const",
+      "contract": "Looks up the owner.\nReturns: The owning window, or an empty optional for an independent window."
+    },
+    {
+      "name": "template<class T = void, class Action> Operation update_dom(Action action, Completion<std::type_identity_t<T>> complete) const",
+      "contract": "Queues a document callback on the UI thread. The document and nodes expire on return from action. Completion receives copied results, errors or cancellation on the UI thread.\nType parameter T: Successful result type.\nType parameter Action: Callable type.\naction: Callable to execute.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    }
+  ],
+  "domleaf::WindowChrome": [
+    {
+      "name": "enum class WindowChrome",
+      "contract": "Source of the window frame and caption controls."
+    },
+    {
+      "name": "native",
+      "contract": "Uses the system frame."
+    },
+    {
+      "name": "custom",
+      "contract": "The page supplies the frame controls."
+    }
+  ],
+  "domleaf::WindowDialogs": [
+    {
+      "name": "class WindowDialogs final",
+      "contract": "Queues owner-modal dialogs on the window's UI thread."
+    },
+    {
+      "name": "Operation open_files(FileOpenOptions options, Completion<std::vector<StorageFile>> complete) const",
+      "contract": "Requests selection of files. UI thread, open owner. All dialogs for one owner share a FIFO. User dismissal returns an empty selection. Canceling the operation or closing the owner delivers a cancellation reason.\noptions: Settings for this request.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "Operation open_folders(FolderOpenOptions options, Completion<std::vector<StorageFolder>> complete) const",
+      "contract": "Requests selection of folders. User dismissal delivers an empty vector.\noptions: Settings for this request.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "Operation save_file(FileSaveOptions options, Completion<std::optional<StorageFile>> complete) const",
+      "contract": "Requests a save destination. Dismissal delivers an empty optional. Selection alone leaves the file untouched.\noptions: Settings for this request.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    },
+    {
+      "name": "Operation show_message(MessageOptions options, Completion<MessageResult> complete) const",
+      "contract": "Requests a message dialog with the specified choices. Copies the options and queues an owner-modal message. Result is delivered on the UI thread.\noptions: Settings for this request.\ncomplete: Receives the result, cancellation reason or error after acceptance.\nThrows Error if submission fails.\nReturns: A handle for canceling the operation."
+    }
+  ],
+  "domleaf::WindowLifecycle": [
+    {
+      "name": "enum class WindowLifecycle",
+      "contract": "Stage reached by a window opening or closing request."
+    },
+    {
+      "name": "opening",
+      "contract": "The application accepted the request to create the window."
+    },
+    {
+      "name": "open",
+      "contract": "The native window has opened."
+    },
+    {
+      "name": "close_pending",
+      "contract": "A close decision is outstanding."
+    },
+    {
+      "name": "closed",
+      "contract": "The window is closed or its creation was canceled."
+    },
+    {
+      "name": "failed",
+      "contract": "The native window could not open."
+    }
+  ],
+  "domleaf::WindowOptions": [
+    {
+      "name": "struct WindowOptions",
+      "contract": "Initial settings copied when the application accepts a window."
+    },
+    {
+      "name": "std::string page",
+      "contract": "Resource address of the page."
+    },
+    {
+      "name": "ModelPtr data_context",
+      "contract": "Root model used by page bindings."
+    },
+    {
+      "name": "std::string title",
+      "contract": "Initial window caption."
+    },
+    {
+      "name": "Size client_size{960, 640}",
+      "contract": "Requested client size in CSS pixels."
+    },
+    {
+      "name": "Size min_client_size{}",
+      "contract": "Minimum client size in CSS pixels."
+    },
+    {
+      "name": "WindowChrome chrome = WindowChrome::native",
+      "contract": "Source of the window frame."
+    },
+    {
+      "name": "bool resizable = true",
+      "contract": "Whether the user can resize the window."
+    },
+    {
+      "name": "WindowState initial_state = WindowState::normal",
+      "contract": "Native presentation requested at opening."
+    },
+    {
+      "name": "std::optional<Window> owner",
+      "contract": "Owning window, or an empty optional for an independent window."
+    },
+    {
+      "name": "std::optional<std::string> icon_path",
+      "contract": "Local path to a Windows .ico file, or empty to use the application icon."
+    }
+  ],
+  "domleaf::WindowState": [
+    {
+      "name": "enum class WindowState",
+      "contract": "Presentation state of a native window."
+    },
+    {
+      "name": "normal",
+      "contract": "Displays the window at its restored size."
+    },
+    {
+      "name": "minimized",
+      "contract": "Minimizes the window."
+    },
+    {
+      "name": "maximized",
+      "contract": "Expands the window to the available work area."
+    }
+  ],
+  "export.hpp": [
+    {
+      "name": "DOMLEAF_HOST_API",
+      "contract": "Marks declarations imported from or exported by the host DLL. Clients must match the host’s dynamic MSVC runtime and STL iterator debug level."
+    }
+  ]
+}

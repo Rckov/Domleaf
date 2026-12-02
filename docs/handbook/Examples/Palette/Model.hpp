@@ -32,9 +32,9 @@ class PaletteModel final : public domleaf::ObservableModel {
 public:
     explicit PaletteModel(domleaf::Application& app) : ObservableModel(app) {
         auto items = std::make_shared<domleaf::ListModel<std::shared_ptr<Palette>>>(app, std::vector<std::shared_ptr<Palette>>{
-        std::make_shared<Palette>(app, "Ирис", "#cec1ff", "#241b39", "#7454ae"),
-        std::make_shared<Palette>(app, "Киноварь", "#ffb389", "#3a201c", "#bb4227"),
-        std::make_shared<Palette>(app, "Шалфей", "#c3d9ac", "#243727", "#57815d")
+        std::make_shared<Palette>(app, "Iris", "#cec1ff", "#241b39", "#7454ae"),
+        std::make_shared<Palette>(app, "Vermilion", "#ffb389", "#3a201c", "#bb4227"),
+        std::make_shared<Palette>(app, "Sage", "#c3d9ac", "#243727", "#57815d")
     });
         define_computed("Items", [items] { return items; });
         define_computed("Angles", [angles = std::make_shared<PosterAngles>()] { return angles; });
