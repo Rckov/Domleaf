@@ -1,5 +1,7 @@
 ﻿![Domleaf](docs/assets/domleaf-header.png)
 
+[![.NET](https://img.shields.io/badge/.NET-512BD4?logo=dotnet&logoColor=white)](hosts/dotnet) [![C++](https://img.shields.io/badge/C%2B%2B-00599C?logo=cplusplus&logoColor=white)](hosts/cpp)
+
 **Desktop interfaces with HTML and CSS, without a browser.**  
 Your application defines the data each view can show and the actions a user can take. Domleaf connects the view to that data and those actions, so you can redesign the interface while keeping the logic behind it in place.
 
