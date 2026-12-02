@@ -7,7 +7,7 @@ public sealed class DomleafException : Exception
 {
     internal DomleafException(
         DomleafErrorCode code,
-        string message,
+        string? message,
         long? nativeErrorCode = null,
         Exception? innerException = null) : base(message, innerException)
     {
@@ -15,15 +15,28 @@ public sealed class DomleafException : Exception
         NativeErrorCode = nativeErrorCode;
     }
 
-    public DomleafException() : base()
+    /// <summary>
+    /// Creates an internal failure with the default exception message.
+    /// </summary>
+    public DomleafException() : this(DomleafErrorCode.InternalFailure, null)
     {
     }
 
-    public DomleafException(string? message) : base(message)
+    /// <summary>
+    /// Creates an internal failure with a message.
+    /// </summary>
+    /// <param name="message">The failure message, or <see langword="null"/> to use the default message.</param>
+    public DomleafException(string? message) : this(DomleafErrorCode.InternalFailure, message)
     {
     }
 
-    public DomleafException(string? message, Exception? innerException) : base(message, innerException)
+    /// <summary>
+    /// Creates an internal failure with a message and an optional cause.
+    /// </summary>
+    /// <param name="message">The failure message, or <see langword="null"/> to use the default message.</param>
+    /// <param name="innerException">The exception that caused the failure, if any.</param>
+    public DomleafException(string? message, Exception? innerException)
+        : this(DomleafErrorCode.InternalFailure, message, innerException: innerException)
     {
     }
 
