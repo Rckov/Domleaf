@@ -2,7 +2,7 @@
 /target/
 /artifacts/
 
-# MSBuild and CMake outputs (including generated starter projects)
+# MSBuild and CMake outputs
 bin/
 obj/
 out/

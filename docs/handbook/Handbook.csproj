@@ -7,12 +7,10 @@
     <LangVersion>15.0</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
-    <OS Condition="'$(OS)' == ''">Windows_NT</OS>
     <DomleafRoot>$(MSBuildThisFileDirectory)../..</DomleafRoot>
-    <ApplicationIcon>$(DomleafRoot)/templates/dotnet-app/DomleafApp.ico</ApplicationIcon>
+    <ApplicationIcon>Handbook.ico</ApplicationIcon>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
     <OptimizationPreference>Size</OptimizationPreference>
@@ -26,11 +24,7 @@
                       OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <None Include="$(DomleafRoot)/target/release/Domleaf.dll" Link="Domleaf.dll"
           CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
-    <EmbeddedResource Include="Views/*.html;Views/*.css;Localization/*.json;Examples/*/Demo.html;Examples/*/Demos.css;Examples/*/Model.cs;Examples/*/Model.hpp"
+    <EmbeddedResource Include="Views/*.html;Views/*.css;Localization/*.json;Examples/*/Demo.html;Examples/*/Demos.css;Examples/*/Model.cs;Examples/*/Model.hpp;Program.cs;Native/main.cpp;Handbook.csproj;Native/views.rc"
                       LogicalName="$([System.String]::Copy('%(Identity)').Replace('\', '/'))" WithCulture="false" />
-    <EmbeddedResource Include="$(DomleafRoot)/templates/dotnet-app/Program.cs" LogicalName="Startup.cs.txt" WithCulture="false" />
-    <EmbeddedResource Include="$(DomleafRoot)/templates/cpp-app/main.cpp" LogicalName="Startup.cpp.txt" />
-    <EmbeddedResource Include="$(DomleafRoot)/templates/dotnet-app/StarterApp.1.csproj" LogicalName="Resources.csproj.txt" />
-    <EmbeddedResource Include="$(DomleafRoot)/templates/cpp-app/views.rc" LogicalName="Resources.rc.txt" />
   </ItemGroup>
 </Project>

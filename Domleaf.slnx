@@ -47,24 +47,4 @@
     <File Path="src/controls/popup.rs" />
     <File Path="src/controls/tabs.rs" />
   </Folder>
-  <Folder Name="/templates/" />
-  <Folder Name="/templates/cpp-app/">
-    <File Path="templates/cpp-app/.gitignore" />
-    <File Path="templates/cpp-app/CMakeLists.txt.in" />
-    <File Path="templates/cpp-app/CMakePresets.json" />
-    <File Path="templates/cpp-app/DomleafApp.ico" />
-    <File Path="templates/cpp-app/main.cpp" />
-    <File Path="templates/cpp-app/README.md" />
-    <File Path="templates/cpp-app/views.rc" />
-  </Folder>
-  <Folder Name="/templates/cpp-app/Views/">
-    <File Path="templates/cpp-app/Views/MainView.html" />
-    <File Path="templates/cpp-app/Views/MainView.css" />
-  </Folder>
-  <Folder Name="/templates/dotnet-app/">
-    <File Path="templates/dotnet-app/StarterApp.1.csproj" />
-  </Folder>
-  <Folder Name="/templates/dotnet-app/.template.config/">
-    <File Path="templates/dotnet-app/.template.config/template.json" />
-  </Folder>
 </Solution>

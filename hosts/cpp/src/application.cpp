@@ -136,7 +136,6 @@ struct Window::Data {
     std::optional<Size> size;
     std::optional<WindowState> state;
     bool ever_opened = false;
-    std::string error;
     std::shared_ptr<detail::CloseDecision> decision;
     WindowSignal<> opened, closed;
     WindowSignal<ClosingEventArgs&> closing;
@@ -496,7 +495,7 @@ struct Application::State {
             .dispatch_posted = [](void* ctx) noexcept {
                 dispatch(ctx, [](State& h) { h.run_pending(); });
             },
-            .window_event = [](void* ctx, auto id, uint32_t kind, DomleafStringView detail, double width, double height, uint32_t state, uint64_t ticket) noexcept {
+            .window_event = [](void* ctx, auto id, uint32_t kind, DomleafStringView, double width, double height, uint32_t state, uint64_t ticket) noexcept {
                 dispatch(ctx, [&](State& h) {
                     const auto record = h.windows.at(id);
                     if (kind == DOMLEAF_WINDOW_CLOSING) {
@@ -525,7 +524,6 @@ struct Application::State {
                         if (previous_state && *previous_state != *record->state) record->state_changed.fire(*previous_state, *record->state);
                     } else {
                         record->lifecycle = kind == DOMLEAF_WINDOW_FAILED ? WindowLifecycle::failed : WindowLifecycle::closed;
-                        record->error = text(detail);
                         h.windows.erase(id);
                         if (kind == DOMLEAF_WINDOW_CLOSED && record->ever_opened) record->closed.fire();
                     }

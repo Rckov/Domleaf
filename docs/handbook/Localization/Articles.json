@@ -210,14 +210,14 @@
     "在自己的窗口中打开起始页，并向其传入模型。"
   ],
   "Window.Contract": [
-    "Точки входа ниже взяты из актуальных шаблонов. В .NET шаблон открывает каталог файлов, в C++ — страницу приветствия. В обоих случаях сначала создают модель и окно, затем запускают цикл событий.",
-    "The entry points below come from the current application templates. The .NET template opens a folder browser, while C++ opens a greeting page. Both create the model, open a window and then run the event loop.",
-    "下方的入口代码取自当前应用模板。.NET 模板打开文件夹浏览器，C++ 模板打开欢迎页。两者都先创建模型并打开窗口，再运行事件循环。"
+    "В Program.cs справочник открывает Views/Handbook.html. В main.cpp приложение C++ открывает выбранный пример. Оба приложения передают окну модель и запускают цикл событий.",
+    "The handbook opens Views/Handbook.html in Program.cs. The C++ application opens the selected example in main.cpp. Both pass a model to the window and start the event loop.",
+    "手册在 Program.cs 中打开 Views/Handbook.html。C++ 应用在 main.cpp 中打开选定的示例。两者都向窗口传入模型，然后启动事件循环。"
   ],
   "Window.Difference": [
-    "Для .NET нужен STA-поток, Window принимает путь ресурса и DataContext. В C++ Application инициализирует COM, show принимает URI и shared_ptr. Один экземпляр Application владеет циклом событий процесса.",
-    ".NET requires an STA thread. Window takes a resource path and a DataContext. In C++, Application initializes COM and show takes a URI and a shared_ptr. One Application instance owns the process's event loop.",
-    "在 .NET 中，需要使用 STA 线程；Window 接收资源路径和 DataContext。在 C++ 中，Application 初始化 COM，show 接收 URI 和 shared_ptr。进程的事件循环由一个 Application 实例管理。"
+    "Для .NET нужен STA-поток, OpenWindow принимает параметры окна с путём ресурса и DataContext. В C++ Application инициализирует COM, open_window принимает параметры окна с URI и shared_ptr. Один экземпляр Application владеет циклом событий процесса.",
+    ".NET requires an STA thread. OpenWindow takes window options with a resource path and a DataContext. In C++, Application initializes COM and open_window takes window options with a URI and a shared_ptr. One Application instance owns the process's event loop.",
+    "在 .NET 中，需要使用 STA 线程；OpenWindow 接收包含资源路径和 DataContext 的窗口选项。在 C++ 中，Application 初始化 COM，open_window 接收包含 URI 和 shared_ptr 的窗口选项。进程的事件循环由一个 Application 实例管理。"
   ],
   "Resources.Title": [
     "Встроенные ресурсы",
@@ -230,9 +230,9 @@
     "在构建时嵌入 HTML 和 CSS，这样无论工作目录在哪里，应用都能加载这些文件。"
   ],
   "Resources.Contract": [
-    "В шаблоне C# файлы Views получают имена ресурсов с прямым слешем. В шаблоне C++ идентификатор RCDATA совпадает с путём. Относительная ссылка на таблицу стилей разрешается от URI страницы.",
-    "The C# template uses forward slashes in the resource names for files under Views. The C++ template uses the resource path as its RCDATA identifier. Relative stylesheet links resolve against the page URI.",
-    "C# 模板为 Views 下的文件分配资源名称，路径分隔符为正斜杠。C++ 模板将资源路径用作 RCDATA 标识符。样式表的相对链接以页面 URI 为基准解析。"
+    "В Handbook.csproj имена ресурсов используют прямой слеш. В Native/views.rc идентификатор RCDATA совпадает с путём ресурса. Относительная ссылка на таблицу стилей разрешается от URI страницы.",
+    "Handbook.csproj uses forward slashes in resource names. Native/views.rc uses the resource path as each RCDATA identifier. Relative stylesheet links resolve against the page URI.",
+    "Handbook.csproj 在资源名称中使用正斜杠。Native/views.rc 将资源路径用作 RCDATA 标识符。样式表的相对链接以页面 URI 为基准解析。"
   ],
   "Resources.Difference": [
     "По умолчанию .NET читает ресурсы входной сборки, а C++ — ресурсы EXE. Для собственного хранилища передайте IResourceProvider в конструктор .NET или ResourceLoader в C++. Ошибку отсутствующего ресурса смотрите в DiagnosticReported или on_diagnostic.",

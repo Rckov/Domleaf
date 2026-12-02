@@ -12,11 +12,11 @@ internal class TopicSourceService : ITopicSourceService
             return topic.Key switch
             {
                 "Window" => new(topic,
-                    Read("Program.cs", "Startup.cs.txt", "cs"),
-                    Read("main.cpp", "Startup.cpp.txt", "cpp")),
+                    Read("Program.cs", "Program.cs", "cs"),
+                    Read("main.cpp", "Native/main.cpp", "cpp")),
                 "Resources" => new(topic,
-                    Read("StarterApp.1.csproj", "Resources.csproj.txt", "html"),
-                    Read("views.rc", "Resources.rc.txt", "cpp")),
+                    Read("Handbook.csproj", "Handbook.csproj", "html"),
+                    Read("views.rc", "Native/views.rc", "cpp")),
                 _ => throw new InvalidDataException($"Unknown reference topic '{topic.Key}'.")
             };
         }

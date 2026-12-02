@@ -22,7 +22,7 @@ struct Input {
     size_t count;
 };
 using Ready = int (*)(void*, std::uintptr_t);
-using Item = int (*)(void*, const wchar_t*, size_t);
+using Item = void (*)(void*, const wchar_t*, size_t);
 struct Worker {
     IFileDialog* dialog;
     Ready ready;
@@ -51,9 +51,9 @@ HRESULT selected(IShellItem* item, Item receive, void* context) {
     PWSTR path{};
     const HRESULT hr = item->GetDisplayName(SIGDN_FILESYSPATH, &path);
     if (FAILED(hr)) return hr;
-    const bool accepted = receive(context, path, wcslen(path)) != 0;
+    receive(context, path, wcslen(path));
     CoTaskMemFree(path);
-    return accepted ? S_OK : E_INVALIDARG;
+    return S_OK;
 }
 
 HRESULT show(const Input& in, Ready ready, Item receive, void* context) {

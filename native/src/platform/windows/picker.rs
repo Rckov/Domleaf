@@ -17,7 +17,7 @@ struct Input {
 
 unsafe extern "C" {
     fn domleaf_win_picker(input: *const Input, ready: extern "C" fn(*mut c_void, usize) -> i32,
-        receive: extern "C" fn(*mut c_void, *const u16, usize) -> i32, context: *mut c_void) -> i32;
+        receive: extern "C" fn(*mut c_void, *const u16, usize), context: *mut c_void) -> i32;
     fn domleaf_win_cancel_picker(window: usize);
     fn domleaf_win_mime_extension(mime: *const u16, buffer: *mut u16, capacity: u32) -> i32;
 }
@@ -64,11 +64,10 @@ extern "C" fn ready(context: *mut c_void, messages: usize) -> i32 {
     state.messages = messages;
     i32::from(!state.canceled)
 }
-extern "C" fn receive(context: *mut c_void, path: *const u16, length: usize) -> i32 {
+extern "C" fn receive(context: *mut c_void, path: *const u16, length: usize) {
     use std::os::windows::ffi::OsStringExt;
     let path = std::ffi::OsString::from_wide(unsafe { std::slice::from_raw_parts(path, length) });
     unsafe { &mut *context.cast::<Context>() }.paths.push(path.into());
-    1
 }
 fn pick(owner: usize, options: Options, control: Arc<Mutex<Control>>) -> Result<Vec<PathBuf>, CallError> {
     let strings = [options.title, options.folder, options.filename, options.extension].map(|s| wide(&s));
