@@ -4,7 +4,6 @@
     <TargetFramework>net11.0-windows</TargetFramework>
     <RootNamespace>Domleaf.Handbook</RootNamespace>
     <AssemblyName>Domleaf.Handbook</AssemblyName>
-    <LangVersion>15.0</LangVersion>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
     <DomleafRoot>$(MSBuildThisFileDirectory)../..</DomleafRoot>
