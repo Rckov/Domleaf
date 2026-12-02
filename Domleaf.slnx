@@ -2,11 +2,6 @@
   <Configurations>
     <Platform Name="x64" />
   </Configurations>
-  <Folder Name="/.cargo/">
-    <File Path=".cargo/config.toml" />
-    <File Path=".cargo/xtask/Cargo.toml" />
-    <File Path=".cargo/xtask/src/main.rs" />
-  </Folder>
   <Folder Name="/docs/">
     <File Path="docs/MARKUP.md" />
     <Project Path="docs/handbook/Handbook.csproj" />
