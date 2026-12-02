@@ -196,9 +196,9 @@ fn verify_create_cancellation(shared: &Arc<Shared>) {
     shared.stream_opened(pending, Ok(queued));
     shared.stop();
     shared.cancel_pending();
+    assert!(queued_ref.upgrade().is_none(), "shutdown retained the queued stream");
     shared.stream_opened(pending, Ok(late));
-    shared.finish_stream_opens();
-    assert!(queued_ref.upgrade().is_none() && late_ref.upgrade().is_none());
+    assert!(late_ref.upgrade().is_none(), "shutdown retained the late stream");
     assert_eq!(terminal, [1, 3, 2, 1]);
     let limit = Instant::now() + Duration::from_secs(10);
     while std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).is_err() {
