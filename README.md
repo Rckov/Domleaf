@@ -19,4 +19,6 @@ Download the Domleaf Handbook from [GitHub Releases](https://github.com/Rckov/Do
 | Java | :white_large_square: | :white_large_square: | :white_large_square: |
 | Rust | :white_large_square: | :white_large_square: | :white_large_square: |
 
+Each supported language has its own SDK for the same Domleaf runtime. Select a language in the table to browse its SDK source.
+
 [MIT license](LICENSE)
