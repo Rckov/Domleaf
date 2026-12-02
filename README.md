@@ -1,4 +1,4 @@
-﻿[![.NET](https://img.shields.io/badge/.NET-512BD4?logo=dotnet&logoColor=white)](hosts/dotnet) [![C++](https://img.shields.io/badge/C%2B%2B-00599C?logo=cplusplus&logoColor=white)](hosts/cpp)
+﻿[![.NET](https://img.shields.io/badge/.NET-512BD4?logo=dotnet&logoColor=white)](hosts/dotnet) [![C++](https://img.shields.io/badge/C%2B%2B-00599C?logo=cplusplus&logoColor=white)](hosts/cpp) [![Release](https://github.com/Rckov/Domleaf/actions/workflows/release.yml/badge.svg)](https://github.com/Rckov/Domleaf/actions/workflows/release.yml)
 
 ![Domleaf](docs/assets/domleaf-header.png)
 
