@@ -1,0 +1,15 @@
+﻿<Project>
+  <PropertyGroup Condition="'$(MSBuildProjectExtension)' == '.csproj'">
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MSBuildProjectFile)' == 'Domleaf.csproj' Or '$(MSBuildProjectFile)' == 'Domleaf.Generators.csproj'">
+    <_DomleafManifest>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)Cargo.toml'))</_DomleafManifest>
+    <Version>$([System.Text.RegularExpressions.Regex]::Matches('$(_DomleafManifest)', '(?m)^\[workspace\.package\][^\[]*?^version\s*=\s*"([^"]+)"')[0].Groups[1].Value)</Version>
+    <LangVersion>14.0</LangVersion>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+  </PropertyGroup>
+</Project>
