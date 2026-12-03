@@ -100,13 +100,10 @@ class Dispatcher:
 
     def _drain(self):
         with self._app._gate:
-            count = len(self._queue)
-        for _ in range(count):
-            with self._app._gate:
-                if not self._queue or self._app._stopping:
-                    return
-                action = self._queue.popleft()
-            action()
+            if not self._queue or self._app._stopping:
+                return
+            action = self._queue.popleft()
+        action()
 
     def invoke(self, action: Callable[[], T]) -> Operation[T]:
         """Queues the callback on the UI thread. Its result or exception completes the operation. Cancellation does not interrupt user code that has started.

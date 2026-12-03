@@ -924,10 +924,10 @@ DomleafStatus domleaf_stream_close(const DomleafStream *stream, const DomleafCom
 
 /// Caption, body and permitted choices for a message dialog.
 typedef struct DomleafMessageOptions {
-    /// title: Window or dialog caption in UTF-8. text: Text content of this node.
+    /// title: Window or dialog caption in UTF-8. text: Message shown to the user.
     DomleafStringView title, text;
 
-    /// buttons: Bit mask of pressed pointer buttons. default_button: Initially selected message button, or zero for the default.
+    /// buttons: Button combination offered by the dialog. default_button: Initially selected message button, or zero for the default.
     uint32_t buttons, default_button;
 } DomleafMessageOptions;
 

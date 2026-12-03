@@ -771,7 +771,7 @@ dependencies = [
 
 [[package]]
 name = "domleaf-core"
-version = "0.4.2"
+version = "0.4.4"
 dependencies = [
  "blitz-dom",
  "blitz-html",
@@ -781,7 +781,7 @@ dependencies = [
 
 [[package]]
 name = "domleaf-native"
-version = "0.4.2"
+version = "0.4.4"
 dependencies = [
  "anyrender_vello_hybrid",
  "blitz-paint",

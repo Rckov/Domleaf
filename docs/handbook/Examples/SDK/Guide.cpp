@@ -26,7 +26,10 @@ struct FilesModel : ObservableModel {
     explicit FilesModel(Application& app) : ObservableModel(app) {
         std::vector<ModelPtr> pages{std::make_shared<FileEntry>(app, "Handbook.html"),
                                     std::make_shared<FileEntry>(app, "Handbook.css")};
+        std::vector<ModelPtr> translations{std::make_shared<FileEntry>(app, "Articles.json"),
+                                           std::make_shared<FileEntry>(app, "Ui.json")};
         std::vector<ModelPtr> roots{std::make_shared<FileEntry>(app, "Views", std::move(pages)),
+                                    std::make_shared<FileEntry>(app, "Localization", std::move(translations)),
                                     std::make_shared<FileEntry>(app, "Program.cs")};
         auto files = std::make_shared<ListModel<ModelPtr>>(app, std::move(roots));
         define_computed("Files", [files] { return files; });
@@ -58,7 +61,7 @@ struct Project : ObservableModel {
 Window open_view(Application& app, ModelPtr view) {
     // sample: OpenWindow
     auto window = app.open_window({
-        .page = "Views/Handbook.html", .data_context = view,
+        .page = "memory:/Views/Handbook.html", .data_context = view,
         .title = "Domleaf Handbook", .client_size = {1200, 820},
         .min_client_size = {720, 480}, .chrome = WindowChrome::custom
     });

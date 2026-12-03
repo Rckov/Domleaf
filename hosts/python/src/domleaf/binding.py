@@ -1,7 +1,8 @@
 ﻿"""Python objects, commands and sequences used by bound views."""
 from typing import Callable, Union, get_args, get_origin
 from inspect import getattr_static, isawaitable, iscoroutine, signature
-from math import isfinite
+from math import isfinite, isnan
+from string import whitespace
 from re import fullmatch
 from enum import IntEnum, IntFlag
 from collections.abc import MutableSequence, Sequence
@@ -317,12 +318,14 @@ def _property_value(obj, name, value):
                 return None
             target = next(member for member in members if member is not type(None))
     if target is bool:
-        if isinstance(value, str) and value.strip().lower() in ("true", "false"):
-            return value.strip().lower() == "true"
+        if isinstance(value, str):
+            token = value.strip(whitespace).lower()
+            if token in ("true", "false"):
+                return token == "true"
         if not isinstance(value, bool):
             raise ValueError("Expected a boolean.")
     elif target is int:
-        if isinstance(value, str) and fullmatch(r"[+-]?[0-9]+", value.strip()):
+        if isinstance(value, str) and fullmatch(r"[+-]?[0-9]+", value.strip(whitespace)):
             value = int(value, 10)
         elif isinstance(value, float) and value.is_integer():
             value = int(value)
@@ -331,13 +334,30 @@ def _property_value(obj, name, value):
     elif target is float:
         if isinstance(value, bool) or not isinstance(value, (int, float, str)):
             raise ValueError("Expected a floating-point number.")
-        number = float(value)
-        if isinstance(value, str) and not isfinite(number) and value.strip().lower() not in (
-                "nan", "infinity", "+infinity", "-infinity"):
+        if not isinstance(value, str):
+            return float(value)
+        token = value.strip(whitespace)
+        if token.lower() in ("nan", "infinity", "+infinity", "-infinity"):
+            return float(token)
+        if not fullmatch(r"[0-9eE.+-]+", token):
+            raise ValueError("Expected a floating-point number.")
+        number = float(token)
+        if not isfinite(number):
             raise ValueError("Floating-point value out of range.")
         return number
     elif target is str and value is not None:
-        return str(value).lower() if isinstance(value, bool) else str(value)
+        if isinstance(value, float):
+            if isnan(value):
+                return "NaN"
+            if not isfinite(value):
+                return "Infinity" if value > 0 else "-Infinity"
+            mantissa, separator, exponent = format(value, ".17g").partition("e")
+            return f"{mantissa}e{int(exponent)}" if separator else mantissa
+        if isinstance(value, bool):
+            return str(value).lower()
+        if not isinstance(value, (int, str)):
+            raise ValueError("Expected a scalar value.")
+        return str(value)
     return value
 
 

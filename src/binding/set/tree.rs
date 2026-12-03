@@ -58,10 +58,11 @@ impl Tree {
         list: Option<List>,
     ) -> Result<Vec<TreeRow>, String> {
         let mut rows = Vec::new();
+        let mut ancestors = HashSet::new();
         if let Some(list) = list {
             for index in 0..list.length {
                 let item = list.item(index)?;
-                self.visit(evaluator, spec, children, context, item, 0, &mut rows)?;
+                self.visit(evaluator, spec, children, context, item, &mut ancestors, &mut rows)?;
             }
         }
         Ok(rows)
@@ -75,7 +76,7 @@ impl Tree {
         children: &Expr,
         context: &Context,
         item: Value,
-        depth: usize,
+        ancestors: &mut HashSet<Key>,
         rows: &mut Vec<TreeRow>,
     ) -> Result<(), String> {
         let scope = Context {
@@ -91,20 +92,25 @@ impl Tree {
         let collection = evaluator.evaluate(children, &scope)?;
         let list = evaluator.list(&collection)?;
         let branch = list.as_ref().is_some_and(|list| list.length > 0);
-        let expanded = branch && self.expanded.contains(&Key::of(&item));
+        let key = Key::of(&item);
+        let expanded = branch && self.expanded.contains(&key);
         rows.push(TreeRow {
             item,
             row: RowState {
-                depth,
+                depth: ancestors.len(),
                 branch,
                 expanded,
             },
         });
         if let Some(list) = list.filter(|_| expanded) {
+            if !ancestors.insert(key.clone()) {
+                return Err("Tree children contain a cycle.".into());
+            }
             for index in 0..list.length {
                 let child = list.item(index)?;
-                self.visit(evaluator, spec, children, context, child, depth + 1, rows)?;
+                self.visit(evaluator, spec, children, context, child, ancestors, rows)?;
             }
+            ancestors.remove(&key);
         }
         Ok(())
     }
@@ -167,7 +173,7 @@ impl BindingRuntime {
         if let Some(scope) = &scope {
             self.templates.items.insert(row, Rc::clone(scope));
         }
-        let targets = self.instantiate(document, &spec.blueprint, &content, &context);
+        let targets = self.instantiate(document, &spec.blueprint, &content, &context, &mut Vec::new());
         self.changes.subtrees.insert(row);
         Entry {
             scope,

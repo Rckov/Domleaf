@@ -194,7 +194,7 @@ impl BindingRuntime {
         }
         .compile(document, vec![root_node]);
         let context = Context { root, scope: None, component_uri: None };
-        set.instantiate(document, &blueprint, &[root_node], &context);
+        set.instantiate(document, &blueprint, &[root_node], &context, &mut Vec::new());
         set
     }
 
@@ -634,6 +634,7 @@ impl BindingRuntime {
         blueprint: &Blueprint,
         roots: &[NodeId],
         context: &Context,
+        component_path: &mut Vec<String>,
     ) -> Vec<Target> {
         let mut targets = Vec::new();
         let nodes: Vec<Option<NodeId>> = blueprint
@@ -725,10 +726,10 @@ impl BindingRuntime {
                     targets.push(self.add_block(document, node, kind, context));
                 }
                 SpecKind::Component { tag, inputs } => {
-                    targets.extend(self.add_component(document, node, tag, inputs, context));
+                    targets.extend(self.add_component(document, node, tag, inputs, context, component_path));
                 }
                 SpecKind::Menu(blueprint) => {
-                    targets.extend(self.add_menu(document, node, blueprint, context));
+                    targets.extend(self.add_menu(document, node, blueprint, context, component_path));
                 }
             }
         }
@@ -742,6 +743,7 @@ impl BindingRuntime {
         tag: &str,
         inputs: &[ComponentInputSpec],
         parent: &Context,
+        component_path: &mut Vec<String>,
     ) -> Vec<Target> {
         let Some((uri, blueprint)) = self.components.entries.get(tag).cloned() else {
             return Vec::new();
@@ -780,6 +782,17 @@ impl BindingRuntime {
                 return Vec::new();
             }
         };
+        if let Some(start) = component_path.iter().position(|ancestor| ancestor == tag) {
+            let cycle = component_path[start..].join(" → ");
+            self.problems.push(Problem {
+                code: crate::DiagnosticCode::InvalidMarkup,
+                component: None,
+                source: "component".to_owned(),
+                markup: tag.to_owned(),
+                message: format!("Component cycle: {cycle} → {tag}"),
+            }.in_component(parent.component_uri.as_deref()));
+            return Vec::new();
+        }
         let mut targets = Vec::new();
         if let Value::Object(object) = &model {
             for input in inputs {
@@ -807,7 +820,9 @@ impl BindingRuntime {
             root: model,
             scope: None,
         };
-        targets.extend(self.instantiate(document, &blueprint, &clones, &context));
+        component_path.push(tag.to_owned());
+        targets.extend(self.instantiate(document, &blueprint, &clones, &context, component_path));
+        component_path.pop();
         targets
     }
 
@@ -817,6 +832,7 @@ impl BindingRuntime {
         node: NodeId,
         blueprint: &Blueprint,
         context: &Context,
+        component_path: &mut Vec<String>,
     ) -> Vec<Target> {
         let roots = document
             .get_node(node)
@@ -829,7 +845,7 @@ impl BindingRuntime {
             root: context.root.clone(),
             scope: Some(scope),
         };
-        self.instantiate(document, blueprint, &roots, &context)
+        self.instantiate(document, blueprint, &roots, &context, component_path)
     }
 
     fn add_input(&mut self, node: NodeId, model: &ObjectRef, input: &ComponentInputSpec, context: &Context) -> Target {
@@ -1245,7 +1261,7 @@ impl BindingRuntime {
         before: NodeId,
     ) -> Entry {
         let nodes = self.templates.create_nodes(document, blueprint, scope.as_ref(), before);
-        let targets = self.instantiate(document, blueprint, &nodes, &context);
+        let targets = self.instantiate(document, blueprint, &nodes, &context, &mut Vec::new());
         self.changes.subtrees.extend(nodes.iter().copied());
         Entry {
             scope,

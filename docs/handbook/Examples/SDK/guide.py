@@ -17,6 +17,7 @@ class Entry(Model):
 
 class FilesModel(Model):
     Files = (Entry("Views", (Entry("Handbook.html"), Entry("Handbook.css"))),
+             Entry("Localization", (Entry("Articles.json"), Entry("Ui.json"))),
              Entry("Program.cs"))
 # end sample
 

@@ -4,6 +4,14 @@ package org.domleaf;
 public abstract class Model {
     volatile Application application;
 
+    private static String trimAsciiWhitespace(String text) {
+        int start = 0, end = text.length();
+        String whitespace = " \t\r\n\f\u000b";
+        while (start < end && whitespace.indexOf(text.charAt(start)) >= 0) start++;
+        while (end > start && whitespace.indexOf(text.charAt(end - 1)) >= 0) end--;
+        return text.substring(start, end);
+    }
+
     /**
      * Read a named property as a scalar, command, list, model or null. Throw NoSuchElementException for an unknown name.
      *
@@ -31,8 +39,9 @@ public abstract class Model {
     protected static boolean asBoolean(Object value) {
         if (value instanceof Boolean b) return b;
         if (value instanceof String s) {
-            if ("true".equalsIgnoreCase(s.trim())) return true;
-            if ("false".equalsIgnoreCase(s.trim())) return false;
+            String token = trimAsciiWhitespace(s);
+            if (token.matches("(?i)true")) return true;
+            if (token.matches("(?i)false")) return false;
         }
         throw new IllegalArgumentException("Expected a boolean.");
     }
@@ -46,7 +55,10 @@ public abstract class Model {
     protected static long asLong(Object value) {
         if (value instanceof Long n) return n;
         if (value instanceof Double n && n >= -0x1p63 && n < 0x1p63 && Math.rint(n) == n) return n.longValue();
-        if (value instanceof String s && s.trim().matches("[+-]?[0-9]+")) return Long.parseLong(s.trim());
+        if (value instanceof String s) {
+            String token = trimAsciiWhitespace(s);
+            if (token.matches("[+-]?[0-9]+")) return Long.parseLong(token);
+        }
         throw new IllegalArgumentException("Expected a signed 64-bit integer.");
     }
 

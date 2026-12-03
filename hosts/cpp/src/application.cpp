@@ -6,6 +6,7 @@
 #include "platform/bootstrap.hpp"
 
 #include <exception>
+#include <deque>
 #include <cstdio>
 #include <limits>
 #include <mutex>
@@ -170,7 +171,7 @@ struct Application::State {
     std::string_view callback_error;
     std::exception_ptr failure;
     std::mutex queue_mutex;
-    std::vector<std::function<void()>> queue;
+    std::deque<std::function<void()>> queue;
     // Changes on the UI thread under queue_mutex. Other threads also read it under the mutex.
     Loop loop = Loop::ready;
     bool stopping = false;
@@ -309,14 +310,14 @@ struct Application::State {
     }
 
     void run_pending() {
-        std::vector<std::function<void()>> pending;
+        std::function<void()> action;
         {
             std::lock_guard lock(queue_mutex);
-            pending.swap(queue);
+            if (queue.empty()) return;
+            action = std::move(queue.front());
+            queue.pop_front();
         }
-        for (auto& action : pending) {
-            action();
-        }
+        action();
     }
 
     template<class Callback>
@@ -797,7 +798,7 @@ Operation DesktopIntegration::open_item(StorageItem item, Completion<void> compl
 Operation DesktopIntegration::reveal(StorageItem item, Completion<RevealResult> complete) const {
     auto& host = *app_.state_;
     host.verify_active();
-    return host.submit<RevealResult>(std::move(complete), [](const void* p) { return *static_cast<const RevealResult*>(p); },
+    return host.submit<RevealResult>(std::move(complete), [](const void* p) { return static_cast<RevealResult>(*static_cast<const uint32_t*>(p)); },
         [&](auto* engine, auto callbacks, auto* id) { return domleaf_desktop_reveal(engine, item.data_->item.get(), callbacks, id); });
 }
 std::string StorageItem::uri() const { return std::string(text(data_->info.uri)); }
@@ -975,7 +976,7 @@ void Application::run() {
         host.loop = State::Loop::running;
     }
     const auto status = domleaf_run(host.engine);
-    std::vector<std::function<void()>> abandoned;
+    std::deque<std::function<void()>> abandoned;
     {
         std::lock_guard lock(host.queue_mutex);
         host.loop = State::Loop::ended;

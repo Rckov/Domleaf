@@ -296,7 +296,8 @@ public sealed class Window
     public Task<T> UpdateDomAsync<T>(Func<Document, T> update, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(update);
-        if (typeof(Task).IsAssignableFrom(typeof(T)))
+        if (typeof(Task).IsAssignableFrom(typeof(T)) || typeof(T) == typeof(ValueTask)
+            || (typeof(T).IsGenericType && typeof(T).GetGenericTypeDefinition() == typeof(ValueTask<>)))
         {
             throw new ArgumentException("DOM callbacks must finish synchronously.", nameof(update));
         }

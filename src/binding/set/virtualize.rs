@@ -144,7 +144,7 @@ impl BindingRuntime {
         let visible = ((viewport / height).ceil() as usize).max(1);
         let start = if forward { index } else { index.saturating_sub(visible - 1) };
         let first = start.saturating_sub(2);
-        let last = start.saturating_add(visible + 2).min(list.length);
+        let last = start.saturating_add(visible).saturating_add(2).min(list.length);
         if let Some(top) = virtualized.spacers.as_ref().and_then(|s| dom::vertical_extent(document, s.top_size))
             && let Some(scroller) = dom::scroll_port(document, block.anchor).or_else(|| document.try_root_element().map(|node| node.id)) {
             document.scroll_by(scroller, 0.0, top.0 + start as f64 * height - port, blitz_dom::ScrollBehavior::Instant);
@@ -384,7 +384,7 @@ fn measure_window(
         let first = ((offset / item_height).floor() as usize)
             .saturating_sub(2)
             .min(count);
-        let last = (((offset + port_height) / item_height).ceil() as usize + 2).clamp(first, count);
+        let last = (((offset + port_height) / item_height).ceil() as usize).saturating_add(2).clamp(first, count);
         (first, last)
     })
 }

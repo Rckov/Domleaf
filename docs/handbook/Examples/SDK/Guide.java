@@ -42,6 +42,7 @@ class Guide {
     static class FilesModel extends Model {
         final List<Entry> files = List.of(
             new Entry("Views", new Entry("Handbook.html"), new Entry("Handbook.css")),
+            new Entry("Localization", new Entry("Articles.json"), new Entry("Ui.json")),
             new Entry("Program.cs"));
 
         public Object read(String name) {

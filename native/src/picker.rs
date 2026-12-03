@@ -75,7 +75,7 @@ fn mime(value: &str) -> bool {
 }
 impl Options {
     unsafe fn read(input: &PickerOptions, engine: &Arc<Shared>) -> Result<Self, CallError> {
-        if !(1..=3).contains(&input.kind) || input.multiple > 1 || input.overwrite > 1 || input.kind == 3 && input.multiple != 0 {
+        if !(1..=3).contains(&input.kind) || input.kind == 3 && input.multiple != 0 {
             return Err(CallError::invalid("Invalid picker options."));
         }
         let filename = unsafe { field(input.filename) }?;
