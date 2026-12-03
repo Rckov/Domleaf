@@ -20,7 +20,13 @@
     --number: #854239;
     --font-ui: "Segoe UI", "Microsoft YaHei", sans-serif;
     --font-code: Consolas, "Microsoft YaHei", monospace;
-    --step: 8px;
+    --space-2: 2px;
+    --space-4: 4px;
+    --space-8: 8px;
+    --space-12: 12px;
+    --space-16: 16px;
+    --content-inset: 20px;
+    --section-space: 26px;
     --control-height: 32px;
     --radius: 6px;
     --feedback: 140ms ease-out;
@@ -107,7 +113,7 @@ body[data-reduced-motion=false] #preferences-backdrop {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 21px 25px 16px;
+    padding: var(--section-space) var(--content-inset) var(--space-16);
     border-bottom: 1px solid var(--line);
 }
 
@@ -136,11 +142,11 @@ body[data-reduced-motion=false] #preferences-backdrop {
 }
 
 .preferences-body {
-    padding: 18px 25px 24px;
+    padding: var(--section-space) var(--content-inset);
 }
 
 .preferences-body h2 {
-    margin: 0 0 9px;
+    margin: 0 0 var(--space-8);
     font-size: 15px;
     font-weight: 630;
 }
@@ -151,8 +157,8 @@ body[data-reduced-motion=false] #preferences-backdrop {
 }
 
 .theme-choices {
-    gap: 12px;
-    margin-bottom: 19px;
+    gap: var(--space-12);
+    margin-bottom: var(--section-space);
 }
 
 .theme-choices list-item {
@@ -175,7 +181,7 @@ body[data-reduced-motion=false] #preferences-backdrop {
     position: relative;
     display: block;
     height: 70px;
-    margin: 7px 7px 0;
+    margin: var(--space-8) var(--space-8) 0;
     overflow: hidden;
     border: 1px solid #a8a8a2;
     border-radius: 4px;
@@ -244,8 +250,8 @@ body[data-reduced-motion=false] #preferences-backdrop {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    padding: 6px 10px 8px;
+    gap: var(--space-8);
+    padding: var(--space-8) var(--space-8) var(--space-8);
     font-size: 14px;
     font-weight: 600;
 }
@@ -264,8 +270,8 @@ body[data-reduced-motion=false] #preferences-backdrop {
 }
 
 .language-choices {
-    gap: 3px;
-    padding: 3px;
+    gap: var(--space-4);
+    padding: var(--space-4);
     background: var(--rail);
     border: 1px solid var(--line);
     border-radius: var(--radius);
@@ -273,7 +279,7 @@ body[data-reduced-motion=false] #preferences-backdrop {
 
 .language-choices list-item {
     flex: 1;
-    padding: 6px;
+    padding: var(--space-8);
     text-align: center;
     border: 1px solid transparent;
     border-radius: 4px;
@@ -293,5 +299,5 @@ body[data-reduced-motion=false] #preferences-backdrop {
 }
 
 .preferences-body .problem {
-    margin: 12px 0 0;
+    margin: var(--space-12) 0 0;
 }

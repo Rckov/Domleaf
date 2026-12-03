@@ -55,7 +55,7 @@ internal static class SourceHighlighter
         "params", "partial", "pragma", "private", "protected", "public", "readonly", "record", "ref",
         "required", "return", "sealed", "set", "sizeof", "static", "struct", "switch", "template",
         "this", "throw", "true", "try", "typedef", "typename", "union", "using", "var", "virtual",
-        "void", "while", "with"
+        "void", "while", "with", "extends", "import", "from", "def"
     ];
 
     private static readonly HashSet<string> s_types =

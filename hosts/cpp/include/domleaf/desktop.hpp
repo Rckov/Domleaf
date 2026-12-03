@@ -5,7 +5,7 @@
 
 namespace domleaf {
 class Connection;
-/// Platform color scheme.
+/// Color scheme reported by the platform.
 enum class PlatformTheme : std::uint32_t {
     /// The platform supplied no known theme.
     unspecified,
@@ -17,15 +17,15 @@ enum class PlatformTheme : std::uint32_t {
     dark
 };
 
-/// A snapshot of theme and motion preferences.
+/// Platform preferences observed together.
 struct PlatformPreferencesSnapshot {
-    /// Current color scheme, or unspecified if unknown.
+    /// Color scheme reported by the platform.
     PlatformTheme theme;
 
-    /// True for reduced motion, false for full motion, or an empty optional if unknown.
+    /// True if reduced motion is requested, false if disabled, or an empty optional if unknown.
     std::optional<bool> reduced_motion;
 
-    /// Compares both preference values.
+    /// Tests the values for equality.
     /// @return True if the snapshots agree.
     bool operator==(const PlatformPreferencesSnapshot&) const = default;
 };
@@ -33,7 +33,7 @@ struct PlatformPreferencesSnapshot {
 /// Provides the current desktop preferences and change notifications.
 class PlatformPreferences final {
 public:
-    /// Reads the current preference values.
+    /// Most recently observed platform preferences.
     /// @return A copy of the latest snapshot.
     DOMLEAF_HOST_API PlatformPreferencesSnapshot current() const;
 
@@ -57,27 +57,26 @@ enum class RevealResult : std::uint32_t {
     container_opened
 };
 
-/// Opens URIs and storage items through their platform handlers.
+/// Desktop actions submitted on the application thread. A successful launch means the system accepted the target. Cancellation cannot undo an accepted external launch.
 class DesktopIntegration final {
 public:
-    /// Requests launch of an absolute HTTP, HTTPS or mailto URI.
-    /// Submit on the application thread. Success means that the OS accepted the request.
-    /// @param uri Resource or launch URI in UTF-8.
-    /// @param complete Receives the result, cancellation reason or error of the accepted request.
+    /// Asks the platform to open a URI with its registered handler. The URI must use HTTP, HTTPS or mailto.
+    /// @param uri Absolute URI to pass to the platform.
+    /// @param complete Runs when the platform accepts the launch request. Cancellation and failure are reported through the same callback.
     /// @throws Error If submission is rejected. Failures after acceptance reach the completion callback.
     /// @return A handle for canceling the accepted operation.
     DOMLEAF_HOST_API Operation open_uri(std::string uri, Completion<void> complete) const;
 
-    /// Opens the selected item in its registered handler.
-    /// @param item Storage grant for the selected item.
-    /// @param complete Receives the result, cancellation reason or error of the accepted request.
+    /// Asks the platform to open the selected storage item.
+    /// @param item Storage item to open or reveal.
+    /// @param complete Runs when the platform accepts the request to open the item. Cancellation and failure are reported through the same callback.
     /// @throws Error If submission is rejected. Failures after acceptance reach the completion callback.
     /// @return A handle for canceling the accepted operation.
     DOMLEAF_HOST_API Operation open_item(StorageItem item, Completion<void> complete) const;
 
-    /// Requests selection of an item or opening of its containing folder.
-    /// @param item Storage grant for the selected item.
-    /// @param complete Receives the result, cancellation reason or error of the accepted request.
+    /// Asks the file manager to show the selected storage item.
+    /// @param item Storage item to open or reveal.
+    /// @param complete Receives the action accepted by the file manager. Cancellation and failure are reported through the same callback.
     /// @throws Error If submission is rejected. Failures after acceptance reach the completion callback.
     /// @return A handle for canceling the accepted operation.
     DOMLEAF_HOST_API Operation reveal(StorageItem item, Completion<RevealResult> complete) const;
@@ -87,7 +86,7 @@ private:
     Application& app_;
 };
 
-/// Service or preference whose availability can be queried.
+/// A service or preference that the application can query for availability.
 enum class PlatformCapability : std::uint32_t {
     /// Choose a single file.
     open_file = 0,
@@ -132,10 +131,10 @@ enum class PlatformCapability : std::uint32_t {
     reduced_motion = 13,
 };
 
-/// Platform services available when the application queried its capabilities.
+/// Availability at query time. The platform can change before a subsequent operation.
 class PlatformCapabilities final {
 public:
-    /// Tests availability of a single capability.
+    /// Checks the availability recorded in this snapshot.
     /// @param capability Service or preference to look up.
     /// @return True if the service was available when queried.
     /// @throws Error If the capability identifier is unknown.
@@ -145,7 +144,7 @@ public:
         return (available_ & (std::uint64_t{1} << index)) != 0;
     }
 
-    /// Checks whether the save picker supports disabling its overwrite prompt.
+    /// Whether the save picker can omit its overwrite prompt.
     /// @return True if the platform honors that option.
     bool can_disable_overwrite_confirmation() const noexcept { return disable_overwrite_; }
 private:

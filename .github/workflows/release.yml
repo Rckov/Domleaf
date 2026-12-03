@@ -31,6 +31,7 @@ jobs:
         run: |
           $vs = & "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:PATH = "$env:JAVA_HOME_25_X64/bin;$env:PATH"
           ./.github/build-release.ps1
 
       - name: Publish GitHub release
@@ -41,4 +42,5 @@ jobs:
           $tag = "v$env:RELEASE_VERSION"
           $banner = "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/docs/assets/domleaf-header.png"
           gh release create $tag --target $env:GITHUB_SHA --title "Domleaf $tag" --generate-notes --notes "![Domleaf]($banner)" `
-            target/Domleaf.dll target/Domleaf.Host.Cpp.zip target/Domleaf.Host.Dotnet.zip target/Handbook.zip
+            target/Domleaf.dll target/Domleaf.Host.Cpp.zip target/Domleaf.Host.Dotnet.zip `
+            target/Domleaf.Host.Java.zip target/Domleaf.Host.Python.zip target/Handbook.zip

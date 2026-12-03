@@ -9,6 +9,8 @@ try {
     & ./native/build.cmd
     & ./hosts/cpp/build.cmd
     & ./hosts/dotnet/build.cmd
+    & ./hosts/java/build.cmd
+    & ./hosts/python/build.cmd
     & ./docs/build.cmd
 
     $cppBin = (Resolve-Path hosts/cpp/bin/Release/x64).Path
@@ -20,6 +22,10 @@ try {
     Copy-Item target/release/Domleaf.dll target/Domleaf.dll -Force
     Compress-Archive "$stage/cpp/*" target/Domleaf.Host.Cpp.zip -Force
     Compress-Archive "$stage/dotnet/*.nupkg" target/Domleaf.Host.Dotnet.zip -Force
+    Compress-Archive hosts/java/out/domleaf.jar target/Domleaf.Host.Java.zip -Force
+    New-Item -ItemType Directory "$stage/domleaf" | Out-Null
+    Copy-Item hosts/python/out/domleaf/*.py "$stage/domleaf"
+    Compress-Archive "$stage/domleaf" target/Domleaf.Host.Python.zip -Force
     $publish = 'docs/handbook/bin/Release/net11.0-windows/win-x64/publish'
     Compress-Archive "$publish/Domleaf.Handbook.exe", "$publish/Domleaf.dll" target/Handbook.zip -Force
 }

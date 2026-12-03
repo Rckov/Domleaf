@@ -24,26 +24,6 @@
     "Contents",
     "目录"
   ],
-  "Overview": [
-    "Обзор",
-    "Overview",
-    "概览"
-  ],
-  "GettingStarted": [
-    "Начало работы",
-    "Getting started",
-    "入门"
-  ],
-  "Fundamentals": [
-    "Основы",
-    "Fundamentals",
-    "基础知识"
-  ],
-  "Troubleshooting": [
-    "Решение проблем",
-    "Troubleshooting",
-    "故障排查"
-  ],
   "Settings": [
     "Настройки",
     "Settings",
@@ -74,40 +54,10 @@
     "Back",
     "返回"
   ],
-  "StartTitle": [
-    "Первое приложение на Domleaf",
-    "Your first Domleaf application",
-    "第一个 Domleaf 应用"
-  ],
-  "StartIntro": [
-    "Запустите стартовый проект в Windows, затем измените заголовок страницы в HTML.",
-    "Run the starter project on Windows, then change the page heading in HTML.",
-    "在 Windows 上运行示例项目，然后修改 HTML 中的页面标题。"
-  ],
-  "CreateApp": [
-    "Открыть урок",
-    "Open tutorial",
-    "打开教程"
-  ],
-  "Topics": [
-    "Основы Domleaf",
-    "Domleaf fundamentals",
-    "Domleaf 基础"
-  ],
-  "Diagnose": [
-    "Разобрать ошибку",
-    "Troubleshoot an error",
-    "排查错误"
-  ],
   "ProjectLanguage": [
     "Язык проекта",
     "Project language",
     "项目语言"
-  ],
-  "SaveProject": [
-    "Сохранить ZIP",
-    "Save ZIP",
-    "保存 ZIP"
   ],
   "OnThisPage": [
     "На этой странице",
@@ -120,19 +70,14 @@
     "搜索结果"
   ],
   "NoResults": [
-    "Совпадений нет. Попробуйте часть названия темы или имени API.",
-    "No matches. Try part of a topic title or API name.",
-    "没有匹配结果。请尝试输入部分主题标题或 API 名称。"
+    "Ничего не найдено. Попробуйте часть названия.",
+    "No matches. Try part of the name.",
+    "没有匹配结果。试试名称中的一部分。"
   ],
   "IndexIntro": [
-    "Описания API приведены на английском языке.",
-    "Search by type or member name.",
-    "API 说明使用英文。"
-  ],
-  "ExampleResult": [
-    "Интерактивный пример",
-    "Try it here",
-    "试一试"
+    "Поиск находит типы и их члены во всех SDK.",
+    "Search finds types and members across all SDKs.",
+    "搜索涵盖所有 SDK 的类型和成员。"
   ],
   "ProjectName": [
     "Название проекта",
@@ -169,26 +114,6 @@
     "Move window",
     "移动窗口"
   ],
-  "Copy": [
-    "Копировать",
-    "Copy",
-    "复制"
-  ],
-  "Copied": [
-    "Скопировано",
-    "Copied",
-    "已复制"
-  ],
-  "EmptyFile": [
-    "Файл пуст",
-    "File is empty",
-    "文件为空"
-  ],
-  "ClipboardBusy": [
-    "Не удалось скопировать текст. Попробуйте ещё раз.",
-    "Couldn’t copy the text. Try again.",
-    "无法复制文本，请重试。"
-  ],
   "SaveFailed": [
     "Не удалось сохранить настройки. Изменения действуют до закрытия приложения.",
     "Couldn’t save settings. Your changes apply until you close the app.",
@@ -208,5 +133,120 @@
     "Не удалось прочитать настройки. Используются начальные значения.",
     "Couldn’t read settings. The defaults are in use.",
     "无法读取设置，已使用默认值。"
+  ],
+  "Guide": [
+    "Руководство",
+    "Guide",
+    "指南"
+  ],
+  "ModelCode": [
+    "Код модели",
+    "Model code",
+    "模型代码"
+  ],
+  "ProjectRole": [
+    "Роль участника",
+    "Project role",
+    "项目角色"
+  ],
+  "Reader": [
+    "Читатель",
+    "Reader",
+    "读者"
+  ],
+  "Reviewer": [
+    "Рецензент",
+    "Reviewer",
+    "审阅者"
+  ],
+  "Editor": [
+    "Редактор",
+    "Editor",
+    "编辑者"
+  ],
+  "ReaderAccess": [
+    "Может читать документы.",
+    "Can read documents.",
+    "可以阅读文档。"
+  ],
+  "ReviewerAccess": [
+    "Может читать документы и оставлять комментарии.",
+    "Can read and comment on documents.",
+    "可以阅读文档并发表评论。"
+  ],
+  "EditorAccess": [
+    "Может редактировать документы и отвечать на комментарии.",
+    "Can edit documents and reply to comments.",
+    "可以编辑文档并回复评论。"
+  ],
+  "DefaultProjectName": [
+    "План выпуска",
+    "Release plan",
+    "发布计划"
+  ],
+  "BrowseFiles": [
+    "Дерево файлов",
+    "File tree",
+    "文件树"
+  ],
+  "BrowseKeys": [
+    "Стрелки ↑ и ↓ перемещают выбор, → раскрывает папку, ← сворачивает.",
+    "Use ↑ and ↓ to move through the tree, → to expand a folder and ← to collapse it.",
+    "用 ↑ 和 ↓ 选择节点，→ 展开文件夹，← 折叠文件夹。"
+  ],
+  "Overview": [
+    "Обзор",
+    "Overview",
+    "概览"
+  ],
+  "ApiDescription": [
+    "Типы и методы SDK для вашего языка.",
+    "SDK types and methods for your language.",
+    "查看所选语言的 SDK 类型和方法。"
+  ],
+  "StartTitle": [
+    "Как устроено приложение Domleaf",
+    "Inside a Domleaf application",
+    "了解 Domleaf 应用"
+  ],
+  "StartIntro": [
+    "Окно Domleaf отображает HTML-страницу. Модель хранит её данные и определяет, какие действия доступны пользователю.",
+    "A Domleaf window displays an HTML page. Its model holds the data and defines the actions available in the view.",
+    "Domleaf 窗口显示 HTML 页面。模型保存页面数据，并定义用户可以执行的操作。"
+  ],
+  "ReadStructure": [
+    "Структура приложения",
+    "Application structure",
+    "应用结构"
+  ],
+  "ToggleMenu": [
+    "Свернуть или развернуть меню",
+    "Collapse or expand navigation",
+    "收起或展开导航栏"
+  ],
+  "ResizeMenu": [
+    "Изменить ширину меню",
+    "Resize navigation",
+    "调整导航栏宽度"
+  ],
+  "Copy": [
+    "Копировать",
+    "Copy",
+    "复制"
+  ],
+  "Copied": [
+    "Скопировано",
+    "Copied",
+    "已复制"
+  ],
+  "EmptyFile": [
+    "Файл пуст",
+    "File is empty",
+    "文件为空"
+  ],
+  "ClipboardBusy": [
+    "Не удалось скопировать текст. Попробуйте ещё раз.",
+    "Couldn’t copy the text. Try again.",
+    "无法复制文本，请重试。"
   ]
 }

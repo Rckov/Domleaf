@@ -11,5 +11,18 @@ internal record ApiMember(string Name, string Contract);
 [BindableModel]
 internal record ApiGroup(string Name, string Sdk, ApiMember[] Members)
 {
-    public string Language => Sdk == "cs" ? "C#" : "C++";
+    public string Language
+    {
+        get
+        {
+            return Sdk switch
+            {
+                "cs" => "C#",
+                "cpp" => "C++",
+                "py" => "Python",
+                "java" => "Java",
+                _ => throw new InvalidOperationException(Sdk)
+            };
+        }
+    }
 }

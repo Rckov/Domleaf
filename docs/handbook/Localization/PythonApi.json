@@ -1,0 +1,1246 @@
+﻿{
+  "Application": [
+    {
+      "name": "Application(library, resources: Callable[[str], bytes | None])",
+      "contract": "The user interface of a process: its windows and its message loop. One engine per process. Create, run and close it on the same Windows STA thread.\nCreates the application on the calling thread, which becomes its UI thread. The resource provider receives decoded application-relative paths.\nlibrary: Path to the Domleaf native library.\nresources: Provider for the application's pages and assets."
+    },
+    {
+      "name": "register_component(tag: str, factory: Callable[[dict[str, str]], object])",
+      "contract": "Registers a model factory for a component tag. Register each tag once on the UI thread before the message loop ends. Tag matching ignores case. The factory receives the initial attributes with lowercase names.\ntag: Component tag used in markup.\nfactory: Creates a model for the component instance.\nRaises ValueError: The name is empty or already registered, or the supplied function is not callable."
+    },
+    {
+      "name": "register_converter(name: str, convert: Callable)",
+      "contract": "Registers a converter that pages apply with {Value | name}; a name registers once. Call on the UI thread before the message loop ends.\nname: Converter name used in markup.\nconvert: Function that converts the bound value.\nRaises ValueError: The name is empty or already registered, or the supplied function is not callable."
+    },
+    {
+      "name": "notify(obj, name: str = '')",
+      "contract": "Notify from any thread that a property or collection has changed.\nobj: Model whose bindings may have changed.\nname: Property name, or an empty string to invalidate the whole model."
+    },
+    {
+      "name": "open_window(page: str, model=None, *, title='', width=960, height=640, min_width=0, min_height=0, custom_chrome=False, resizable=True, state=WindowState.NORMAL, owner: Window | None = None, icon_path='') -> Window",
+      "contract": "Queues creation on the UI thread. wait_for_open observes native creation and reports resource or platform errors after submission.\npage: Resource address of the window's initial document.\nmodel: Root model used by bindings in the page.\ntitle: Caption displayed by the platform.\nwidth: Requested client width in CSS pixels.\nheight: Requested client height in CSS pixels.\nmin_width: Minimum client width in CSS pixels.\nmin_height: Minimum client height in CSS pixels.\ncustom_chrome: Whether the page draws the frame and title bar.\nresizable: Whether the user can resize the window.\nstate: Presentation requested when the window opens.\nowner: Owning window, or None for an independent window.\nicon_path: Local Windows .ico path, or an empty string for the application default.\nReturns: A handle to the pending window. Wait for opening before using its native state."
+    },
+    {
+      "name": "capabilities() -> Operation[Capabilities]",
+      "contract": "Queries currently available services on the UI thread. Cancellation or application shutdown cancels the operation. The snapshot describes this engine only.\nReturns: Completes with availability at the time of the query."
+    },
+    {
+      "name": "preferences",
+      "contract": "Read the theme and motion preferences on the UI thread."
+    },
+    {
+      "name": "watch_preferences(handler: Callable[[Preferences], None])",
+      "contract": "Subscribe on the UI thread. Call the returned function there to unsubscribe.\nhandler: Callback invoked for this subscription.\nReturns: A function that removes the subscription on the UI thread."
+    },
+    {
+      "name": "request_exit() -> Operation[bool]",
+      "contract": "Requests graceful exit on the UI thread. A veto returns False. Forced shutdown cancels the operation.\nReturns: Completes with True if the exit commits, or False if a window vetoes it."
+    },
+    {
+      "name": "quit()",
+      "contract": "Requests that the message loop end, closing all windows. Call on the UI thread before the loop ends; from another thread, use Dispatcher.post. This does not interrupt the current callback or release the application."
+    },
+    {
+      "name": "run()",
+      "contract": "Runs until no windows or queued requests remain, quit is requested, or a failure ends the loop, then closes the windows still open."
+    },
+    {
+      "name": "close()",
+      "contract": "Ends the message loop if it has not ended and releases the engine; call it on the UI thread before run begins or after it returns."
+    },
+    {
+      "name": "diagnostics",
+      "contract": "Append a handler to receive Diagnostic snapshots."
+    },
+    {
+      "name": "desktop",
+      "contract": "Access to the platform's URI and storage-item handlers."
+    },
+    {
+      "name": "dispatcher",
+      "contract": "Schedules work on the application thread."
+    },
+    {
+      "name": "resources",
+      "contract": "Provider for the application's pages and assets."
+    }
+  ],
+  "CloseDecision": [
+    {
+      "name": "CloseDecision",
+      "contract": "A window's pending close decision. A deferral keeps the decision open after the event handler returns."
+    },
+    {
+      "name": "veto()",
+      "contract": "Vetoes this close attempt on the UI thread."
+    },
+    {
+      "name": "defer() -> Callable[[], None]",
+      "contract": "Acquire on the UI thread during the synchronous event. Call the returned function on any thread to complete the deferral once."
+    }
+  ],
+  "Dispatcher": [
+    {
+      "name": "Dispatcher",
+      "contract": "Runs work on the application's UI thread."
+    },
+    {
+      "name": "check_access() -> bool",
+      "contract": "Checks whether the caller is on the application's UI thread.\nReturns: True if the calling thread owns the application."
+    },
+    {
+      "name": "verify_access()",
+      "contract": "Checks that the caller is on the application's UI thread.\nRaises Error: The calling thread is not the UI thread."
+    },
+    {
+      "name": "post(action: Callable[[], None]) -> bool",
+      "contract": "Queues work from any thread. Accepted work still in the queue can be discarded at shutdown.\naction: Work to run on the UI thread.\nReturns: True if the application accepted the callback."
+    },
+    {
+      "name": "invoke(action: Callable[[], T]) -> Operation[T]",
+      "contract": "Queues the callback on the UI thread. Its result or exception completes the operation. Cancellation does not interrupt user code that has started.\naction: Function to invoke on the UI thread.\nReturns: Completes with the callback's result, or faults if the callback throws."
+    }
+  ],
+  "Lifecycle": [
+    {
+      "name": "Lifecycle",
+      "contract": "Lifecycle of a window handle on its application thread."
+    },
+    {
+      "name": "OPENING",
+      "contract": "The application accepted the request to create the window."
+    },
+    {
+      "name": "OPEN",
+      "contract": "The native window has opened."
+    },
+    {
+      "name": "CLOSE_PENDING",
+      "contract": "A close decision is outstanding."
+    },
+    {
+      "name": "CLOSED",
+      "contract": "The window is closed or its creation was canceled."
+    },
+    {
+      "name": "FAILED",
+      "contract": "The native window could not open."
+    }
+  ],
+  "Window": [
+    {
+      "name": "Window",
+      "contract": "A UI-thread handle to a window. Native size and state are absent before opening. Read-only snapshots remain available after closure."
+    },
+    {
+      "name": "page",
+      "contract": "Resource address of the window's initial document."
+    },
+    {
+      "name": "model",
+      "contract": "Root model used by bindings in the page."
+    },
+    {
+      "name": "owner",
+      "contract": "Owning window, or None for an independent window."
+    },
+    {
+      "name": "lifecycle",
+      "contract": "The creation and closure state observed on the UI thread."
+    },
+    {
+      "name": "client_size",
+      "contract": "Current client area in CSS pixels, or None before a native size is available."
+    },
+    {
+      "name": "state",
+      "contract": "Observed native presentation, or None before the first snapshot."
+    },
+    {
+      "name": "id",
+      "contract": "Identifier assigned to the window by its application."
+    },
+    {
+      "name": "title",
+      "contract": "Caption displayed by the platform."
+    },
+    {
+      "name": "resize(width: float, height: float)",
+      "contract": "Requests a new size in CSS pixels on the UI thread. client_size changes after OS confirmation.\nwidth: Requested client width in CSS pixels.\nheight: Requested client height in CSS pixels."
+    },
+    {
+      "name": "set_state(state: WindowState)",
+      "contract": "Requests a state transition on the UI thread. The observed state tracks the OS-confirmed value.\nstate: Requested presentation of the native window."
+    },
+    {
+      "name": "wait_for_open() -> Operation[None]",
+      "contract": "Waits for native opening. This method can be called from another thread.\nReturns: Completes when the native window opens. Canceling the wait leaves the opening request in place."
+    },
+    {
+      "name": "request_close() -> Operation[bool]",
+      "contract": "Requests closure on the UI thread. Concurrent requests share the decision. Forced shutdown cancels pending requests.\nReturns: Completes with True if closing commits, or False if an affected window vetoes it."
+    },
+    {
+      "name": "update_dom(action: Callable[[Document], T]) -> Operation[T]",
+      "contract": "Runs a function on the UI thread with access to the window's document. Copy any data needed after the callback returns.\naction: Work to perform while the document is available.\nReturns: Completes with the callback's result, or faults if the callback throws."
+    },
+    {
+      "name": "opened",
+      "contract": "Raised after the native window opens."
+    },
+    {
+      "name": "closed",
+      "contract": "Runs once after destruction of a window that successfully opened, including force shutdown."
+    },
+    {
+      "name": "closing",
+      "contract": "Raised on the UI thread to collect the window's close decision."
+    },
+    {
+      "name": "state_changed",
+      "contract": "Raised when the native presentation changes."
+    },
+    {
+      "name": "size_changed",
+      "contract": "Raised when the client area changes size."
+    },
+    {
+      "name": "dialogs",
+      "contract": "Dialogs owned by this window."
+    },
+    {
+      "name": "clipboard",
+      "contract": "Access to the system's text clipboard on this window's UI thread."
+    }
+  ],
+  "WindowState": [
+    {
+      "name": "WindowState",
+      "contract": "Presentation of the native window."
+    },
+    {
+      "name": "NORMAL",
+      "contract": "Displays the window at its restored size."
+    },
+    {
+      "name": "MINIMIZED",
+      "contract": "Minimizes the window."
+    },
+    {
+      "name": "MAXIMIZED",
+      "contract": "Expands the window to the available work area."
+    }
+  ],
+  "package_resources": [
+    {
+      "name": "package_resources(package: str)",
+      "contract": "Load application-relative resources from an installed Python package."
+    }
+  ],
+  "Command": [
+    {
+      "name": "Command(execute: Callable[[object, Event | None], None], can_execute: Callable[[object], bool] = ...)",
+      "contract": "Execute with (parameter, event). Notify the command when its predicate changes."
+    },
+    {
+      "name": "execute",
+      "contract": "Called with the command parameter and the current event, if available."
+    },
+    {
+      "name": "can_execute",
+      "contract": "Return whether the command accepts this parameter. Defaults to allowing execution."
+    }
+  ],
+  "Diagnostic": [
+    {
+      "name": "Diagnostic(code: DiagnosticCode, severity: Severity, message: str, resource_uri: str | None = None, component_uri: str | None = None, binding_expression: str | None = None, property_path: str | None = None, window_id: int | None = None, operation_id: int | None = None, native_error: int | None = None, exception: BaseException | None = None) -> None",
+      "contract": "An owned diagnostic snapshot. The exception field preserves host exception details when available."
+    },
+    {
+      "name": "code",
+      "contract": "Category of the reported condition."
+    },
+    {
+      "name": "severity",
+      "contract": "Importance of the diagnostic."
+    },
+    {
+      "name": "message",
+      "contract": "Human-readable description."
+    },
+    {
+      "name": "resource_uri",
+      "contract": "Address of the resource being processed, if known."
+    },
+    {
+      "name": "component_uri",
+      "contract": "Address of the component definition, if known."
+    },
+    {
+      "name": "binding_expression",
+      "contract": "Markup expression associated with the diagnostic, if known."
+    },
+    {
+      "name": "property_path",
+      "contract": "Model property involved, if known."
+    },
+    {
+      "name": "window_id",
+      "contract": "Associated window identifier, if known."
+    },
+    {
+      "name": "operation_id",
+      "contract": "Associated operation identifier, if known."
+    },
+    {
+      "name": "native_error",
+      "contract": "Platform error number, if supplied."
+    },
+    {
+      "name": "exception",
+      "contract": "Original Python exception, when available."
+    }
+  ],
+  "DiagnosticCode": [
+    {
+      "name": "DiagnosticCode",
+      "contract": "Category assigned to a diagnostic."
+    },
+    {
+      "name": "INVALID_MARKUP",
+      "contract": "The document contains invalid markup."
+    },
+    {
+      "name": "MISSING_PROPERTY",
+      "contract": "A binding names a property that the model does not expose."
+    },
+    {
+      "name": "BINDING_READ_FAILED",
+      "contract": "Reading a bound value failed."
+    },
+    {
+      "name": "BINDING_WRITE_FAILED",
+      "contract": "Writing a bound value failed."
+    },
+    {
+      "name": "CONVERSION_FAILED",
+      "contract": "Converting a bound value failed."
+    },
+    {
+      "name": "RESOURCE_MISSING",
+      "contract": "The requested resource was absent."
+    },
+    {
+      "name": "RESOURCE_FAILED",
+      "contract": "The resource provider reported an error."
+    },
+    {
+      "name": "COMMAND_FAILED",
+      "contract": "A command failed during evaluation or execution."
+    },
+    {
+      "name": "PLATFORM_UNAVAILABLE",
+      "contract": "The requested platform service is unavailable."
+    },
+    {
+      "name": "PLATFORM_FAILED",
+      "contract": "The platform service reported a failure."
+    },
+    {
+      "name": "INVALID_OPERATION",
+      "contract": "The operation is invalid in the current context."
+    },
+    {
+      "name": "WRONG_THREAD",
+      "contract": "The caller used a thread-affine operation from another thread."
+    },
+    {
+      "name": "INTERNAL_FAILURE",
+      "contract": "The engine encountered an internal error."
+    }
+  ],
+  "Severity": [
+    {
+      "name": "Severity",
+      "contract": "Importance assigned to a diagnostic."
+    },
+    {
+      "name": "INFORMATION",
+      "contract": "An informational message."
+    },
+    {
+      "name": "WARNING",
+      "contract": "A condition that may require attention."
+    },
+    {
+      "name": "ERROR",
+      "contract": "An operation failed."
+    }
+  ],
+  "Event": [
+    {
+      "name": "Event",
+      "contract": "A copied event snapshot. Document and nodes are usable only on the UI thread during the handler. Coordinates are CSS pixels; unrelated fields are empty or zero."
+    },
+    {
+      "name": "prevent_default()",
+      "contract": "Prevents a cancelable event's default action. Has no effect for noncancelable events.\nRaises Error: The handler has returned or this is not the UI thread."
+    },
+    {
+      "name": "type",
+      "contract": "DOM event name."
+    },
+    {
+      "name": "key",
+      "contract": "Logical key value."
+    },
+    {
+      "name": "code",
+      "contract": "Physical key code."
+    },
+    {
+      "name": "text",
+      "contract": "Text supplied by the input event."
+    },
+    {
+      "name": "value",
+      "contract": "Value reported by the event."
+    },
+    {
+      "name": "target",
+      "contract": "Original event target, if present."
+    },
+    {
+      "name": "current_target",
+      "contract": "Node whose handler is running, if present."
+    },
+    {
+      "name": "pointer_id",
+      "contract": "Identifier of the pointer that produced the event."
+    },
+    {
+      "name": "modifiers",
+      "contract": "Modifier and lock states at dispatch."
+    },
+    {
+      "name": "location",
+      "contract": "Keyboard location, distinguishing left, right and keypad keys where available."
+    },
+    {
+      "name": "pointer_type",
+      "contract": "Device category reported for a pointer event."
+    },
+    {
+      "name": "buttons",
+      "contract": "Bit mask of pressed pointer buttons."
+    },
+    {
+      "name": "delta_mode",
+      "contract": "Units used for wheel deltas."
+    },
+    {
+      "name": "button",
+      "contract": "Button associated with this event."
+    },
+    {
+      "name": "client_x",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the viewport."
+    },
+    {
+      "name": "client_y",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the viewport."
+    },
+    {
+      "name": "page_x",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the page."
+    },
+    {
+      "name": "page_y",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the page."
+    },
+    {
+      "name": "screen_x",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the screen."
+    },
+    {
+      "name": "screen_y",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the screen."
+    },
+    {
+      "name": "offset_x",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the target."
+    },
+    {
+      "name": "offset_y",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the target."
+    },
+    {
+      "name": "delta_x",
+      "contract": "Horizontal wheel movement in the units given by delta_mode."
+    },
+    {
+      "name": "delta_y",
+      "contract": "Vertical wheel movement in the units given by delta_mode."
+    },
+    {
+      "name": "pressure",
+      "contract": "Normalized pointer pressure."
+    },
+    {
+      "name": "tangential_pressure",
+      "contract": "Normalized tangential pointer pressure."
+    },
+    {
+      "name": "tilt_x",
+      "contract": "Pen tilt about the horizontal axis in degrees."
+    },
+    {
+      "name": "tilt_y",
+      "contract": "Pen tilt about the vertical axis in degrees."
+    },
+    {
+      "name": "twist",
+      "contract": "Rotation about the pen axis in degrees."
+    },
+    {
+      "name": "altitude",
+      "contract": "Pen altitude angle in radians."
+    },
+    {
+      "name": "azimuth",
+      "contract": "Pen azimuth angle in radians."
+    },
+    {
+      "name": "cancelable",
+      "contract": "Whether a handler can suppress the default action."
+    },
+    {
+      "name": "default_prevented",
+      "contract": "Whether the default action has been suppressed."
+    },
+    {
+      "name": "repeat",
+      "contract": "Whether this key event is a repeat."
+    },
+    {
+      "name": "is_composing",
+      "contract": "Whether the event occurred during text composition."
+    },
+    {
+      "name": "is_primary",
+      "contract": "Whether this is the primary pointer for its device type."
+    },
+    {
+      "name": "document",
+      "contract": "Document available for the duration of the handler."
+    }
+  ],
+  "EventModifiers": [
+    {
+      "name": "EventModifiers",
+      "contract": "Modifier keys and lock states recorded for the event."
+    },
+    {
+      "name": "SHIFT",
+      "contract": "The Shift key is active."
+    },
+    {
+      "name": "CONTROL",
+      "contract": "The Control key is active."
+    },
+    {
+      "name": "ALT",
+      "contract": "The Alt key is active."
+    },
+    {
+      "name": "META",
+      "contract": "The platform Meta key is active."
+    },
+    {
+      "name": "CAPS_LOCK",
+      "contract": "Caps Lock is on."
+    },
+    {
+      "name": "NUM_LOCK",
+      "contract": "Num Lock is on."
+    },
+    {
+      "name": "ALT_GRAPH",
+      "contract": "The Alt Graph modifier is active."
+    }
+  ],
+  "Model": [
+    {
+      "name": "Model",
+      "contract": "Assignments to public properties notify views while this model is bound."
+    },
+    {
+      "name": "notify(name: str = '') -> None",
+      "contract": "Invalidate a computed property, or the whole object when name is empty.\nname: Property name, or an empty string to invalidate the whole model."
+    }
+  ],
+  "ObservableList": [
+    {
+      "name": "ObservableList(values=())",
+      "contract": "A mutable sequence that invalidates bound collections after edits.\nCreates a mutable sequence from the initial elements.\nvalues: Initial elements in iteration order."
+    },
+    {
+      "name": "insert(index, value)",
+      "contract": "Insert a value before the specified index and notify bound views.\nindex: Index before which to insert the value.\nvalue: Value to insert."
+    },
+    {
+      "name": "len(items)",
+      "contract": "Number of elements."
+    },
+    {
+      "name": "items[index]",
+      "contract": "Read an element or a slice."
+    },
+    {
+      "name": "items[index] = value",
+      "contract": "Replace an element or slice and notify bound views."
+    },
+    {
+      "name": "del items[index]",
+      "contract": "Remove an element or slice and notify bound views."
+    }
+  ],
+  "PointerType": [
+    {
+      "name": "PointerType",
+      "contract": "Device category reported for a pointer event."
+    },
+    {
+      "name": "NONE",
+      "contract": "No value is set."
+    },
+    {
+      "name": "MOUSE",
+      "contract": "Input from a mouse."
+    },
+    {
+      "name": "PEN",
+      "contract": "Input from a pen."
+    },
+    {
+      "name": "TOUCH",
+      "contract": "Input from a touch surface."
+    }
+  ],
+  "ScrollDeltaMode": [
+    {
+      "name": "ScrollDeltaMode",
+      "contract": "Units for wheel deltas."
+    },
+    {
+      "name": "PIXELS",
+      "contract": "Wheel deltas are measured in pixels."
+    },
+    {
+      "name": "LINES",
+      "contract": "Wheel deltas are measured in lines."
+    }
+  ],
+  "Document": [
+    {
+      "name": "Document",
+      "contract": "DOM access on the UI thread during an event or update_dom callback. The document and its nodes expire when that callback returns. Queries return snapshots; new nodes do not compile bindings. Imperative changes do not write the model and may be overwritten by a binding refresh."
+    },
+    {
+      "name": "query_selector(selector: str) -> 'Node | None'",
+      "contract": "Finds the first match for a CSS selector.\nselector: CSS selector to match.\nReturns: The first matching node, or None if there is no match."
+    },
+    {
+      "name": "query_selector_all(selector: str) -> list['Node']",
+      "contract": "Collects matches for a CSS selector in document order.\nselector: CSS selector to match.\nReturns: A snapshot of the matching handles, empty when there are no matches."
+    },
+    {
+      "name": "create_element(tag: str) -> 'Node'",
+      "contract": "Creates a detached element. Insert it before the callback returns to keep it.\ntag: HTML tag name.\nReturns: The detached element in this document."
+    },
+    {
+      "name": "create_text(text: str) -> 'Node'",
+      "contract": "Creates a detached text node. Insert it before the callback returns to keep it.\ntext: Literal text for the new node.\nReturns: The detached text node in this document."
+    },
+    {
+      "name": "clear_focus()",
+      "contract": "Clears keyboard focus in the document."
+    },
+    {
+      "name": "scroll_position",
+      "contract": "Current scroll offset in CSS pixels."
+    },
+    {
+      "name": "scroll_to(x: float, y: float)",
+      "contract": "Sets the horizontal and vertical scroll offsets in CSS pixels.\nx: Horizontal scroll offset in CSS pixels.\ny: Vertical scroll offset in CSS pixels."
+    }
+  ],
+  "Node": [
+    {
+      "name": "Node",
+      "contract": "An element or text node borrowed from a Document callback. Deleted nodes cannot be used. Attribute operations require an element; invalid selectors and tree operations throw Error."
+    },
+    {
+      "name": "query_selector(selector: str) -> 'Node | None'",
+      "contract": "Finds the first match for a CSS selector.\nselector: CSS selector to match.\nReturns: The first matching node, or None if there is no match."
+    },
+    {
+      "name": "query_selector_all(selector: str) -> list['Node']",
+      "contract": "Collects matches for a CSS selector in document order.\nselector: CSS selector to match.\nReturns: A snapshot of the matching handles, empty when there are no matches."
+    },
+    {
+      "name": "parent",
+      "contract": "Parent node, or None if the node has no parent."
+    },
+    {
+      "name": "children",
+      "contract": "Snapshot of the node's children in document order."
+    },
+    {
+      "name": "tag",
+      "contract": "The element tag, or an empty string for a text node."
+    },
+    {
+      "name": "text",
+      "contract": "Text content of this node."
+    },
+    {
+      "name": "get_attribute(name: str) -> str | None",
+      "contract": "Reads an attribute by name.\nname: Attribute name.\nReturns: The attribute text, or None if the attribute is absent."
+    },
+    {
+      "name": "set_attribute(name: str, value: str)",
+      "contract": "Sets or replaces an attribute.\nname: Attribute name.\nvalue: Value to assign."
+    },
+    {
+      "name": "remove_attribute(name: str)",
+      "contract": "Removes the named attribute if present.\nname: Attribute name."
+    },
+    {
+      "name": "insert(child: 'Node', before: 'Node | None' = None)",
+      "contract": "Moves a node before another child, or appends it when before is None. All nodes must belong to this callback's document.\nchild: Node to insert into this node.\nbefore: Existing child to insert before, or None to append."
+    },
+    {
+      "name": "remove()",
+      "contract": "Removes this node and its subtree from the document."
+    },
+    {
+      "name": "focus()",
+      "contract": "Moves keyboard focus to this node if it can receive focus."
+    },
+    {
+      "name": "bounds",
+      "contract": "Geometry in CSS pixels from the most recent layout."
+    },
+    {
+      "name": "scroll_position",
+      "contract": "Current scroll offset in CSS pixels."
+    },
+    {
+      "name": "scroll_to(x: float, y: float)",
+      "contract": "Sets the horizontal and vertical scroll offsets in CSS pixels.\nx: Horizontal scroll offset in CSS pixels.\ny: Vertical scroll offset in CSS pixels."
+    },
+    {
+      "name": "scroll_into_view()",
+      "contract": "Scrolls the containing view to show this node."
+    },
+    {
+      "name": "node == other",
+      "contract": "Compares node identity within one document callback, even after the callback ends.\nother: Node to compare with this handle.\nReturns: True if the handles identify the same node in the same document."
+    },
+    {
+      "name": "hash(node)",
+      "contract": "Computes a hash from document and node identity.\nReturns: A hash suitable for collections that compare nodes by identity."
+    }
+  ],
+  "Point": [
+    {
+      "name": "Point",
+      "contract": "A position in CSS pixels."
+    },
+    {
+      "name": "x",
+      "contract": "Horizontal coordinate in CSS pixels."
+    },
+    {
+      "name": "y",
+      "contract": "Vertical coordinate in CSS pixels."
+    }
+  ],
+  "Rect": [
+    {
+      "name": "Rect",
+      "contract": "A rectangle in CSS pixels."
+    },
+    {
+      "name": "x",
+      "contract": "Horizontal coordinate in CSS pixels."
+    },
+    {
+      "name": "y",
+      "contract": "Vertical coordinate in CSS pixels."
+    },
+    {
+      "name": "width",
+      "contract": "Horizontal extent in CSS pixels."
+    },
+    {
+      "name": "height",
+      "contract": "Vertical extent in CSS pixels."
+    }
+  ],
+  "CancellationReason": [
+    {
+      "name": "CancellationReason",
+      "contract": "Identifies what canceled an operation."
+    },
+    {
+      "name": "REQUESTED",
+      "contract": "The caller requested cancellation."
+    },
+    {
+      "name": "OWNER_CLOSED",
+      "contract": "The owning window closed."
+    },
+    {
+      "name": "APPLICATION_STOPPING",
+      "contract": "The application began shutting down."
+    }
+  ],
+  "Error": [
+    {
+      "name": "Error(code: ErrorCode, message: str, native_error: int | None = None)",
+      "contract": "The engine refused or failed a call.\nCreates an SDK failure with a message and optional native error number.\ncode: SDK category for the failure.\nmessage: Human-readable description.\nnative_error: The backend's original error number, when supplied by the platform."
+    },
+    {
+      "name": "code",
+      "contract": "SDK category for the failure."
+    },
+    {
+      "name": "native_error",
+      "contract": "The backend's original error number, when supplied by the platform."
+    }
+  ],
+  "ErrorCode": [
+    {
+      "name": "ErrorCode",
+      "contract": "Identifies an SDK failure independently of the platform's native error number."
+    },
+    {
+      "name": "INVALID_ARGUMENT",
+      "contract": "An argument is outside the operation's contract."
+    },
+    {
+      "name": "WRONG_THREAD",
+      "contract": "The caller used a thread-affine operation from another thread."
+    },
+    {
+      "name": "INVALID_STATE",
+      "contract": "The operation is unavailable in the current state."
+    },
+    {
+      "name": "DISPOSED",
+      "contract": "The resource has been released."
+    },
+    {
+      "name": "UNSUPPORTED",
+      "contract": "The requested operation is unavailable."
+    },
+    {
+      "name": "UNSUPPORTED_OPTION",
+      "contract": "The platform cannot honor a requested option."
+    },
+    {
+      "name": "ACCESS_DENIED",
+      "contract": "The provider denied access."
+    },
+    {
+      "name": "NOT_FOUND",
+      "contract": "The requested resource does not exist."
+    },
+    {
+      "name": "ALREADY_EXISTS",
+      "contract": "The operation required a new item, but an item already exists."
+    },
+    {
+      "name": "IO_FAILURE",
+      "contract": "A stream or storage operation failed."
+    },
+    {
+      "name": "PLATFORM_FAILURE",
+      "contract": "A platform call failed."
+    },
+    {
+      "name": "ABI_MISMATCH",
+      "contract": "The loaded native library implements an incompatible ABI."
+    },
+    {
+      "name": "INTERNAL_FAILURE",
+      "contract": "The engine encountered an internal error."
+    }
+  ],
+  "Operation": [
+    {
+      "name": "Operation",
+      "contract": "Observe completion on the engine thread, or on the stream's I/O callback thread."
+    },
+    {
+      "name": "result(timeout: float | None = None) -> T",
+      "contract": "Wait for the value or raise its failure. Never block the thread delivering it.\ntimeout: Maximum wait in seconds, or None to wait indefinitely.\nReturns: The operation's result."
+    },
+    {
+      "name": "id",
+      "contract": "Accepted operation identifier. Stream-close notifications have no identifier."
+    },
+    {
+      "name": "done() -> bool",
+      "contract": "Whether the operation has a terminal result."
+    },
+    {
+      "name": "request_cancel() -> None",
+      "contract": "Request cancellation from any thread. Completion may win the race."
+    },
+    {
+      "name": "add_done_callback(callback: Callable[[Operation[T]], None]) -> None",
+      "contract": "Call once on completion, or on this thread if already complete.\ncallback: Callback that receives the completed operation."
+    },
+    {
+      "name": "await operation",
+      "contract": "Resume on the awaiting asyncio loop with the result, or raise the operation error. Canceling the wait requests cancellation of the operation."
+    }
+  ],
+  "OperationCanceled": [
+    {
+      "name": "OperationCanceled(reason: CancellationReason)",
+      "contract": "Reports why an SDK operation was canceled.\nCreates an exception that identifies what canceled the operation.\nreason: Cause of cancellation."
+    },
+    {
+      "name": "reason",
+      "contract": "Cause of cancellation."
+    }
+  ],
+  "Buttons": [
+    {
+      "name": "Buttons",
+      "contract": "Button combinations supported by a message dialog."
+    },
+    {
+      "name": "OK",
+      "contract": "The OK button."
+    },
+    {
+      "name": "OK_CANCEL",
+      "contract": "Offers OK and Cancel."
+    },
+    {
+      "name": "YES_NO",
+      "contract": "Offers Yes and No."
+    },
+    {
+      "name": "YES_NO_CANCEL",
+      "contract": "Offers Yes, No and Cancel."
+    }
+  ],
+  "Capabilities": [
+    {
+      "name": "Capabilities(available: frozenset[Capability], can_disable_overwrite_confirmation: bool) -> None",
+      "contract": "Availability at query time. The platform can change before a subsequent operation."
+    },
+    {
+      "name": "available",
+      "contract": "Services reported available by the platform."
+    },
+    {
+      "name": "can_disable_overwrite_confirmation",
+      "contract": "Whether the save picker can omit its overwrite prompt."
+    }
+  ],
+  "Capability": [
+    {
+      "name": "Capability",
+      "contract": "A service or preference that the application can query for availability."
+    },
+    {
+      "name": "OPEN_FILE",
+      "contract": "Choose a single file."
+    },
+    {
+      "name": "OPEN_FILES",
+      "contract": "Choose multiple files."
+    },
+    {
+      "name": "OPEN_FOLDER",
+      "contract": "Choose a single folder."
+    },
+    {
+      "name": "OPEN_FOLDERS",
+      "contract": "Choose multiple folders."
+    },
+    {
+      "name": "SAVE_FILE",
+      "contract": "Choose a file destination."
+    },
+    {
+      "name": "MESSAGE_DIALOG",
+      "contract": "Show a window-owned message."
+    },
+    {
+      "name": "READ_STORAGE",
+      "contract": "Open a selected file for reading."
+    },
+    {
+      "name": "WRITE_STORAGE",
+      "contract": "Open a selected file for writing."
+    },
+    {
+      "name": "OPEN_URI",
+      "contract": "Launch a URI in its registered handler."
+    },
+    {
+      "name": "OPEN_ITEM",
+      "contract": "Open a selected item with its registered handler."
+    },
+    {
+      "name": "REVEAL_ITEM",
+      "contract": "Show an item in its file manager."
+    },
+    {
+      "name": "CLIPBOARD_TEXT",
+      "contract": "Read or replace plain text on the clipboard."
+    },
+    {
+      "name": "THEME",
+      "contract": "Read the platform color scheme."
+    },
+    {
+      "name": "REDUCED_MOTION",
+      "contract": "Read the platform preference for reduced motion."
+    }
+  ],
+  "Choice": [
+    {
+      "name": "Choice",
+      "contract": "Choice returned by a message dialog."
+    },
+    {
+      "name": "OK",
+      "contract": "The OK button."
+    },
+    {
+      "name": "CANCEL",
+      "contract": "The user chose Cancel or dismissed a dialog that permits cancellation."
+    },
+    {
+      "name": "YES",
+      "contract": "The user chose Yes."
+    },
+    {
+      "name": "NO",
+      "contract": "The user chose No."
+    }
+  ],
+  "Clipboard": [
+    {
+      "name": "Clipboard",
+      "contract": "Plain text on the system clipboard associated with an open window. A pending operation is canceled when the window closes or the event loop ends. Cancellation ends the wait with a typed reason."
+    },
+    {
+      "name": "get_text() -> Operation[str | None]",
+      "contract": "Reads plain text from the clipboard.\nReturns: Completes with the text, an empty string for empty text, or None if no text format is available."
+    },
+    {
+      "name": "set_text(text: str) -> Operation[None]",
+      "contract": "Replaces the clipboard contents with plain text.\ntext: Plain text to place on the clipboard, including an empty string.\nReturns: Completes when the clipboard accepts the text."
+    }
+  ],
+  "Desktop": [
+    {
+      "name": "Desktop",
+      "contract": "Desktop actions submitted on the application thread. A successful launch means the system accepted the target. Cancellation cannot undo an accepted external launch."
+    },
+    {
+      "name": "open_uri(uri: str) -> Operation[None]",
+      "contract": "Asks the platform to open a URI with its registered handler. The URI must use HTTP, HTTPS or mailto.\nuri: Absolute URI to pass to the platform.\nReturns: Completes when the platform accepts the launch request."
+    },
+    {
+      "name": "open_item(item: StorageItem) -> Operation[None]",
+      "contract": "Asks the platform to open the selected storage item.\nitem: Storage item to open or reveal.\nReturns: Completes when the platform accepts the request to open the item."
+    },
+    {
+      "name": "reveal(item: StorageItem) -> Operation[RevealResult]",
+      "contract": "Asks the file manager to show the selected storage item.\nitem: Storage item to open or reveal.\nReturns: Completes with the action accepted by the file manager."
+    }
+  ],
+  "Dialogs": [
+    {
+      "name": "Dialogs",
+      "contract": "Submit on the UI thread of the open owner. Requests share a FIFO queue per owner. Cancellation, owner closure and application shutdown cancel accepted requests."
+    },
+    {
+      "name": "show_message(text: str, *, title='', buttons=Buttons.OK, default: Choice | None = None)",
+      "contract": "Queues a message on this owner's UI thread. Closing its owner or canceling the request cancels the operation. Clicking Cancel returns the Cancel choice.\ntitle: Caption displayed by the platform.\ntext: Text displayed by the message dialog.\nbuttons: Buttons offered by the message dialog.\ndefault: Button selected by default.\nReturns: Completes with the choice made in the dialog."
+    },
+    {
+      "name": "open_files(*, title='', multiple=False, folder=None, filters=()) -> Operation[list[StorageItem]]",
+      "contract": "Opens the owner's file picker.\ntitle: Caption displayed by the platform.\nfolder: Preferred initial folder. The platform may choose another location.\nfilters: Filters offered in the picker.\nmultiple: Whether the user may select more than one item.\nReturns: Completes with the selected files, or an empty list on user dismissal. Close each returned item."
+    },
+    {
+      "name": "open_folders(*, title='', multiple=False, folder=None) -> Operation[list[StorageItem]]",
+      "contract": "Opens the owner's folder picker.\ntitle: Caption displayed by the platform.\nfolder: Preferred initial folder. The platform may choose another location.\nmultiple: Whether the user may select more than one item.\nReturns: Completes with the selected folders, or an empty list on user dismissal. Close each returned item."
+    },
+    {
+      "name": "save_file(*, title='', folder=None, filters=(), filename='', extension='', confirm_overwrite=True) -> Operation[StorageItem | None]",
+      "contract": "Chooses a save destination. Selecting a file leaves its contents unchanged.\ntitle: Caption displayed by the platform.\nfolder: Preferred initial folder. The platform may choose another location.\nfilters: Filters offered in the picker.\nfilename: Initial filename offered for editing.\nextension: Preferred extension for the proposed filename.\nconfirm_overwrite: Whether to ask before choosing an existing destination.\nReturns: Completes with the selected destination, or None on user dismissal. Close the returned item."
+    }
+  ],
+  "FileFilter": [
+    {
+      "name": "FileFilter(name: str, extensions: tuple[str, ...] = (), mime_types: tuple[str, ...] = ()) -> None",
+      "contract": "Extensions are written without dots. Selection filters describe the picker UI."
+    },
+    {
+      "name": "name",
+      "contract": "Label displayed for this file type."
+    },
+    {
+      "name": "extensions",
+      "contract": "Filename extensions offered by this filter."
+    },
+    {
+      "name": "mime_types",
+      "contract": "Media types used to select matching files."
+    }
+  ],
+  "FileMode": [
+    {
+      "name": "FileMode",
+      "contract": "How to open a sequential file stream."
+    },
+    {
+      "name": "READ",
+      "contract": "Open an existing file for reading."
+    },
+    {
+      "name": "CREATE_NEW",
+      "contract": "Creates a file and fails if it already exists."
+    },
+    {
+      "name": "REPLACE",
+      "contract": "Creates a file or truncates the existing file."
+    },
+    {
+      "name": "APPEND",
+      "contract": "Opens a file for writing at the end, creating it if needed."
+    }
+  ],
+  "Preferences": [
+    {
+      "name": "Preferences(theme: Theme, reduced_motion: bool | None) -> None",
+      "contract": "Platform preferences observed together."
+    },
+    {
+      "name": "theme",
+      "contract": "Color scheme reported by the platform."
+    },
+    {
+      "name": "reduced_motion",
+      "contract": "True if reduced motion is requested, False if disabled, or None if unknown."
+    }
+  ],
+  "RevealResult": [
+    {
+      "name": "RevealResult",
+      "contract": "Action accepted by the file manager."
+    },
+    {
+      "name": "SELECTION_REQUESTED",
+      "contract": "The file manager accepted a request to select the item."
+    },
+    {
+      "name": "CONTAINER_OPENED",
+      "contract": "The file manager opened the containing folder."
+    }
+  ],
+  "StorageItem": [
+    {
+      "name": "StorageItem",
+      "contract": "Retained picker grant. Close it when finished or use it as a context manager."
+    },
+    {
+      "name": "open(mode: FileMode = FileMode.READ) -> Operation[Stream]",
+      "contract": "Open on the UI thread. An accepted stream can outlive the application.\nmode: How to open the file.\nReturns: Completes with a caller-owned sequential stream."
+    },
+    {
+      "name": "close()",
+      "contract": "Release the grant. Streams already opened have their own lifetime."
+    },
+    {
+      "name": "name",
+      "contract": "Display name supplied by the storage provider."
+    },
+    {
+      "name": "uri",
+      "contract": "Provider address of the selected item."
+    },
+    {
+      "name": "local_path",
+      "contract": "Path on the local filesystem, if available."
+    },
+    {
+      "name": "is_folder",
+      "contract": "True for a selected folder."
+    }
+  ],
+  "Stream": [
+    {
+      "name": "Stream",
+      "contract": "Engine-independent sequential file I/O. Closing requests cancellation of pending I/O."
+    },
+    {
+      "name": "read(size: int) -> bytes",
+      "contract": "Read up to size bytes. An empty read for a positive size means EOF.\nsize: Maximum number of bytes to read.\nReturns: The bytes read, empty at end of stream for a positive size."
+    },
+    {
+      "name": "write(data: bytes)",
+      "contract": "Write all bytes before returning.\ndata: Bytes to write."
+    },
+    {
+      "name": "flush()",
+      "contract": "Flush buffered writes."
+    },
+    {
+      "name": "read_async(size: int) -> Operation[bytes]",
+      "contract": "Queue a cancelable read on this stream.\nsize: Maximum number of bytes to read.\nReturns: Completes with the bytes read, empty at end of stream for a positive size."
+    },
+    {
+      "name": "write_async(data: bytes) -> Operation[None]",
+      "contract": "Queue a write. Native code copies the bytes before acceptance.\ndata: Bytes to write.\nReturns: Completes when all bytes have been written."
+    },
+    {
+      "name": "flush_async() -> Operation[None]",
+      "contract": "Queue a flush after previously submitted work.\nReturns: Completes when pending writes have been flushed."
+    },
+    {
+      "name": "close() -> Operation[None]",
+      "contract": "Begin closing. The returned operation completes after pending I/O ends.\nReturns: Completes after pending I/O ends."
+    }
+  ],
+  "Theme": [
+    {
+      "name": "Theme",
+      "contract": "Color scheme reported by the platform."
+    },
+    {
+      "name": "UNSPECIFIED",
+      "contract": "The platform supplied no known theme."
+    },
+    {
+      "name": "LIGHT",
+      "contract": "The platform prefers a light color scheme."
+    },
+    {
+      "name": "DARK",
+      "contract": "The platform prefers a dark color scheme."
+    }
+  ]
+}

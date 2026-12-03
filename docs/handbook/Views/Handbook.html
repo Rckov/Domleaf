@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="Code.css">
     <link rel="component" href="CodePane.html">
 </head>
-<body data-theme="{Settings.Theme}" data-reduced-motion="{Settings.ReducedMotion}" on:pointerdown="HandlePointerDown" on:keydown="HandleKeyDown" on:focusin="KeepDialogFocus">
+<body data-theme="{Settings.Theme}" data-reduced-motion="{Settings.ReducedMotion}" on:pointerdown="HandlePointerDown" on:pointermove="ResizeSidebar" on:pointerup="EndSidebarResize" on:pointercancel="EndSidebarResize" on:keydown="HandleKeyDown" on:focusin="KeepDialogFocus">
     <div class="application-surface" data-obscured="{Model.SettingsOpen}" aria-hidden="{Model.SettingsOpen}">
         <header class="mast">
             <button class="brand" on:click="Model.NavigateCommand('home')" aria-label="{Settings.Ui.Overview}">
@@ -30,134 +30,191 @@
                 <button data-window-action="close" aria-label="{Settings.Ui.Close}" title="{Settings.Ui.Close}">×</button>
             </div>
         </header>
-        <div class="workspace">
-            <nav class="sidebar" aria-label="{Settings.Ui.Sections}">
-                <button class="nav-row overview" on:click="Model.NavigateCommand('home')" data-active="{Model.Page == 'home'}">{Settings.Ui.Overview}</button>
-                <p class="nav-heading">{Settings.Ui.GettingStarted}</p>
-                <button class="nav-row" data-active="{Model.Page == 'first'}" on:click="Model.NavigateCommand('first')">{Model.First.Title}</button>
-                <p class="nav-heading">{Settings.Ui.Fundamentals}</p>
-                <template each="topic in Model.Fundamentals">
-                    <button class="nav-row" data-active="{Model.Page == topic.Key}" on:click="Model.NavigateCommand(topic.Key)">{topic.Title}</button>
+        <div class="workspace" data-expanded="{Model.MenuExpanded}">
+            <nav id="sidebar" class="sidebar" aria-label="{Settings.Ui.Sections}">
+                <button class="nav-row menu-toggle" on:click="Model.ToggleMenuCommand" aria-controls="sidebar" aria-expanded="{Model.MenuExpanded}" aria-label="{Settings.Ui.ToggleMenu}" title="{Settings.Ui.ToggleMenu}"><span class="nav-icon" data-icon="menu" aria-hidden="true"></span></button>
+                <button class="nav-row" on:click="Model.NavigateCommand('home')" data-active="{Model.Page == 'home'}" title="{Settings.Ui.Overview}" aria-label="{Settings.Ui.Overview}"><span class="nav-icon" data-icon="home" aria-hidden="true"></span><span class="nav-label">{Settings.Ui.Overview}</span></button>
+                <p class="nav-heading">{Settings.Ui.Guide}</p>
+                <template each="topic in Model.Topics">
+                    <button class="nav-row" data-active="{Model.Page == topic.Key}" on:click="Model.NavigateCommand(topic.Key)" title="{topic.Title}" aria-label="{topic.Title}"><span class="nav-icon" data-icon="{topic.Key}" aria-hidden="true"></span><span class="nav-label">{topic.Title}</span></button>
                 </template>
-                <p class="nav-heading">{Settings.Ui.Troubleshooting}</p>
-                <button class="nav-row" data-active="{Model.Page == 'diagnostics'}" on:click="Model.NavigateCommand('diagnostics')">{Model.Diagnostics.Title}</button>
-                <div class="utility-nav">
-                    <button class="nav-row" data-active="{Model.Page == 'api' || Model.CurrentApi != null}" on:click="Model.NavigateCommand('api')">{Settings.Ui.ApiIndex}</button>
-                    <button id="settings-trigger" class="nav-row" aria-haspopup="dialog" aria-expanded="{Model.SettingsOpen}" on:click="Model.ShowSettingsCommand">{Settings.Ui.Settings}</button>
-                </div>
+                <hr>
+                <button class="nav-row" data-active="{Model.Page == 'api' || Model.CurrentApi != null}" on:click="Model.NavigateCommand('api')" title="{Settings.Ui.ApiIndex}" aria-label="{Settings.Ui.ApiIndex}"><span class="nav-icon" data-icon="api" aria-hidden="true"></span><span class="nav-label">{Settings.Ui.ApiIndex}</span></button>
+                <button class="nav-row" data-active="{Model.Page == 'markup'}" on:click="Model.NavigateCommand('markup')" title="{Model.Markup.Title}" aria-label="{Model.Markup.Title}"><span class="nav-icon" data-icon="markup" aria-hidden="true"></span><span class="nav-label">{Model.Markup.Title}</span></button>
+                <hr>
+                <button id="settings-trigger" class="nav-row" aria-haspopup="dialog" aria-expanded="{Model.SettingsOpen}" on:click="Model.ShowSettingsCommand" title="{Settings.Ui.Settings}" aria-label="{Settings.Ui.Settings}"><span class="nav-icon" data-icon="settings" aria-hidden="true"></span><span class="nav-label">{Settings.Ui.Settings}</span></button>
             </nav>
-            <main id="reading" tabindex="0" aria-label="{Settings.Ui.Handbook}" on:focusin="RevealFocus">
-                <div class="page">
-                    <template if="Model.Problem != ''">
-                        <p class="problem" role="alert">{Model.Problem}</p>
-                    </template>
-                    <template if="Model.Page == 'home'">
-                        <div class="hero">
-                            <div class="hero-copy">
-                                <h1>{Settings.Ui.StartTitle}</h1>
-                                <p>{Settings.Ui.StartIntro}</p>
-                                <button class="primary" on:click="Model.NavigateCommand('first')">{Settings.Ui.CreateApp} &nbsp; →</button>
+            <div class="reading-area">
+                <div id="menu-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="sidebar" aria-label="{Settings.Ui.ResizeMenu}" title="{Settings.Ui.ResizeMenu}" on:pointerdown="BeginSidebarResize" on:keydown="AdjustSidebar"></div>
+                <main id="reading" tabindex="0" aria-label="{Settings.Ui.Handbook}" on:focusin="RevealFocus">
+                    <div class="page">
+                        <template if="Model.Problem != ''">
+                            <p class="problem" role="alert">{Model.Problem}</p>
+                        </template>
+                        <template if="Model.Page == 'home'">
+                            <div class="overview-sections">
+                                <div class="hero">
+                                    <div class="hero-copy">
+                                        <h1>{Settings.Ui.StartTitle}</h1>
+                                        <p>{Settings.Ui.StartIntro}</p>
+                                        <button class="primary" on:click="Model.NavigateCommand('first')">{Settings.Ui.ReadStructure} &nbsp; →</button>
+                                    </div>
+                                    <img class="hero-art" src="WindowLayers.svg" alt="">
+                                </div>
+                                <section>
+                                    <h2 class="topic-heading">{Settings.Ui.Guide}</h2>
+                                    <template each="group in Model.OverviewGroups">
+                                        <div class="topics">
+                                            <template each="topic in group">
+                                                <button class="topic" on:click="Model.NavigateCommand(topic.Key)">
+                                                    <span class="topic-icon" aria-hidden="true"><img src="{topic.Key}.svg" alt=""></span>
+                                                    <span class="topic-text"><strong>{topic.Title}</strong><span>{topic.Description}</span></span>
+                                                </button>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </section>
                             </div>
-                            <img class="hero-art" src="WindowLayers.svg" alt="">
-                        </div>
-                        <h2 class="topic-heading">{Settings.Ui.Topics}</h2>
-                        <div class="topics">
-                            <template each="topic in Model.Fundamentals">
-                                <button class="topic" on:click="Model.NavigateCommand(topic.Key)">
-                                    <span class="topic-icon" aria-hidden="true"><img src="{topic.Key}.svg" alt=""></span>
-                                    <span class="topic-text"><strong>{topic.Title}</strong><span>{topic.Description}</span></span>
-                                    <span class="next" aria-hidden="true">›</span>
-                                </button>
-                            </template>
-                        </div>
-                        <button class="help" on:click="Model.NavigateCommand('diagnostics')">
-                            <span class="topic-text"><strong>{Model.Diagnostics.Title}</strong><span>{Model.Diagnostics.Description}</span></span>
-                            <span class="help-link">{Settings.Ui.Diagnose} &nbsp; →</span>
-                        </button>
-                    </template>
-                    <template if="Model.CurrentTopic != null">
-                        <div class="trail"><button on:click="Model.BackCommand">← &nbsp; {Settings.Ui.Back}</button></div>
-                        <h1>{Model.CurrentTopic.Title}</h1>
-                        <p class="lead">{Model.CurrentTopic.Description}</p>
-                        <div class="article-layout">
-                            <article class="lesson">
+                        </template>
+                        <template if="Model.CanGoBack &amp;&amp; Model.Page != 'home'">
+                            <div class="trail"><button on:click="Model.BackCommand">← &nbsp; {Settings.Ui.Back}</button></div>
+                        </template>
+                        <template if="Model.CurrentTopic != null">
+                            <h1>{Model.CurrentTopic.Title}</h1>
+                            <p class="lead">{Model.CurrentTopic.Description}</p>
+                            <template if="Model.Page != 'markup'">
                                 <div class="sdk">
                                     <span>{Settings.Ui.ProjectLanguage}</span>
-                                    <list-box bind:value="Model.Sdk" aria-label="{Settings.Ui.ProjectLanguage}">
+                                    <list-box class="choices" bind:value="Model.Sdk" aria-label="{Settings.Ui.ProjectLanguage}">
                                         <list-item value="cs">C#</list-item>
                                         <list-item value="cpp">C++</list-item>
+                                        <list-item value="py">Python</list-item>
+                                        <list-item value="java">Java</list-item>
                                     </list-box>
                                 </div>
-                                <template each="section in Model.Sections">
-                                    <section class="lesson-section" id="section-{section.Key}">
-                                        <h2>{section.Heading}</h2>
-                                        <p>{section.Text}</p>
-                                        <template if="Model.Page == 'first' &amp;&amp; section.Key == 'project'">
-                                            <button class="download" on:click="Model.SaveProjectCommand">{Settings.Ui.SaveProject}</button>
-                                        </template>
-                                        <template if="section.HasCode">
-                                            <div class="code-block"><code-pane ui="{Settings.Ui}" file="{section.File}"></code-pane></div>
-                                        </template>
-                                        <template if="(Model.Page == 'binding' &amp;&amp; section.Key == 'view') || (Model.Page == 'commands' &amp;&amp; section.Key == 'result')">
-                                            <div class="example">
-                                                <strong class="example-caption">{Settings.Ui.ExampleResult}</strong>
-                                                <label for="project-title">{Settings.Ui.ProjectName}</label>
-                                                <input id="project-title" type="text" bind:value="Model.ProjectTitle">
-                                                <p class="example-title">{Model.ProjectTitle}</p>
-                                                <template if="Model.Page == 'commands'">
-                                                    <button class="secondary" on:click="Model.ResetTitleCommand">{Settings.Ui.ResetTitle}</button>
-                                                </template>
-                                            </div>
-                                        </template>
-                                    </section>
-                                </template>
-                            </article>
-                            <nav class="contents" aria-label="{Settings.Ui.OnThisPage}">
-                                <strong>{Settings.Ui.OnThisPage}</strong>
-                                <template each="section in Model.Sections">
-                                    <button on:click="JumpToSection" data-section="{section.Key}">{section.Heading}</button>
-                                </template>
-                            </nav>
-                        </div>
-                    </template>
-                    <template if="Model.Page == 'search'">
-                        <h1>{Settings.Ui.Results}</h1>
-                        <template if="Model.Results.Count == 0 &amp;&amp; Model.ApiResults.Count == 0"><p class="lead">{Settings.Ui.NoResults}</p></template>
-                        <template each="topic in Model.Results">
-                            <button class="result" on:click="Model.NavigateCommand(topic.Key)">
-                                <strong>{topic.Title}</strong><span>{topic.Description}</span>
-                            </button>
+                            </template>
+                            <div class="article-layout">
+                                <article class="lesson">
+                                    <template if="Model.Page == 'binding' || Model.Page == 'commands'">
+                                        <div class="example">
+                                            <label for="project-title">{Settings.Ui.ProjectName}</label>
+                                            <!-- sample: Binding -->
+                                            <input id="project-title" type="text" bind:value="Model.ProjectTitle">
+                                            <h2 class="example-title">{Model.ProjectTitle}</h2>
+                                            <!-- end sample -->
+                                            <template if="Model.Page == 'commands'">
+                                                <!-- sample: Command -->
+                                                <button class="secondary" on:click="Model.ResetTitleCommand">{Settings.Ui.ResetTitle}</button>
+                                                <!-- end sample -->
+                                            </template>
+                                        </div>
+                                    </template>
+                                    <template each="section in Model.Sections">
+                                        <section class="lesson-section" id="section-{section.Key}">
+                                            <h2>{section.Heading}</h2>
+                                            <template if="section.Key == 'selection'">
+                                                <div class="example">
+                                                    <strong id="role-label">{Settings.Ui.ProjectRole}</strong>
+                                                    <!-- sample: selection -->
+                                                    <list-box class="choices" bind:value="Model.SelectedSample" aria-labelledby="role-label">
+                                                        <list-item value="reader">{Settings.Ui.Reader}</list-item>
+                                                        <list-item value="reviewer">{Settings.Ui.Reviewer}</list-item>
+                                                        <list-item value="editor">{Settings.Ui.Editor}</list-item>
+                                                    </list-box>
+                                                    <!-- end sample -->
+                                                    <div aria-live="polite">
+                                                        <template if="Model.SelectedSample == 'reader'"><p>{Settings.Ui.ReaderAccess}</p></template>
+                                                        <template if="Model.SelectedSample == 'reviewer'"><p>{Settings.Ui.ReviewerAccess}</p></template>
+                                                        <template if="Model.SelectedSample == 'editor'"><p>{Settings.Ui.EditorAccess}</p></template>
+                                                    </div>
+                                                </div>
+                                            </template>
+                                            <template if="section.Key == 'tree'">
+                                                <p>{Settings.Ui.BrowseKeys}</p>
+                                                <!-- sample: tree -->
+                                                <tree-view class="file-tree" aria-label="{Settings.Ui.BrowseFiles}">
+                                                    <template each="entry in Model.Files" children="entry.Children">
+                                                        <span>{entry.Name}</span>
+                                                    </template>
+                                                </tree-view>
+                                                <!-- end sample -->
+                                            </template>
+                                            <template if="section.HasSource">
+                                                <div class="code-block"><code-pane ui="{Settings.Ui}" file="{section.Source}"></code-pane></div>
+                                            </template>
+                                            <p>{section.Text}</p>
+                                            <template if="section.Key == 'selection' || section.Key == 'tree'">
+                                                <details class="model-code">
+                                                    <summary>
+                                                        {Settings.Ui.ModelCode}
+                                                        <span class="disclosure-icon" aria-hidden="true"></span>
+                                                    </summary>
+                                                    <div class="sdk">
+                                                        <span>{Settings.Ui.ProjectLanguage}</span>
+                                                        <list-box class="choices" bind:value="Model.Sdk" aria-label="{Settings.Ui.ProjectLanguage}">
+                                                            <list-item value="cs">C#</list-item>
+                                                            <list-item value="cpp">C++</list-item>
+                                                            <list-item value="py">Python</list-item>
+                                                            <list-item value="java">Java</list-item>
+                                                        </list-box>
+                                                    </div>
+                                                    <div class="code-block"><code-pane ui="{Settings.Ui}" file="{section.Key == 'selection' ? Model.RoleModel : Model.FilesModel}"></code-pane></div>
+                                                </details>
+                                            </template>
+                                            <template if="Model.Page == 'binding' &amp;&amp; section.Key == 'edit'">
+                                                <div class="code-block"><code-pane ui="{Settings.Ui}" file="{Model.BindingModel}"></code-pane></div>
+                                            </template>
+                                        </section>
+                                    </template>
+                                </article>
+                                <nav class="contents" aria-label="{Settings.Ui.OnThisPage}">
+                                    <strong>{Settings.Ui.OnThisPage}</strong>
+                                    <template each="section in Model.Sections">
+                                        <button on:click="JumpToSection" data-section="{section.Key}">{section.Heading}</button>
+                                    </template>
+                                </nav>
+                            </div>
                         </template>
-                        <template each="entry in Model.ApiResults">
-                            <button class="api-row" on:click="Model.OpenApiCommand(entry)"><code>{entry.Name}</code><span>{entry.Language}</span></button>
+                        <template if="Model.Page == 'search'">
+                            <h1>{Settings.Ui.Results}</h1>
+                            <template if="Model.Results.Count == 0 &amp;&amp; Model.ApiResults.Count == 0"><p class="lead">{Settings.Ui.NoResults}</p></template>
+                            <template each="topic in Model.Results">
+                                <button class="result" on:click="Model.NavigateCommand(topic.Key)">
+                                    <strong>{topic.Title}</strong><span>{topic.Description}</span>
+                                </button>
+                            </template>
+                            <template each="entry in Model.ApiResults">
+                                <button class="api-row" on:click="Model.OpenApiCommand(entry)"><code>{entry.Name}</code><span>{entry.Language}</span></button>
+                            </template>
                         </template>
-                    </template>
-                    <template if="Model.Page == 'api'">
-                        <h1>{Settings.Ui.ApiIndex}</h1>
-                        <p class="lead">{Settings.Ui.IndexIntro}</p>
-                        <div class="sdk">
-                            <span>{Settings.Ui.ProjectLanguage}</span>
-                            <list-box bind:value="Model.Sdk" aria-label="{Settings.Ui.ProjectLanguage}">
-                                <list-item value="cs">C#</list-item>
-                                <list-item value="cpp">C++</list-item>
-                            </list-box>
-                        </div>
-                        <template each="entry in Model.ApiGroups">
-                            <button class="api-row" on:click="Model.OpenApiCommand(entry)"><code>{entry.Name}</code></button>
+                        <template if="Model.Page == 'api'">
+                            <h1>{Settings.Ui.ApiIndex}</h1>
+                            <p class="lead">{Settings.Ui.IndexIntro}</p>
+                            <div class="sdk">
+                                <span>{Settings.Ui.ProjectLanguage}</span>
+                                <list-box class="choices" bind:value="Model.Sdk" aria-label="{Settings.Ui.ProjectLanguage}">
+                                    <list-item value="cs">C#</list-item>
+                                    <list-item value="cpp">C++</list-item>
+                                    <list-item value="py">Python</list-item>
+                                    <list-item value="java">Java</list-item>
+                                </list-box>
+                            </div>
+                            <template each="entry in Model.ApiGroups">
+                                <button class="api-row" on:click="Model.OpenApiCommand(entry)"><code>{entry.Name}</code></button>
+                            </template>
                         </template>
-                    </template>
-                    <template if="Model.CurrentApi != null">
-                        <div class="trail"><button on:click="Model.BackCommand">← &nbsp; {Settings.Ui.Back}</button></div>
-                        <h1 class="reference-title">{Model.CurrentApi.Name}</h1>
-                        <template each="member in Model.CurrentApi.Members">
-                            <section class="reference-member">
-                                <h2><code>{member.Name}</code></h2>
-                                <p lang="en">{member.Contract}</p>
-                            </section>
+                        <template if="Model.CurrentApi != null">
+                            <h1 class="reference-title">{Model.CurrentApi.Name}</h1>
+                            <template each="member in Model.CurrentApi.Members">
+                                <section class="reference-member">
+                                    <h2><code>{member.Name}</code></h2>
+                                    <p lang="en">{member.Contract}</p>
+                                </section>
+                            </template>
                         </template>
-                    </template>
-                </div>
-            </main>
+                    </div>
+                </main>
+            </div>
         </div>
     </div>
     <template if="Model.SettingsOpen">

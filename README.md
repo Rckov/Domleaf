@@ -1,4 +1,4 @@
-﻿[![.NET](https://img.shields.io/badge/.NET-512BD4?logo=dotnet&logoColor=white)](hosts/dotnet) [![C++](https://img.shields.io/badge/C%2B%2B-00599C?logo=cplusplus&logoColor=white)](hosts/cpp) [![Release](https://github.com/Rckov/Domleaf/actions/workflows/release.yml/badge.svg)](https://github.com/Rckov/Domleaf/actions/workflows/release.yml)
+﻿[![.NET](https://img.shields.io/badge/.NET-512BD4?logo=dotnet&logoColor=white)](hosts/dotnet) [![C++](https://img.shields.io/badge/C%2B%2B-00599C?logo=cplusplus&logoColor=white)](hosts/cpp) [![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)](hosts/python) [![Java](https://img.shields.io/badge/Java-ED8B00?logo=openjdk&logoColor=white)](hosts/java) [![Release](https://github.com/Rckov/Domleaf/actions/workflows/release.yml/badge.svg)](https://github.com/Rckov/Domleaf/actions/workflows/release.yml)
 
 ![Domleaf](docs/assets/domleaf-header.png)
 
@@ -17,8 +17,8 @@ Download the Domleaf Handbook from [GitHub Releases](https://github.com/Rckov/Do
 | --- | :---: | :---: | :---: |
 | [C#](hosts/dotnet) | :white_check_mark: | :white_large_square: | :white_large_square: |
 | [C++](hosts/cpp) | :white_check_mark: | :white_large_square: | :white_large_square: |
-| Python | :white_large_square: | :white_large_square: | :white_large_square: |
-| Java | :white_large_square: | :white_large_square: | :white_large_square: |
+| [Python](hosts/python) | :white_check_mark: | :white_large_square: | :white_large_square: |
+| [Java](hosts/java) | :white_check_mark: | :white_large_square: | :white_large_square: |
 | Rust | :white_large_square: | :white_large_square: | :white_large_square: |
 
 Each supported language has its own SDK for the same Domleaf runtime. Select a language in the table to browse its SDK source.

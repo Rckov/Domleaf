@@ -87,7 +87,6 @@ internal static class ReadingPane
             e.Document.QuerySelector("body[data-pointer-focus]")?.RemoveAttribute("data-pointer-focus");
         }
     }
-
     internal static void ScrollCode(DomEvent e)
     {
         ShowKeyboardFocus(e);

@@ -2,10 +2,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Domleaf.Binding;
-using Domleaf.Dialogs;
 using Domleaf.Handbook.Models;
 using Domleaf.Handbook.Services;
-using Domleaf.Storage;
 
 namespace Domleaf.Handbook.ViewModels;
 
@@ -14,6 +12,7 @@ internal partial class HandbookViewModel : ObservableObject
 {
     private readonly Stack<(string Page, string Query, string Sdk)> _history = new();
     private TopicCatalog _catalog;
+    private string _defaultProjectName;
     private string _query = "";
     private string _sdk = "cs";
 
@@ -21,18 +20,35 @@ internal partial class HandbookViewModel : ObservableObject
     {
         Settings = settings;
         _catalog = new TopicCatalog(settings.Ui);
+        _defaultProjectName = settings.Ui["DefaultProjectName"];
+        ProjectTitle = _defaultProjectName;
+        RefreshPage();
         Settings.PropertyChanged += OnSettingsChanged;
     }
 
     internal event Action? PageChanged;
     internal SettingsViewModel Settings { get; }
-    internal IWindowDialogs Dialogs { private get; set; } = null!;
 
     public string Page { get; private set; } = "home";
+    #region Files
+    public HandbookFile[] Files { get; } =
+    [
+        new("Views", new HandbookFile("Handbook.html"), new HandbookFile("Handbook.css")),
+        new("Localization", new HandbookFile("Articles.json"), new HandbookFile("Ui.json")),
+        new("Program.cs")
+    ];
+    #endregion
+
+    [ObservableProperty]
+    public partial bool MenuExpanded { get; private set; } = true;
+
+    [RelayCommand]
+    private void ToggleMenu() => MenuExpanded = !MenuExpanded;
+
+    public bool CanGoBack => _history.Count != 0;
+    public Topic Markup => _catalog.Markup;
     public Topic[] Topics => _catalog.Topics;
-    public Topic First => Topics.First(topic => topic.Key == "first");
-    public Topic Diagnostics => Topics.First(topic => topic.Key == "diagnostics");
-    public Topic[] Fundamentals => _catalog.Fundamentals;
+    public Topic[][] OverviewGroups => _catalog.OverviewGroups;
     public Topic[] Results => _catalog.Search(_query);
     public ApiGroup[] ApiGroups => TopicCatalog.ApiGroups(Sdk);
     public ApiGroup? CurrentApi => Page.StartsWith("api/", StringComparison.Ordinal)
@@ -46,7 +62,7 @@ internal partial class HandbookViewModel : ObservableObject
                 return [];
             }
             string[] terms = Query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            var groups = TopicCatalog.ApiGroups("cs").Concat(TopicCatalog.ApiGroups("cpp"));
+            var groups = TopicCatalog.Sdks.SelectMany(TopicCatalog.ApiGroups);
             return [.. groups.Where(group => terms.All(term => group.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
                 || group.Members.Any(member => member.Name.Contains(term, StringComparison.OrdinalIgnoreCase))))];
         }
@@ -55,8 +71,16 @@ internal partial class HandbookViewModel : ObservableObject
     public ArticleSection[] Sections { get; private set; } = [];
     public string Problem { get; internal set => SetProperty(ref field, value); } = "";
 
+    #region ProjectTitle
     [ObservableProperty]
-    public partial string ProjectTitle { get; set; } = "My project";
+    [NotifyCanExecuteChangedFor(nameof(ResetTitleCommand))]
+    public partial string ProjectTitle { get; set; }
+    #endregion
+
+    #region SelectedSample
+    [ObservableProperty]
+    public partial string SelectedSample { get; set; } = "reader";
+    #endregion
 
     [ObservableProperty]
     public partial bool SettingsOpen { get; private set; }
@@ -73,18 +97,73 @@ internal partial class HandbookViewModel : ObservableObject
         SettingsOpen = false;
     }
 
+    public SourceFile BindingModel => Sdk switch
+    {
+        "cs" => SourceFile.Excerpt("ViewModels/HandbookViewModel.cs", "ProjectTitle"),
+        "cpp" => new("Project.hpp", """
+            #include <domleaf/observable_model.hpp>
+
+            struct Project : domleaf::ObservableModel {
+                explicit Project(domleaf::Application& app) : ObservableModel(app) {
+                    define_property<std::string>("ProjectTitle", "Release plan");
+                }
+            };
+            """, "cpp"),
+        "py" => new("project.py", """
+            from domleaf import Model
+
+            class Project(Model):
+                ProjectTitle: str = "Release plan"
+            """, "py"),
+        "java" => new("Project.java", """
+            import java.util.NoSuchElementException;
+            import org.domleaf.Model;
+
+            class Project extends Model {
+                private String title = "Release plan";
+
+                @Override
+                public Object read(String name) {
+                    if (name.equals("ProjectTitle")) return title;
+                    throw new NoSuchElementException(name);
+                }
+
+                @Override
+                public void write(String name, Object value) {
+                    if (!name.equals("ProjectTitle")) throw new NoSuchElementException(name);
+                    title = (String) value;
+                    changed(name);
+                }
+            }
+            """, "java"),
+        _ => throw new InvalidOperationException(Sdk)
+    };
+
+    public SourceFile RoleModel => SourceFile.ForSdk(Sdk, "SelectedSample");
+    public SourceFile FilesModel => SourceFile.ForSdk(Sdk, "Files");
+
+
     public string Sdk
     {
         get => _sdk;
         set
         {
-            if (value is not ("cs" or "cpp") || value == _sdk)
+            if (!TopicCatalog.Sdks.Contains(value) || value == _sdk)
             {
                 return;
             }
 
             _sdk = value;
-            RefreshPage();
+            if (Page == "markup")
+            {
+                OnPropertyChanged(nameof(Sdk));
+                OnPropertyChanged(nameof(RoleModel));
+                OnPropertyChanged(nameof(FilesModel));
+            }
+            else
+            {
+                RefreshPage();
+            }
         }
     }
 
@@ -136,7 +215,7 @@ internal partial class HandbookViewModel : ObservableObject
             return;
         }
 
-        if (key is not ("home" or "api") && !Topics.Any(topic => topic.Key == key)
+        if (key is not ("home" or "api" or "markup") && !Topics.Any(topic => topic.Key == key)
             && !(key.StartsWith("api/", StringComparison.Ordinal) && TopicCatalog.ApiGroups(sdk).Any(group => group.Name == key[4..])))
         {
             throw new ArgumentOutOfRangeException(nameof(key), key, null);
@@ -158,46 +237,30 @@ internal partial class HandbookViewModel : ObservableObject
         PageChanged?.Invoke();
     }
 
-    [RelayCommand]
+    #region RestoreName
+    private bool CanResetTitle() => ProjectTitle != _defaultProjectName;
+
+    [RelayCommand(CanExecute = nameof(CanResetTitle))]
     private void ResetTitle()
     {
-        ProjectTitle = "My project";
+        ProjectTitle = _defaultProjectName;
     }
-
-    [RelayCommand]
-    private async Task SaveProjectAsync()
-    {
-        string sdk = Sdk;
-        Problem = "";
-        try
-        {
-            using IStorageFile? destination = await Dialogs.SaveFileAsync(new FileSaveOptions
-            {
-                Title = Settings.Ui["SaveProject"],
-                SuggestedFileName = $"FirstWindow-{sdk}.zip",
-                DefaultExtension = "zip",
-                FileTypeChoices = [new FileTypeFilter { DisplayName = "ZIP", Extensions = ["zip"] }]
-            });
-            if (destination is null)
-            {
-                return;
-            }
-
-            await StarterProject.SaveAsync(destination, sdk);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or DomleafException)
-        {
-            Problem = error.Message;
-        }
-    }
+    #endregion
 
     private void OnSettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SettingsViewModel.Language))
         {
+            bool edited = CanResetTitle();
+            _defaultProjectName = Settings.Ui["DefaultProjectName"];
+            if (!edited)
+            {
+                ResetTitle();
+            }
+            else
+            {
+                ResetTitleCommand.NotifyCanExecuteChanged();
+            }
             _catalog = new TopicCatalog(Settings.Ui);
             RefreshPage();
         }
@@ -205,8 +268,8 @@ internal partial class HandbookViewModel : ObservableObject
 
     private void RefreshPage()
     {
-        CurrentTopic = Topics.FirstOrDefault(topic => topic.Key == Page);
-        Sections = CurrentTopic is null ? [] : ArticleGuide.Create(Page, Settings.Ui, Sdk == "cs");
+        CurrentTopic = Page == "markup" ? _catalog.Markup : Topics.FirstOrDefault(topic => topic.Key == Page);
+        Sections = CurrentTopic is null ? [] : ArticleGuide.Create(Page, Settings.Ui, Sdk);
         OnPropertyChanged(string.Empty);
     }
 }

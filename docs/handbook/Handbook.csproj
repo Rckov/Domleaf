@@ -7,7 +7,7 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
     <ApplicationIcon>Handbook.ico</ApplicationIcon>
-    <DefaultItemExcludes>$(DefaultItemExcludes);Starter/**;Examples/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Examples/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">
@@ -26,27 +26,9 @@
   <ItemGroup>
     <None Include="$(DomleafRoot)/target/release/Domleaf.dll" Link="Domleaf.dll"
           CopyToOutputDirectory="Always" CopyToPublishDirectory="Always" />
-    <EmbeddedResource Include="Views/*.html;Views/*.css;Views/*.svg;Localization/*.json;Starter/**/*"
-                      Exclude="Views/Demos.css;Starter/**/obj/**;Starter/**/bin/**"
+    <EmbeddedResource Include="Program.cs;ViewModels/HandbookViewModel.cs" LogicalName="$([System.String]::Copy('%(Identity)').Replace('\', '/'))" WithCulture="false" />
+    <EmbeddedResource Include="Views/*.html;Views/*.css;Views/*.svg;Localization/*.json;Examples/Markup.html;Examples/SDK/*"
+                      Exclude="Views/Demos.css"
                       LogicalName="$([System.String]::Copy('%(Identity)').Replace('\', '/'))" WithCulture="false" />
   </ItemGroup>
-
-  <ItemGroup>
-    <StarterCppFile Include="$(DomleafRoot)/hosts/cpp/include/**/*.hpp;$(DomleafRoot)/hosts/cpp/src/**/*.cpp;$(DomleafRoot)/hosts/cpp/src/**/*.hpp;
-                             $(DomleafRoot)/hosts/cpp/CMakeLists.txt;$(DomleafRoot)/hosts/cpp/DomleafConfig.cmake.in" />
-    <EmbeddedResource Include="@(StarterCppFile)" WithCulture="false"
-                      LogicalName="Starter/cpp/sdk/cpp/$([MSBuild]::MakeRelative('$(DomleafRoot)/hosts/cpp', '%(FullPath)').Replace('\', '/'))" />
-    <EmbeddedResource Include="$(DomleafRoot)/target/release/Domleaf.dll.lib" LogicalName="Starter/cpp/sdk/lib/Domleaf.dll.lib" WithCulture="false" />
-    <EmbeddedResource Include="$(DomleafRoot)/native/include/domleaf.h" LogicalName="Starter/cpp/sdk/include/domleaf.h" WithCulture="false" />
-    <EmbeddedResource Include="$(DomleafRoot)/LICENSE" LogicalName="Starter/shared/sdk/LICENSE" WithCulture="false" />
-  </ItemGroup>
-
-  <Target Name="EmbedStarterAssemblies" BeforeTargets="PrepareResourceNames" DependsOnTargets="ResolveReferences">
-    <ItemGroup>
-      <EmbeddedResource Include="@(ReferenceCopyLocalPaths->WithMetadataValue('Filename','Domleaf.Host')->WithMetadataValue('Extension','.dll')->Distinct())"
-                        LogicalName="Starter/cs/sdk/Domleaf.Host.dll" Type="Non-Resx" WithCulture="false" />
-      <EmbeddedResource Include="@(Analyzer->WithMetadataValue('Filename','Domleaf.Generators'))"
-                        LogicalName="Starter/cs/sdk/Domleaf.Generators.dll" Type="Non-Resx" WithCulture="false" />
-    </ItemGroup>
-  </Target>
 </Project>

@@ -1,5 +1,5 @@
 ﻿.code-block {
-    margin: 13px 0;
+    margin: var(--space-12) 0;
     border: 1px solid var(--line);
     border-radius: 5px;
     overflow: hidden;
@@ -11,15 +11,15 @@
     align-items: center;
     justify-content: space-between;
     min-height: 32px;
-    gap: 10px;
-    padding: 3px 12px;
+    gap: var(--space-8);
+    padding: var(--space-4) var(--space-12);
     border-bottom: 1px solid var(--line);
 }
 .file-name, .code-line code, .line-number {
     font: 13px/20px var(--font-code);
 }
 .copy-code {
-    padding: 4px 8px;
+    padding: var(--space-4) var(--space-8);
     min-height: 24px;
     color: var(--ink);
     border-radius: 3px;
@@ -30,7 +30,7 @@
 }
 .code-scroll {
     max-height: 320px;
-    padding: 9px 0;
+    padding: var(--space-8) 0;
     overflow: auto;
 }
 .code-line {
@@ -42,13 +42,13 @@
 }
 .code-line code {
     display: block;
-    padding: 0 14px 0 10px;
+    padding: 0 var(--space-16) 0 var(--space-8);
     white-space: pre;
 }
 .line-number {
     flex: 0 0 32px;
     text-align: right;
-    padding-right: 7px;
+    padding-right: var(--space-8);
     color: var(--muted);
     border-right: 1px solid var(--line);
     user-select: none;
@@ -67,4 +67,47 @@
 }
 .tok-comment {
     color: var(--muted);
+}
+
+.model-code {
+    margin-top: var(--space-12);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    overflow: hidden;
+}
+.model-code > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: var(--control-height);
+    padding: var(--space-8) var(--space-12);
+    background: var(--code);
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.model-code > summary:hover {
+    background: var(--hover);
+}
+.model-code > summary:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+}
+.disclosure-icon::before {
+    content: "\e70d";
+    font: 12px/1 "Segoe MDL2 Assets";
+    color: var(--muted);
+}
+.model-code[open] .disclosure-icon::before {
+    content: "\e70e";
+}
+.model-code .sdk {
+    margin: 0;
+    padding-inline: var(--space-12);
+}
+.model-code .code-block {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
 }

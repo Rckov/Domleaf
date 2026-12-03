@@ -1,0 +1,47 @@
+﻿<!-- sample: values -->
+<h2 class="title-{Model.CanEdit ? 'editable' : 'locked'}">
+    {Model.ProjectTitle}
+</h2>
+<!-- end sample -->
+
+<!-- sample: input -->
+<input type="text" bind:value="Model.ProjectTitle">
+<input type="checkbox" bind:checked="Model.Pinned">
+<!-- end sample -->
+
+<!-- sample: events -->
+<button on:click="Model.OpenCommand(Model.SelectedFile)">Open</button>
+<!-- end sample -->
+
+<!-- sample: condition -->
+<template if="Model.SelectedFile != null">
+    <p>{Model.SelectedFile.Name}</p>
+</template>
+<!-- end sample -->
+
+<!-- sample: repeat -->
+<ul>
+    <template each="file in Model.Files">
+        <li>{file.Name}</li>
+    </template>
+</ul>
+<!-- end sample -->
+
+<!-- sample: virtual -->
+<list-box style="display:block;height:240px;overflow:auto">
+    <template each="file in Model.Files" virtualize item-height="24">
+        <list-item style="display:block;height:24px">{file.Name}</list-item>
+    </template>
+</list-box>
+<!-- end sample -->
+
+<!-- sample: component -->
+<!-- CodePane.html -->
+<component name="code-pane" parameters="File Ui">
+    <template><strong>{File.Name}</strong></template>
+</component>
+
+<!-- Handbook.html -->
+<link rel="component" href="CodePane.html">
+<code-pane file="{section.Source}" ui="{Settings.Ui}"></code-pane>
+<!-- end sample -->

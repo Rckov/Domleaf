@@ -6,67 +6,64 @@
 #include <string>
 
 namespace domleaf {
-/// A named set of filename extensions or media types.
-/// Extensions omit the leading dot. Filters guide selection and do not validate returned items.
+/// Extensions are written without dots. Selection filters describe the picker UI.
 struct FileTypeFilter {
-    /// Label shown in the picker.
+    /// Label displayed for this file type.
     std::string display_name;
 
-    /// Filename extensions without leading dots and MIME types the picker can offer.
-    std::vector<std::string> extensions, mime_types;
+    std::vector<std::string> extensions, ///< Filename extensions offered by this filter.
+                             mime_types; ///< Media types used to select matching files.
 };
 
-/// Options for choosing one or more files.
-/// Start folders must belong to this application. The picker may choose a different location.
+/// Selection options for opening files.
 struct FileOpenOptions {
-    /// Caption displayed by the picker.
+    /// Caption displayed by the platform.
     std::string title;
 
-    /// Whether the user may choose several files.
+    /// Whether the user may select more than one item.
     bool allow_multiple = false;
 
-    /// Preferred starting folder, if available.
+    /// Advisory location from this application. Windows may choose a different folder.
     std::optional<StorageFolder> suggested_start_folder;
 
-    /// Filters offered to the user.
+    /// Filters offered in the picker. The caller still validates the selected file.
     std::vector<FileTypeFilter> file_type_filters;
 };
 
-/// Options for choosing one or more folders.
+/// Selection options for opening folders.
 struct FolderOpenOptions {
-    /// Caption displayed by the picker.
+    /// Caption displayed by the platform.
     std::string title;
 
-    /// Whether the user may choose several folders.
+    /// Whether the user may select more than one item.
     bool allow_multiple = false;
 
-    /// Preferred starting folder from this application. The platform can choose another.
+    /// Preferred initial folder. The platform may choose another location.
     std::optional<StorageFolder> suggested_start_folder;
 };
 
-/// Options for choosing a save destination.
-/// Selecting a name grants access. Creation, truncation and append occur only at open_write.
+/// Options for choosing a destination file.
 struct FileSaveOptions {
-    /// Caption displayed by the picker.
+    /// Caption displayed by the platform.
     std::string title;
 
-    /// Preferred starting folder from this application.
+    /// Preferred initial folder. The platform may choose another location.
     std::optional<StorageFolder> suggested_start_folder;
 
     /// Initial filename offered for editing.
     std::string suggested_file_name;
 
-    /// File types offered to the user.
+    /// File types offered in the save dialog.
     std::vector<FileTypeFilter> file_type_choices;
 
     /// Preferred extension for the proposed filename.
     std::string default_extension;
 
-    /// Whether the picker prompts before selecting an existing file.
+    /// Whether to ask before choosing an existing destination.
     bool confirm_overwrite = true;
 };
 
-/// Buttons offered by a message dialog.
+/// Button combinations supported by a message dialog.
 enum class MessageButtons : std::uint32_t {
     /// The OK button.
     ok = 1,
@@ -81,12 +78,12 @@ enum class MessageButtons : std::uint32_t {
     yes_no_cancel
 };
 
-/// Choice made in a message dialog.
+/// Choice returned by a message dialog.
 enum class MessageResult : std::uint32_t {
     /// The OK button.
     ok = 1,
 
-    /// The user chose Cancel.
+    /// The user chose Cancel or dismissed a dialog that permits cancellation.
     cancel,
 
     /// The user chose Yes.
@@ -96,15 +93,16 @@ enum class MessageResult : std::uint32_t {
     no
 };
 
-/// Contents and button configuration for an owner-modal message.
+/// Text and button choices for a window-owned message.
 struct MessageOptions {
-    /// Dialog caption and message body in UTF-8.
-    std::string title, text;
 
-    /// Button set offered to the user.
+    std::string title, ///< Caption displayed by the platform.
+                text; ///< Message displayed to the user.
+
+    /// Buttons offered to the user.
     MessageButtons buttons = MessageButtons::ok;
 
-    /// Choice activated by Enter, or an empty optional for the dialog default.
+    /// Button activated by Enter, or an empty optional for the dialog default.
     std::optional<MessageResult> default_button;
 };
 }

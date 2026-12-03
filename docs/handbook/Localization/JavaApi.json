@@ -1,0 +1,1406 @@
+﻿{
+  "Application": [
+    {
+      "name": "public final class Application extends Object implements AutoCloseable",
+      "contract": "The user interface of a process: its windows and its message loop. One engine per process. Create, run and close it on the same Windows platform thread."
+    },
+    {
+      "name": "public Application(Path dll, Application.Resources resources)",
+      "contract": "Creates the application on the calling thread, which becomes its UI thread. Create, run and close it on the same Windows platform thread. The resource provider receives decoded application-relative paths.\ndll: Path to the Domleaf native library.\nresources: Provider for the application's pages and assets."
+    },
+    {
+      "name": "public static Application.Resources classpath(ClassLoader loader)",
+      "contract": "Read resources from a class loader without extracting files.\nloader: Class loader containing the application resources.\nReturns: Provider that reads application resources from the class loader."
+    },
+    {
+      "name": "public Dispatcher dispatcher()",
+      "contract": "Schedules work on the application thread."
+    },
+    {
+      "name": "public Desktop desktop()",
+      "contract": "Access to the platform's URI and storage-item handlers."
+    },
+    {
+      "name": "public void registerConverter(String name, Function<Object,Object> convert)",
+      "contract": "Registers a converter that pages apply with {Value | name}; a name registers once. Call on the UI thread before the message loop ends.\nname: Converter name used in markup.\nconvert: Function that converts the bound value."
+    },
+    {
+      "name": "public void registerComponent(String tag, Function<Map<String,String>, Object> factory)",
+      "contract": "Registers a model factory for a component tag. Register each tag once on the UI thread before the message loop ends. Tag matching ignores case. The factory receives a case-insensitive map of the initial attributes.\ntag: Component tag used in markup.\nfactory: Creates a model for the component instance."
+    },
+    {
+      "name": "public void changed(Object obj, String name)",
+      "contract": "Invalidate a bound property from any thread. An empty name covers all properties or collection items.\nobj: Model whose bindings may have changed.\nname: Name of the property exposed to bindings."
+    },
+    {
+      "name": "public Window openWindow(String page, Object model)",
+      "contract": "Queues creation on the UI thread. waitForOpen observes native creation and reports resource or platform errors after submission.\npage: Resource address of the window's initial document.\nmodel: Root model used by bindings in the page.\nReturns: A handle to the pending window. Wait for opening before using its native state."
+    },
+    {
+      "name": "public Window openWindow(String page, Object model, Window.Options options)",
+      "contract": "Queues creation on the UI thread. waitForOpen observes native creation and reports resource or platform errors after submission.\npage: Resource address of the window's initial document.\nmodel: Root model used by bindings in the page.\noptions: Settings for this request.\nReturns: A handle to the pending window. Wait for opening before using its native state."
+    },
+    {
+      "name": "public Application.Subscription onDiagnostic(Consumer<Diagnostic> handler)",
+      "contract": "Subscribe to diagnostics on the UI thread. The report includes the original exception for a failing Java callback.\nhandler: Callback invoked for this subscription.\nReturns: A subscription that can be closed on the UI thread."
+    },
+    {
+      "name": "public Operation<Desktop.Capabilities> capabilities()",
+      "contract": "Queries currently available services on the UI thread. Cancellation or application shutdown cancels the operation. The snapshot describes this engine only.\nReturns: Completes with availability at the time of the query."
+    },
+    {
+      "name": "public Desktop.Preferences preferences()",
+      "contract": "Read the latest theme and motion settings on the UI thread."
+    },
+    {
+      "name": "public Application.Subscription onPreferencesChanged(Consumer<Desktop.Preferences> handler)",
+      "contract": "Subscribe on the UI thread. Close the subscription there to stop receiving changes.\nhandler: Callback invoked for this subscription.\nReturns: A subscription that can be closed on the UI thread."
+    },
+    {
+      "name": "public Operation<Boolean> requestExit()",
+      "contract": "Requests graceful exit on the UI thread. A veto returns false. Forced shutdown cancels the operation.\nReturns: Completes with true if the exit commits, or false if a window vetoes it."
+    },
+    {
+      "name": "public void quit()",
+      "contract": "Requests that the message loop end, closing all windows. Call on the UI thread before the loop ends; from another thread, use Dispatcher.post. This does not interrupt the current callback or release the application."
+    },
+    {
+      "name": "public void run()",
+      "contract": "Runs until no windows or queued requests remain, quit is requested, or a failure ends the loop, then closes the windows still open."
+    },
+    {
+      "name": "public void close()",
+      "contract": "Ends the message loop if it has not ended and releases the engine; call it on the UI thread before run begins or after it returns."
+    }
+  ],
+  "Application.Resources": [
+    {
+      "name": "@FunctionalInterface public static interface Application.Resources",
+      "contract": "Loads application-relative bytes. Null means missing and an empty array is a valid resource."
+    },
+    {
+      "name": "byte[] load(String path) throws Exception",
+      "contract": "Loads an application-relative resource.\npath: Application-relative resource path.\nReturns: Resource bytes, or null if the resource is absent.\nThrows Exception: If the resource cannot be loaded."
+    }
+  ],
+  "Application.Subscription": [
+    {
+      "name": "@FunctionalInterface public static interface Application.Subscription extends AutoCloseable",
+      "contract": "A subscription removable on the UI thread."
+    },
+    {
+      "name": "void close()",
+      "contract": "Stops subsequent notifications to this handler on the UI thread."
+    }
+  ],
+  "Clipboard": [
+    {
+      "name": "public final class Clipboard extends Object",
+      "contract": "Plain text on the system clipboard associated with an open window. A pending operation is canceled when the window closes or the event loop ends. Cancellation ends the wait with a typed reason."
+    },
+    {
+      "name": "public Operation<String> getText()",
+      "contract": "Reads plain text from the clipboard.\nReturns: Completes with the text, an empty string for empty text, or null if no text format is available."
+    },
+    {
+      "name": "public Operation<Void> setText(String text)",
+      "contract": "Replaces the clipboard contents with plain text.\ntext: Plain text to place on the clipboard, including an empty string.\nReturns: Completes when the clipboard accepts the text."
+    }
+  ],
+  "Command": [
+    {
+      "name": "@FunctionalInterface public interface Command",
+      "contract": "A bound command, optionally gated by its current parameter."
+    },
+    {
+      "name": "void execute(Object parameter, DomEvent event)",
+      "contract": "Run on the UI thread. The event is null for commands without a DOM event.\nparameter: Argument supplied by the command binding.\nevent: Event delivered to the command, or null for a command without an event."
+    },
+    {
+      "name": "default boolean canExecute(Object parameter)",
+      "contract": "Checks whether the command accepts the current parameter.\nparameter: Argument supplied by the command binding.\nReturns: True if the command can execute. The default returns true."
+    }
+  ],
+  "Desktop.Capabilities": [
+    {
+      "name": "public static record Desktop.Capabilities(Set<Desktop.Capability> available, boolean canDisableOverwriteConfirmation) extends Record",
+      "contract": "Availability at query time. The platform can change before a subsequent operation.\navailable: Services reported available by the platform.\ncanDisableOverwriteConfirmation: Whether the save picker can omit its overwrite prompt."
+    },
+    {
+      "name": "public Set<Desktop.Capability> available()",
+      "contract": "Services reported available by the platform."
+    },
+    {
+      "name": "public boolean canDisableOverwriteConfirmation()",
+      "contract": "Whether the save picker can omit its overwrite prompt."
+    }
+  ],
+  "Desktop.Capability": [
+    {
+      "name": "public static enum Desktop.Capability extends Enum<Desktop.Capability>",
+      "contract": "A service or preference that the application can query for availability."
+    },
+    {
+      "name": "public static final Desktop.Capability OPEN_FILE",
+      "contract": "Choose a single file."
+    },
+    {
+      "name": "public static final Desktop.Capability OPEN_FILES",
+      "contract": "Choose multiple files."
+    },
+    {
+      "name": "public static final Desktop.Capability OPEN_FOLDER",
+      "contract": "Choose a single folder."
+    },
+    {
+      "name": "public static final Desktop.Capability OPEN_FOLDERS",
+      "contract": "Choose multiple folders."
+    },
+    {
+      "name": "public static final Desktop.Capability SAVE_FILE",
+      "contract": "Choose a file destination."
+    },
+    {
+      "name": "public static final Desktop.Capability MESSAGE_DIALOG",
+      "contract": "Show a window-owned message."
+    },
+    {
+      "name": "public static final Desktop.Capability READ_STORAGE",
+      "contract": "Open a selected file for reading."
+    },
+    {
+      "name": "public static final Desktop.Capability WRITE_STORAGE",
+      "contract": "Open a selected file for writing."
+    },
+    {
+      "name": "public static final Desktop.Capability OPEN_URI",
+      "contract": "Launch a URI in its registered handler."
+    },
+    {
+      "name": "public static final Desktop.Capability OPEN_ITEM",
+      "contract": "Open a selected item with its registered handler."
+    },
+    {
+      "name": "public static final Desktop.Capability REVEAL_ITEM",
+      "contract": "Show an item in its file manager."
+    },
+    {
+      "name": "public static final Desktop.Capability CLIPBOARD_TEXT",
+      "contract": "Read or replace plain text on the clipboard."
+    },
+    {
+      "name": "public static final Desktop.Capability THEME",
+      "contract": "Read the platform color scheme."
+    },
+    {
+      "name": "public static final Desktop.Capability REDUCED_MOTION",
+      "contract": "Read the platform preference for reduced motion."
+    }
+  ],
+  "Desktop": [
+    {
+      "name": "public final class Desktop extends Object",
+      "contract": "Desktop actions submitted on the application thread. A successful launch means the system accepted the target. Cancellation cannot undo an accepted external launch."
+    },
+    {
+      "name": "public Operation<Void> openUri(String uri)",
+      "contract": "Asks the platform to open a URI with its registered handler. The URI must use HTTP, HTTPS or mailto.\nuri: Absolute URI to pass to the platform.\nReturns: Completes when the platform accepts the launch request."
+    },
+    {
+      "name": "public Operation<Void> openItem(StorageItem item)",
+      "contract": "Asks the platform to open the selected storage item.\nitem: Storage item to open or reveal.\nReturns: Completes when the platform accepts the request to open the item."
+    },
+    {
+      "name": "public Operation<Desktop.RevealResult> reveal(StorageItem item)",
+      "contract": "Asks the file manager to show the selected storage item.\nitem: Storage item to open or reveal.\nReturns: Completes with the action accepted by the file manager."
+    }
+  ],
+  "Desktop.Preferences": [
+    {
+      "name": "public static record Desktop.Preferences(Desktop.Theme theme, Boolean reducedMotion) extends Record",
+      "contract": "Platform preferences observed together.\ntheme: Color scheme reported by the platform.\nreducedMotion: True if reduced motion is requested, false if disabled, or null if unknown."
+    },
+    {
+      "name": "public Desktop.Theme theme()",
+      "contract": "Color scheme reported by the platform."
+    },
+    {
+      "name": "public Boolean reducedMotion()",
+      "contract": "True if reduced motion is requested, false if disabled, or null if unknown."
+    }
+  ],
+  "Desktop.RevealResult": [
+    {
+      "name": "public static enum Desktop.RevealResult extends Enum<Desktop.RevealResult>",
+      "contract": "Action accepted by the file manager."
+    },
+    {
+      "name": "public static final Desktop.RevealResult SELECTION_REQUESTED",
+      "contract": "The file manager accepted a request to select the item."
+    },
+    {
+      "name": "public static final Desktop.RevealResult CONTAINER_OPENED",
+      "contract": "The file manager opened the containing folder."
+    }
+  ],
+  "Desktop.Theme": [
+    {
+      "name": "public static enum Desktop.Theme extends Enum<Desktop.Theme>",
+      "contract": "Color scheme reported by the platform."
+    },
+    {
+      "name": "public static final Desktop.Theme UNSPECIFIED",
+      "contract": "The platform supplied no known theme."
+    },
+    {
+      "name": "public static final Desktop.Theme LIGHT",
+      "contract": "The platform prefers a light color scheme."
+    },
+    {
+      "name": "public static final Desktop.Theme DARK",
+      "contract": "The platform prefers a dark color scheme."
+    }
+  ],
+  "Diagnostic.Code": [
+    {
+      "name": "public static enum Diagnostic.Code extends Enum<Diagnostic.Code>",
+      "contract": "Category assigned to a diagnostic."
+    },
+    {
+      "name": "public static final Diagnostic.Code INVALID_MARKUP",
+      "contract": "The document contains invalid markup."
+    },
+    {
+      "name": "public static final Diagnostic.Code MISSING_PROPERTY",
+      "contract": "A binding names a property that the model does not expose."
+    },
+    {
+      "name": "public static final Diagnostic.Code BINDING_READ_FAILED",
+      "contract": "Reading a bound value failed."
+    },
+    {
+      "name": "public static final Diagnostic.Code BINDING_WRITE_FAILED",
+      "contract": "Writing a bound value failed."
+    },
+    {
+      "name": "public static final Diagnostic.Code CONVERSION_FAILED",
+      "contract": "Converting a bound value failed."
+    },
+    {
+      "name": "public static final Diagnostic.Code RESOURCE_MISSING",
+      "contract": "The requested resource was absent."
+    },
+    {
+      "name": "public static final Diagnostic.Code RESOURCE_FAILED",
+      "contract": "The resource provider reported an error."
+    },
+    {
+      "name": "public static final Diagnostic.Code COMMAND_FAILED",
+      "contract": "A command failed during evaluation or execution."
+    },
+    {
+      "name": "public static final Diagnostic.Code PLATFORM_UNAVAILABLE",
+      "contract": "The requested platform service is unavailable."
+    },
+    {
+      "name": "public static final Diagnostic.Code PLATFORM_FAILED",
+      "contract": "The platform service reported a failure."
+    },
+    {
+      "name": "public static final Diagnostic.Code INVALID_OPERATION",
+      "contract": "The operation is invalid in the current context."
+    },
+    {
+      "name": "public static final Diagnostic.Code WRONG_THREAD",
+      "contract": "The caller used a thread-affine operation from another thread."
+    },
+    {
+      "name": "public static final Diagnostic.Code INTERNAL_FAILURE",
+      "contract": "The engine encountered an internal error."
+    }
+  ],
+  "Diagnostic": [
+    {
+      "name": "public record Diagnostic(Diagnostic.Code code, Diagnostic.Severity severity, String message, String resourceUri, String componentUri, String bindingExpression, String propertyPath, Long windowId, Long operationId, Long nativeError, Throwable exception) extends Record",
+      "contract": "An owned diagnostic snapshot. The exception field preserves host exception details when available.\ncode: Category of the reported condition.\nseverity: Importance of the diagnostic.\nmessage: Human-readable description.\nresourceUri: Address of the resource being processed, if known.\ncomponentUri: Address of the component definition, if known.\nbindingExpression: Markup expression associated with the diagnostic, if known.\npropertyPath: Model property involved, if known.\nwindowId: Associated window identifier, if known.\noperationId: Associated operation identifier, if known.\nnativeError: Platform error number, if supplied.\nexception: Original Java exception, when available."
+    },
+    {
+      "name": "public Diagnostic.Code code()",
+      "contract": "Category of the reported condition."
+    },
+    {
+      "name": "public Diagnostic.Severity severity()",
+      "contract": "Importance of the diagnostic."
+    },
+    {
+      "name": "public String message()",
+      "contract": "Human-readable description."
+    },
+    {
+      "name": "public String resourceUri()",
+      "contract": "Address of the resource being processed, if known."
+    },
+    {
+      "name": "public String componentUri()",
+      "contract": "Address of the component definition, if known."
+    },
+    {
+      "name": "public String bindingExpression()",
+      "contract": "Markup expression associated with the diagnostic, if known."
+    },
+    {
+      "name": "public String propertyPath()",
+      "contract": "Model property involved, if known."
+    },
+    {
+      "name": "public Long windowId()",
+      "contract": "Associated window identifier, if known."
+    },
+    {
+      "name": "public Long operationId()",
+      "contract": "Associated operation identifier, if known."
+    },
+    {
+      "name": "public Long nativeError()",
+      "contract": "Platform error number, if supplied."
+    },
+    {
+      "name": "public Throwable exception()",
+      "contract": "Original Java exception, when available."
+    }
+  ],
+  "Diagnostic.Severity": [
+    {
+      "name": "public static enum Diagnostic.Severity extends Enum<Diagnostic.Severity>",
+      "contract": "Importance assigned to a diagnostic."
+    },
+    {
+      "name": "public static final Diagnostic.Severity INFORMATION",
+      "contract": "An informational message."
+    },
+    {
+      "name": "public static final Diagnostic.Severity WARNING",
+      "contract": "A condition that may require attention."
+    },
+    {
+      "name": "public static final Diagnostic.Severity ERROR",
+      "contract": "An operation failed."
+    }
+  ],
+  "Dialogs.Buttons": [
+    {
+      "name": "public static enum Dialogs.Buttons extends Enum<Dialogs.Buttons>",
+      "contract": "Button combinations supported by a message dialog."
+    },
+    {
+      "name": "public static final Dialogs.Buttons OK",
+      "contract": "The OK button."
+    },
+    {
+      "name": "public static final Dialogs.Buttons OK_CANCEL",
+      "contract": "Offers OK and Cancel."
+    },
+    {
+      "name": "public static final Dialogs.Buttons YES_NO",
+      "contract": "Offers Yes and No."
+    },
+    {
+      "name": "public static final Dialogs.Buttons YES_NO_CANCEL",
+      "contract": "Offers Yes, No and Cancel."
+    }
+  ],
+  "Dialogs.Choice": [
+    {
+      "name": "public static enum Dialogs.Choice extends Enum<Dialogs.Choice>",
+      "contract": "Choice returned by a message dialog."
+    },
+    {
+      "name": "public static final Dialogs.Choice OK",
+      "contract": "The OK button."
+    },
+    {
+      "name": "public static final Dialogs.Choice CANCEL",
+      "contract": "The user chose Cancel or dismissed a dialog that permits cancellation."
+    },
+    {
+      "name": "public static final Dialogs.Choice YES",
+      "contract": "The user chose Yes."
+    },
+    {
+      "name": "public static final Dialogs.Choice NO",
+      "contract": "The user chose No."
+    }
+  ],
+  "Dialogs.FileFilter": [
+    {
+      "name": "public static record Dialogs.FileFilter(String name, List<String> extensions, List<String> mimeTypes) extends Record",
+      "contract": "Extensions are written without dots. Selection filters describe the picker UI.\nname: Label displayed for this file type.\nextensions: Filename extensions offered by this filter.\nmimeTypes: Media types used to select matching files."
+    },
+    {
+      "name": "public String name()",
+      "contract": "Label displayed for this file type."
+    },
+    {
+      "name": "public List<String> extensions()",
+      "contract": "Filename extensions offered by this filter."
+    },
+    {
+      "name": "public List<String> mimeTypes()",
+      "contract": "Media types used to select matching files."
+    }
+  ],
+  "Dialogs": [
+    {
+      "name": "public final class Dialogs extends Object",
+      "contract": "Submit on the UI thread of the open owner. Requests share a FIFO queue per owner. Cancellation, owner closure and application shutdown cancel accepted requests."
+    },
+    {
+      "name": "public Operation<Dialogs.Choice> showMessage(String title, String message, Dialogs.Buttons buttons, Dialogs.Choice defaultButton)",
+      "contract": "Queues a message on this owner's UI thread. Closing its owner or canceling the request cancels the operation. Clicking Cancel returns the Cancel choice.\ntitle: Caption displayed by the platform.\nmessage: Text displayed by the message dialog.\nbuttons: Buttons offered by the message dialog.\ndefaultButton: Button selected by default, or null for the platform default.\nReturns: Completes with the choice made in the dialog."
+    },
+    {
+      "name": "public Operation<List<StorageItem>> openFiles(Dialogs.Options options)",
+      "contract": "Opens the owner's file picker.\noptions: Settings for this request.\nReturns: Completes with the selected files, or an empty list on user dismissal. Close each returned item."
+    },
+    {
+      "name": "public Operation<List<StorageItem>> openFolders(Dialogs.Options options)",
+      "contract": "Opens the owner's folder picker.\noptions: Settings for this request.\nReturns: Completes with the selected folders, or an empty list on user dismissal. Close each returned item."
+    },
+    {
+      "name": "public Operation<StorageItem> saveFile(Dialogs.Options options)",
+      "contract": "Chooses a save destination. Selecting a file leaves its contents unchanged.\noptions: Settings for this request.\nReturns: Completes with the selected destination, or null on user dismissal. Close the returned item."
+    }
+  ],
+  "Dialogs.Options": [
+    {
+      "name": "public static final class Dialogs.Options extends Object",
+      "contract": "File and folder picker settings. The runtime copies values at submission."
+    },
+    {
+      "name": "public String title",
+      "contract": "Caption displayed by the picker."
+    },
+    {
+      "name": "public String filename",
+      "contract": "Suggested save filename without a directory."
+    },
+    {
+      "name": "public String extension",
+      "contract": "Default save extension without a leading dot."
+    },
+    {
+      "name": "public boolean multiple",
+      "contract": "Permit more than one selection in an open picker."
+    },
+    {
+      "name": "public boolean confirmOverwrite",
+      "contract": "Ask before overwriting an existing destination."
+    },
+    {
+      "name": "public StorageItem startFolder",
+      "contract": "Initial folder from a live picker grant, or null to use the platform default."
+    },
+    {
+      "name": "public List<Dialogs.FileFilter> filters",
+      "contract": "File types offered in the open or save picker."
+    },
+    {
+      "name": "public Options()",
+      "contract": "Create picker options with their default values."
+    }
+  ],
+  "Dispatcher": [
+    {
+      "name": "public final class Dispatcher extends Object",
+      "contract": "Runs work on the application's UI thread."
+    },
+    {
+      "name": "public boolean checkAccess()",
+      "contract": "Checks whether the caller is on the application's UI thread.\nReturns: True if the calling thread owns the application."
+    },
+    {
+      "name": "public void verifyAccess()",
+      "contract": "Checks that the caller is on the application's UI thread.\nThrows DomleafException: The calling thread is not the UI thread."
+    },
+    {
+      "name": "public boolean post(Runnable action)",
+      "contract": "Queues work from any thread. Accepted work still in the queue can be discarded at shutdown.\naction: Work to run on the UI thread.\nReturns: True if the application accepted the callback."
+    },
+    {
+      "name": "public <T> Operation<T> invoke(Supplier<T> action)",
+      "contract": "Queues the callback on the UI thread. Its result or exception completes the operation. Cancellation does not interrupt user code that has started.\nType parameter T: Type of the callback result.\naction: Function to invoke on the UI thread.\nReturns: Completes with the callback's result, or faults if the callback throws."
+    }
+  ],
+  "Document": [
+    {
+      "name": "public final class Document extends Object",
+      "contract": "DOM access on the UI thread during an event or updateDom callback. The document and its nodes expire when that callback returns. Queries return snapshots; new nodes do not compile bindings. Imperative changes do not write the model and may be overwritten by a binding refresh."
+    },
+    {
+      "name": "public Node querySelector(String selector)",
+      "contract": "Finds the first match for a CSS selector.\nselector: CSS selector to match.\nReturns: The first matching node, or null if there is no match."
+    },
+    {
+      "name": "public List<Node> querySelectorAll(String selector)",
+      "contract": "Collects matches for a CSS selector in document order.\nselector: CSS selector to match.\nReturns: A snapshot of the matching handles, empty when there are no matches."
+    },
+    {
+      "name": "public Node createElement(String tag)",
+      "contract": "Creates a detached element. Insert it before the callback returns to keep it.\ntag: HTML tag name.\nReturns: The detached element in this document."
+    },
+    {
+      "name": "public Node createText(String text)",
+      "contract": "Creates a detached text node. Insert it before the callback returns to keep it.\ntext: Literal text for the new node.\nReturns: The detached text node in this document."
+    },
+    {
+      "name": "public void clearFocus()",
+      "contract": "Clears keyboard focus in the document."
+    },
+    {
+      "name": "public Document.Point scrollPosition()",
+      "contract": "Current scroll offset in CSS pixels."
+    },
+    {
+      "name": "public void scrollTo(double x, double y)",
+      "contract": "Sets the horizontal and vertical scroll offsets in CSS pixels.\nx: Horizontal scroll offset in CSS pixels.\ny: Vertical scroll offset in CSS pixels."
+    }
+  ],
+  "Document.Point": [
+    {
+      "name": "public static record Document.Point(double x, double y) extends Record",
+      "contract": "A position in CSS pixels.\nx: Horizontal coordinate in CSS pixels.\ny: Vertical coordinate in CSS pixels."
+    },
+    {
+      "name": "public double x()",
+      "contract": "Horizontal coordinate in CSS pixels."
+    },
+    {
+      "name": "public double y()",
+      "contract": "Vertical coordinate in CSS pixels."
+    }
+  ],
+  "Document.Rect": [
+    {
+      "name": "public static record Document.Rect(double x, double y, double width, double height) extends Record",
+      "contract": "A rectangle in CSS pixels.\nx: Horizontal coordinate in CSS pixels.\ny: Vertical coordinate in CSS pixels.\nwidth: Horizontal extent in CSS pixels.\nheight: Vertical extent in CSS pixels."
+    },
+    {
+      "name": "public double x()",
+      "contract": "Horizontal coordinate in CSS pixels."
+    },
+    {
+      "name": "public double y()",
+      "contract": "Vertical coordinate in CSS pixels."
+    },
+    {
+      "name": "public double width()",
+      "contract": "Horizontal extent in CSS pixels."
+    },
+    {
+      "name": "public double height()",
+      "contract": "Vertical extent in CSS pixels."
+    }
+  ],
+  "DomEvent.DeltaMode": [
+    {
+      "name": "public static enum DomEvent.DeltaMode extends Enum<DomEvent.DeltaMode>",
+      "contract": "Units for wheel deltas."
+    },
+    {
+      "name": "public static final DomEvent.DeltaMode PIXELS",
+      "contract": "Wheel deltas are measured in pixels."
+    },
+    {
+      "name": "public static final DomEvent.DeltaMode LINES",
+      "contract": "Wheel deltas are measured in lines."
+    }
+  ],
+  "DomEvent": [
+    {
+      "name": "public final class DomEvent extends Object",
+      "contract": "A copied event snapshot. Document and nodes are usable only on the UI thread during the handler. Coordinates are CSS pixels; unrelated fields are empty or zero."
+    },
+    {
+      "name": "public final Document document",
+      "contract": "Document available for the duration of the handler."
+    },
+    {
+      "name": "public final String type",
+      "contract": "DOM event name."
+    },
+    {
+      "name": "public final String key",
+      "contract": "Logical key value."
+    },
+    {
+      "name": "public final String code",
+      "contract": "Physical key code."
+    },
+    {
+      "name": "public final String text",
+      "contract": "Text supplied by the input event."
+    },
+    {
+      "name": "public final String value",
+      "contract": "Value reported by the event."
+    },
+    {
+      "name": "public final Node target",
+      "contract": "Original event target, if present."
+    },
+    {
+      "name": "public final Node currentTarget",
+      "contract": "Node whose handler is running, if present."
+    },
+    {
+      "name": "public final long pointerId",
+      "contract": "Identifier of the pointer that produced the event."
+    },
+    {
+      "name": "public final Set<DomEvent.Modifier> modifiers",
+      "contract": "Modifier and lock states at dispatch."
+    },
+    {
+      "name": "public final int location",
+      "contract": "Keyboard location, distinguishing left, right and keypad keys where available."
+    },
+    {
+      "name": "public final DomEvent.PointerType pointerType",
+      "contract": "Device category reported for a pointer event."
+    },
+    {
+      "name": "public final int buttons",
+      "contract": "Bit mask of pressed pointer buttons."
+    },
+    {
+      "name": "public final DomEvent.DeltaMode deltaMode",
+      "contract": "Units used for wheel deltas."
+    },
+    {
+      "name": "public final int button",
+      "contract": "Button associated with this event."
+    },
+    {
+      "name": "public final double clientX",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the viewport."
+    },
+    {
+      "name": "public final double clientY",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the viewport."
+    },
+    {
+      "name": "public final double pageX",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the page."
+    },
+    {
+      "name": "public final double pageY",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the page."
+    },
+    {
+      "name": "public final double screenX",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the screen."
+    },
+    {
+      "name": "public final double screenY",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the screen."
+    },
+    {
+      "name": "public final double offsetX",
+      "contract": "Horizontal pointer coordinate in CSS pixels relative to the target."
+    },
+    {
+      "name": "public final double offsetY",
+      "contract": "Vertical pointer coordinate in CSS pixels relative to the target."
+    },
+    {
+      "name": "public final double deltaX",
+      "contract": "Horizontal wheel movement in the units given by deltaMode."
+    },
+    {
+      "name": "public final double deltaY",
+      "contract": "Vertical wheel movement in the units given by deltaMode."
+    },
+    {
+      "name": "public final double pressure",
+      "contract": "Normalized pointer pressure."
+    },
+    {
+      "name": "public final double tangentialPressure",
+      "contract": "Normalized tangential pointer pressure."
+    },
+    {
+      "name": "public final double tiltX",
+      "contract": "Pen tilt about the horizontal axis in degrees."
+    },
+    {
+      "name": "public final double tiltY",
+      "contract": "Pen tilt about the vertical axis in degrees."
+    },
+    {
+      "name": "public final double twist",
+      "contract": "Rotation about the pen axis in degrees."
+    },
+    {
+      "name": "public final double altitude",
+      "contract": "Pen altitude angle in radians."
+    },
+    {
+      "name": "public final double azimuth",
+      "contract": "Pen azimuth angle in radians."
+    },
+    {
+      "name": "public final boolean cancelable",
+      "contract": "Whether a handler can suppress the default action."
+    },
+    {
+      "name": "public final boolean repeat",
+      "contract": "Whether this key event is a repeat."
+    },
+    {
+      "name": "public final boolean isComposing",
+      "contract": "Whether the event occurred during text composition."
+    },
+    {
+      "name": "public final boolean isPrimary",
+      "contract": "Whether this is the primary pointer for its device type."
+    },
+    {
+      "name": "public boolean defaultPrevented()",
+      "contract": "Whether the default action has been suppressed."
+    },
+    {
+      "name": "public void preventDefault()",
+      "contract": "Prevents a cancelable event's default action. Has no effect for noncancelable events.\nThrows DomleafException: The handler has returned or this is not the UI thread."
+    }
+  ],
+  "DomEvent.Modifier": [
+    {
+      "name": "public static enum DomEvent.Modifier extends Enum<DomEvent.Modifier>",
+      "contract": "Modifier keys and lock states recorded for the event."
+    },
+    {
+      "name": "public static final DomEvent.Modifier SHIFT",
+      "contract": "The Shift key is active."
+    },
+    {
+      "name": "public static final DomEvent.Modifier CONTROL",
+      "contract": "The Control key is active."
+    },
+    {
+      "name": "public static final DomEvent.Modifier ALT",
+      "contract": "The Alt key is active."
+    },
+    {
+      "name": "public static final DomEvent.Modifier META",
+      "contract": "The platform Meta key is active."
+    },
+    {
+      "name": "public static final DomEvent.Modifier CAPS_LOCK",
+      "contract": "Caps Lock is on."
+    },
+    {
+      "name": "public static final DomEvent.Modifier NUM_LOCK",
+      "contract": "Num Lock is on."
+    },
+    {
+      "name": "public static final DomEvent.Modifier ALT_GRAPH",
+      "contract": "The Alt Graph modifier is active."
+    }
+  ],
+  "DomEvent.PointerType": [
+    {
+      "name": "public static enum DomEvent.PointerType extends Enum<DomEvent.PointerType>",
+      "contract": "Device category reported for a pointer event."
+    },
+    {
+      "name": "public static final DomEvent.PointerType NONE",
+      "contract": "No value is set."
+    },
+    {
+      "name": "public static final DomEvent.PointerType MOUSE",
+      "contract": "Input from a mouse."
+    },
+    {
+      "name": "public static final DomEvent.PointerType PEN",
+      "contract": "Input from a pen."
+    },
+    {
+      "name": "public static final DomEvent.PointerType TOUCH",
+      "contract": "Input from a touch surface."
+    }
+  ],
+  "DomleafException": [
+    {
+      "name": "public final class DomleafException extends RuntimeException",
+      "contract": "The engine refused or failed a call."
+    },
+    {
+      "name": "public DomleafException(ErrorCode code, String message)",
+      "contract": "Keep the supplied SDK failure category, message and optional native error number.\ncode: SDK category for the failure.\nmessage: Human-readable description."
+    },
+    {
+      "name": "public DomleafException(ErrorCode code, String message, Long nativeError)",
+      "contract": "Keep the supplied SDK failure category, message and optional native error number.\ncode: SDK category for the failure.\nmessage: Human-readable description.\nnativeError: The backend's original error number, when supplied by the platform."
+    },
+    {
+      "name": "public ErrorCode code()",
+      "contract": "SDK category for the failure."
+    },
+    {
+      "name": "public Long nativeError()",
+      "contract": "The backend's original error number, when supplied by the platform."
+    }
+  ],
+  "ErrorCode": [
+    {
+      "name": "public enum ErrorCode extends Enum<ErrorCode>",
+      "contract": "Identifies an SDK failure independently of the platform's native error number."
+    },
+    {
+      "name": "public static final ErrorCode INVALID_ARGUMENT",
+      "contract": "An argument is outside the operation's contract."
+    },
+    {
+      "name": "public static final ErrorCode WRONG_THREAD",
+      "contract": "The caller used a thread-affine operation from another thread."
+    },
+    {
+      "name": "public static final ErrorCode INVALID_STATE",
+      "contract": "The operation is unavailable in the current state."
+    },
+    {
+      "name": "public static final ErrorCode DISPOSED",
+      "contract": "The resource has been released."
+    },
+    {
+      "name": "public static final ErrorCode UNSUPPORTED",
+      "contract": "The requested operation is unavailable."
+    },
+    {
+      "name": "public static final ErrorCode UNSUPPORTED_OPTION",
+      "contract": "The platform cannot honor a requested option."
+    },
+    {
+      "name": "public static final ErrorCode ACCESS_DENIED",
+      "contract": "The provider denied access."
+    },
+    {
+      "name": "public static final ErrorCode NOT_FOUND",
+      "contract": "The requested resource does not exist."
+    },
+    {
+      "name": "public static final ErrorCode ALREADY_EXISTS",
+      "contract": "The operation required a new item, but an item already exists."
+    },
+    {
+      "name": "public static final ErrorCode IO_FAILURE",
+      "contract": "A stream or storage operation failed."
+    },
+    {
+      "name": "public static final ErrorCode PLATFORM_FAILURE",
+      "contract": "A platform call failed."
+    },
+    {
+      "name": "public static final ErrorCode ABI_MISMATCH",
+      "contract": "The loaded native library implements an incompatible ABI."
+    },
+    {
+      "name": "public static final ErrorCode INTERNAL_FAILURE",
+      "contract": "The engine encountered an internal error."
+    }
+  ],
+  "Model": [
+    {
+      "name": "public abstract class Model extends Object",
+      "contract": "A model exposes named properties to markup and notifies bound views after mutations."
+    },
+    {
+      "name": "public Model()",
+      "contract": "Initialize a model before exposing it to a view."
+    },
+    {
+      "name": "public abstract Object read(String name)",
+      "contract": "Read a named property as a scalar, command, list, model or null. Throw NoSuchElementException for an unknown name.\nname: Name of the property exposed to bindings.\nReturns: The property value."
+    },
+    {
+      "name": "public void write(String name, Object value)",
+      "contract": "Assign a bound value. Integers arrive as Long and real numbers as Double. Validate before mutation and call changed after success.\nname: Name of the property exposed to bindings.\nvalue: Value supplied by the caller."
+    },
+    {
+      "name": "protected static boolean asBoolean(Object value)",
+      "contract": "Accept a bound boolean or the case-insensitive text true or false.\nvalue: Value supplied by the caller.\nReturns: The converted boolean value."
+    },
+    {
+      "name": "protected static long asLong(Object value)",
+      "contract": "Accept a signed integer, an integral real in range, or signed decimal text.\nvalue: Value supplied by the caller.\nReturns: The converted signed integer."
+    },
+    {
+      "name": "protected final void changed(String name)",
+      "contract": "Notify after changing a property. An empty name invalidates the entire model.\nname: Name of the property exposed to bindings."
+    }
+  ],
+  "Node": [
+    {
+      "name": "public final class Node extends Object",
+      "contract": "An element or text node borrowed from a Document callback. Deleted nodes cannot be used. Attribute operations require an element; invalid selectors and tree operations throw DomleafException."
+    },
+    {
+      "name": "public boolean equals(Object value)",
+      "contract": "Compares document and node identity.\nvalue: Object to compare with this node.\nReturns: True if the handles identify the same node in the same document."
+    },
+    {
+      "name": "public int hashCode()",
+      "contract": "Computes a hash from document and node identity.\nReturns: A hash suitable for collections that compare nodes by identity."
+    },
+    {
+      "name": "public String tag()",
+      "contract": "The element tag, or an empty string for a text node."
+    },
+    {
+      "name": "public String text()",
+      "contract": "Text content of this node."
+    },
+    {
+      "name": "public void setText(String value)",
+      "contract": "Replace the contents of this node with text.\nvalue: Value supplied by the caller."
+    },
+    {
+      "name": "public String getAttribute(String name)",
+      "contract": "Reads an attribute by name.\nname: Attribute name.\nReturns: The attribute text, or null if the attribute is absent."
+    },
+    {
+      "name": "public void setAttribute(String name, String value)",
+      "contract": "Sets or replaces an attribute.\nname: Attribute name.\nvalue: Value to assign."
+    },
+    {
+      "name": "public void removeAttribute(String name)",
+      "contract": "Removes the named attribute if present.\nname: Attribute name."
+    },
+    {
+      "name": "public Node parent()",
+      "contract": "Parent node, or null if the node has no parent."
+    },
+    {
+      "name": "public List<Node> children()",
+      "contract": "Snapshot of the node's children in document order."
+    },
+    {
+      "name": "public Node querySelector(String selector)",
+      "contract": "Finds the first match for a CSS selector.\nselector: CSS selector to match.\nReturns: The first matching node, or null if there is no match."
+    },
+    {
+      "name": "public List<Node> querySelectorAll(String selector)",
+      "contract": "Collects matches for a CSS selector in document order.\nselector: CSS selector to match.\nReturns: A snapshot of the matching handles, empty when there are no matches."
+    },
+    {
+      "name": "public void insert(Node child, Node before)",
+      "contract": "Moves a node before another child, or appends it when before is null. All nodes must belong to this callback's document.\nchild: Node to insert into this node.\nbefore: Existing child to insert before, or null to append."
+    },
+    {
+      "name": "public void remove()",
+      "contract": "Removes this node and its subtree from the document."
+    },
+    {
+      "name": "public void focus()",
+      "contract": "Moves keyboard focus to this node if it can receive focus."
+    },
+    {
+      "name": "public Document.Rect bounds()",
+      "contract": "Geometry in CSS pixels from the most recent layout."
+    },
+    {
+      "name": "public Document.Point scrollPosition()",
+      "contract": "Current scroll offset in CSS pixels."
+    },
+    {
+      "name": "public void scrollTo(double x, double y)",
+      "contract": "Sets the horizontal and vertical scroll offsets in CSS pixels.\nx: Horizontal scroll offset in CSS pixels.\ny: Vertical scroll offset in CSS pixels."
+    },
+    {
+      "name": "public void scrollIntoView()",
+      "contract": "Scrolls the containing view to show this node."
+    }
+  ],
+  "ObservableList": [
+    {
+      "name": "public final class ObservableList<E> extends AbstractList<E>",
+      "contract": "A mutable sequence whose edits invalidate bound views. Modify a bound list on its application thread.\nType parameter E: Type of element in the list."
+    },
+    {
+      "name": "public ObservableList()",
+      "contract": "Create an empty observable list."
+    },
+    {
+      "name": "public ObservableList(Collection<? extends E> values)",
+      "contract": "Copy the collection into a new observable list.\nvalues: Initial elements in iteration order."
+    },
+    {
+      "name": "public int size()",
+      "contract": "Number of elements in the list."
+    },
+    {
+      "name": "public E get(int i)",
+      "contract": "Return the element at this zero-based index."
+    },
+    {
+      "name": "public E set(int i, E value)",
+      "contract": "Replace the element and return the previous value. Notify bound views."
+    },
+    {
+      "name": "public void add(int i, E value)",
+      "contract": "Insert the element at this index and notify bound views."
+    },
+    {
+      "name": "public E remove(int i)",
+      "contract": "Remove and return the element at this index. Notify bound views."
+    }
+  ],
+  "Operation.Canceled": [
+    {
+      "name": "public static final class Operation.Canceled extends CancellationException",
+      "contract": "Reports why an SDK operation was canceled."
+    },
+    {
+      "name": "public Operation.Reason reason()",
+      "contract": "Cause of cancellation."
+    }
+  ],
+  "Operation": [
+    {
+      "name": "public final class Operation<T> extends Object",
+      "contract": "An accepted request. Engine completions run on the UI thread, stream completions on an I/O callback thread.\nType parameter T: Type of the successful result."
+    },
+    {
+      "name": "public long id()",
+      "contract": "Identifier reported by the engine or stream. A stream-close notification has no ID."
+    },
+    {
+      "name": "public CompletionStage<T> stage()",
+      "contract": "Observe the terminal result. Avoid blocking the thread that will deliver it.\nReturns: A stage that observes the terminal result."
+    },
+    {
+      "name": "public void requestCancel()",
+      "contract": "Request cancellation from any thread. A completed result remains observable."
+    }
+  ],
+  "Operation.Reason": [
+    {
+      "name": "public static enum Operation.Reason extends Enum<Operation.Reason>",
+      "contract": "Identifies what canceled an operation."
+    },
+    {
+      "name": "public static final Operation.Reason REQUESTED",
+      "contract": "The caller requested cancellation."
+    },
+    {
+      "name": "public static final Operation.Reason OWNER_CLOSED",
+      "contract": "The owning window closed."
+    },
+    {
+      "name": "public static final Operation.Reason APPLICATION_STOPPING",
+      "contract": "The application began shutting down."
+    }
+  ],
+  "StorageItem": [
+    {
+      "name": "public final class StorageItem extends Object implements AutoCloseable",
+      "contract": "A retained picker grant. Metadata is copied at selection time. Close when finished."
+    },
+    {
+      "name": "public String name()",
+      "contract": "Display name supplied by the storage provider."
+    },
+    {
+      "name": "public String uri()",
+      "contract": "Provider address of the selected item."
+    },
+    {
+      "name": "public String localPath()",
+      "contract": "Local filesystem path if available."
+    },
+    {
+      "name": "public boolean isFolder()",
+      "contract": "Whether this grant identifies a folder."
+    },
+    {
+      "name": "public Operation<StorageStream> open(StorageItem.Mode mode)",
+      "contract": "Open a sequential file on the UI thread. The stream can outlive this item and the application.\nmode: How to open the file.\nReturns: Completes with a caller-owned sequential stream."
+    },
+    {
+      "name": "public void close()",
+      "contract": "Release this storage item. Streams already opened from it remain usable."
+    }
+  ],
+  "StorageItem.Mode": [
+    {
+      "name": "public static enum StorageItem.Mode extends Enum<StorageItem.Mode>",
+      "contract": "How to open a sequential file stream."
+    },
+    {
+      "name": "public static final StorageItem.Mode READ",
+      "contract": "Open an existing file for reading."
+    },
+    {
+      "name": "public static final StorageItem.Mode CREATE_NEW",
+      "contract": "Creates a file and fails if it already exists."
+    },
+    {
+      "name": "public static final StorageItem.Mode REPLACE",
+      "contract": "Creates a file or truncates the existing file."
+    },
+    {
+      "name": "public static final StorageItem.Mode APPEND",
+      "contract": "Opens a file for writing at the end, creating it if needed."
+    }
+  ],
+  "StorageStream": [
+    {
+      "name": "public final class StorageStream extends Object implements AutoCloseable",
+      "contract": "Engine-independent file stream. Operations are sequential; cancellation does not undo completed writes."
+    },
+    {
+      "name": "public byte[] read(int count)",
+      "contract": "Read up to count bytes. An empty result for a positive count means EOF.\ncount: Maximum number of bytes to read.\nReturns: The bytes read, empty at end of stream for a positive count."
+    },
+    {
+      "name": "public void write(byte[] data)",
+      "contract": "Write all bytes before returning.\ndata: Bytes to write."
+    },
+    {
+      "name": "public void flush()",
+      "contract": "Flush pending writes before returning."
+    },
+    {
+      "name": "public Operation<byte[]> readAsync(int count)",
+      "contract": "Queue a cancelable sequential read. An empty result for a positive count means EOF.\ncount: Maximum number of bytes to read.\nReturns: Completes with the bytes read, empty at end of stream for a positive count."
+    },
+    {
+      "name": "public Operation<Void> writeAsync(byte[] data)",
+      "contract": "Queue a cancelable write. The native executor copies the input before submission returns.\ndata: Bytes to write.\nReturns: Completes when all bytes have been written."
+    },
+    {
+      "name": "public Operation<Void> flushAsync()",
+      "contract": "Queue a flush behind previously submitted writes.\nReturns: Completes when pending writes have been flushed."
+    },
+    {
+      "name": "public Operation<Void> closeAsync()",
+      "contract": "Request closure without blocking the I/O callback thread. Completes after pending I/O ends.\nReturns: Completes after pending I/O ends."
+    },
+    {
+      "name": "public void close()",
+      "contract": "Begin closing the stream. Use closeAsync to wait for pending I/O."
+    }
+  ],
+  "Window.CloseDecision": [
+    {
+      "name": "public final class Window.CloseDecision extends Object",
+      "contract": "A window's pending close decision. A deferral keeps the decision open after the event handler returns."
+    },
+    {
+      "name": "public void veto()",
+      "contract": "Vetoes this close attempt on the UI thread."
+    },
+    {
+      "name": "public AutoCloseable defer()",
+      "contract": "Acquire on the UI thread during the synchronous event. Complete on any thread.\nReturns: A deferral that completes when closed."
+    }
+  ],
+  "Window": [
+    {
+      "name": "public final class Window extends Object",
+      "contract": "A UI-thread handle to a window. Native size and state are absent before opening. Read-only snapshots remain available after closure."
+    },
+    {
+      "name": "public long id()",
+      "contract": "Identifier assigned to the window by its application."
+    },
+    {
+      "name": "public String page()",
+      "contract": "Resource address of the window's initial document."
+    },
+    {
+      "name": "public Object model()",
+      "contract": "Root model used by bindings in the page."
+    },
+    {
+      "name": "public Window owner()",
+      "contract": "Owning window, or null for an independent window."
+    },
+    {
+      "name": "public String title()",
+      "contract": "Caption displayed by the platform."
+    },
+    {
+      "name": "public Window.Lifecycle lifecycle()",
+      "contract": "The creation and closure state observed on the UI thread."
+    },
+    {
+      "name": "public Window.State state()",
+      "contract": "Observed native presentation, or null before the first snapshot."
+    },
+    {
+      "name": "public Window.Size clientSize()",
+      "contract": "Current client area in CSS pixels, or null before a native size is available."
+    },
+    {
+      "name": "public void setTitle(String title)",
+      "contract": "Request a caption change on the UI thread.\ntitle: New window caption."
+    },
+    {
+      "name": "public void resize(double width, double height)",
+      "contract": "Requests a new size in CSS pixels on the UI thread. clientSize changes after OS confirmation.\nwidth: Requested client width in CSS pixels.\nheight: Requested client height in CSS pixels."
+    },
+    {
+      "name": "public void setState(Window.State value)",
+      "contract": "Requests a state transition on the UI thread. The observed state tracks the OS-confirmed value.\nvalue: Requested presentation of the native window."
+    },
+    {
+      "name": "public Dialogs dialogs()",
+      "contract": "Dialogs owned by this window."
+    },
+    {
+      "name": "public Clipboard clipboard()",
+      "contract": "Access to the system's text clipboard on this window's UI thread."
+    },
+    {
+      "name": "public Application.Subscription onOpened(Runnable fn)",
+      "contract": "Registers a handler for the event raised after the native window opens.\nfn: Callback invoked for this subscription.\nReturns: A subscription that can be closed on the UI thread."
+    },
+    {
+      "name": "public Application.Subscription onClosed(Runnable fn)",
+      "contract": "Registers a handler that runs once after destruction of a window that successfully opened, including force shutdown.\nfn: Callback invoked for this subscription.\nReturns: A subscription that can be closed on the UI thread."
+    },
+    {
+      "name": "public Application.Subscription onClosing(Consumer<Window.CloseDecision> fn)",
+      "contract": "Registers a handler for the event raised on the UI thread to collect the window's close decision.\nfn: Callback invoked for this subscription.\nReturns: A subscription that can be closed on the UI thread."
+    },
+    {
+      "name": "public Application.Subscription onSizeChanged(BiConsumer<Window.Size, Window.Size> fn)",
+      "contract": "Registers a handler for the event raised when the client area changes size. The handler receives the previous and current sizes.\nfn: Callback invoked for this subscription.\nReturns: A subscription that can be closed on the UI thread."
+    },
+    {
+      "name": "public Application.Subscription onStateChanged(BiConsumer<Window.State, Window.State> fn)",
+      "contract": "Registers a handler for the event raised when the native presentation changes. The handler receives the previous and current states.\nfn: Callback invoked for this subscription.\nReturns: A subscription that can be closed on the UI thread."
+    },
+    {
+      "name": "public Operation<Void> waitForOpen()",
+      "contract": "Waits for native opening. This method can be called from another thread.\nReturns: Completes when the native window opens. Canceling the wait leaves the opening request in place."
+    },
+    {
+      "name": "public Operation<Boolean> requestClose()",
+      "contract": "Requests closure on the UI thread. Concurrent requests share the decision. Forced shutdown cancels pending requests.\nReturns: Completes with true if closing commits, or false if an affected window vetoes it."
+    },
+    {
+      "name": "public <T> Operation<T> updateDom(Function<Document,T> action)",
+      "contract": "Runs a function on the UI thread with access to the window's document. Copy any data needed after the callback returns.\nType parameter T: Type of the callback result.\naction: Work to perform while the document is available.\nReturns: Completes with the callback's result, or faults if the callback throws."
+    }
+  ],
+  "Window.Lifecycle": [
+    {
+      "name": "public static enum Window.Lifecycle extends Enum<Window.Lifecycle>",
+      "contract": "Lifecycle of a window handle on its application thread."
+    },
+    {
+      "name": "public static final Window.Lifecycle OPENING",
+      "contract": "The application accepted the request to create the window."
+    },
+    {
+      "name": "public static final Window.Lifecycle OPEN",
+      "contract": "The native window has opened."
+    },
+    {
+      "name": "public static final Window.Lifecycle CLOSE_PENDING",
+      "contract": "A close decision is outstanding."
+    },
+    {
+      "name": "public static final Window.Lifecycle CLOSED",
+      "contract": "The window is closed or its creation was canceled."
+    },
+    {
+      "name": "public static final Window.Lifecycle FAILED",
+      "contract": "The native window could not open."
+    }
+  ],
+  "Window.Options": [
+    {
+      "name": "public static final class Window.Options extends Object",
+      "contract": "Initial settings copied when an application accepts a window. Sizes are CSS pixels. The owner, if specified, must be open in the same application."
+    },
+    {
+      "name": "public String title",
+      "contract": "Caption displayed by the platform."
+    },
+    {
+      "name": "public String iconPath",
+      "contract": "Local icon path, or an empty string for the default."
+    },
+    {
+      "name": "public double width",
+      "contract": "Requested initial client dimensions in CSS pixels."
+    },
+    {
+      "name": "public double height",
+      "contract": "Requested initial client dimensions in CSS pixels."
+    },
+    {
+      "name": "public double minWidth",
+      "contract": "Minimum client dimensions in CSS pixels. Zero leaves that axis unconstrained."
+    },
+    {
+      "name": "public double minHeight",
+      "contract": "Minimum client dimensions in CSS pixels. Zero leaves that axis unconstrained."
+    },
+    {
+      "name": "public boolean customChrome",
+      "contract": "Let the view supply the window frame."
+    },
+    {
+      "name": "public boolean resizable",
+      "contract": "Whether the user can resize the window."
+    },
+    {
+      "name": "public Window.State state",
+      "contract": "Initial presentation requested from Windows."
+    },
+    {
+      "name": "public Window owner",
+      "contract": "Owning window, or null for an independent window."
+    },
+    {
+      "name": "public Options()",
+      "contract": "Create options for a resizable window with the default platform frame."
+    }
+  ],
+  "Window.Size": [
+    {
+      "name": "public static record Window.Size(double width, double height) extends Record",
+      "contract": "A width and height in CSS pixels.\nwidth: Horizontal extent in CSS pixels.\nheight: Vertical extent in CSS pixels."
+    },
+    {
+      "name": "public double width()",
+      "contract": "Horizontal extent in CSS pixels."
+    },
+    {
+      "name": "public double height()",
+      "contract": "Vertical extent in CSS pixels."
+    }
+  ],
+  "Window.State": [
+    {
+      "name": "public static enum Window.State extends Enum<Window.State>",
+      "contract": "Presentation of the native window."
+    },
+    {
+      "name": "public static final Window.State NORMAL",
+      "contract": "Displays the window at its restored size."
+    },
+    {
+      "name": "public static final Window.State MINIMIZED",
+      "contract": "Minimizes the window."
+    },
+    {
+      "name": "public static final Window.State MAXIMIZED",
+      "contract": "Expands the window to the available work area."
+    }
+  ]
+}

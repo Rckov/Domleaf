@@ -42,7 +42,7 @@
     },
     {
       "name": "public Task<bool> RequestExitAsync()",
-      "contract": "Requests a graceful exit on the UI thread. Forced shutdown cancels the task.\nReturns: True if the application commits to exiting, or false if a window vetoes the request."
+      "contract": "Requests graceful exit on the UI thread. A veto returns false. Forced shutdown cancels the task.\nReturns: Completes with true if the exit commits, or false if a window vetoes it."
     },
     {
       "name": "public Dispatcher Dispatcher { get; }",
@@ -78,7 +78,7 @@
     },
     {
       "name": "public string? GetAttribute(string name)",
-      "contract": "Looks up an attribute by name. Names are case-insensitive.\nname: Attribute name.\nReturns: The attribute text, or null if the attribute is absent."
+      "contract": "Returns the value of an attribute, or null when the element has none; names ignore case.\nname: Attribute name.\nReturns: The attribute text, or null if the attribute is absent."
     }
   ],
   "Domleaf.Binding.Generated.ModelAccessors": [
@@ -168,7 +168,7 @@
     },
     {
       "name": "Task OpenItemAsync(IStorageItem item, CancellationToken cancellationToken = default(CancellationToken))",
-      "contract": "Asks the platform to open the selected storage item.\nitem: Storage item to open.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes when the platform accepts the request to open the item."
+      "contract": "Asks the platform to open the selected storage item.\nitem: Storage item to open or reveal.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes when the platform accepts the request to open the item."
     },
     {
       "name": "Task<RevealResult> RevealAsync(IStorageItem item, CancellationToken cancellationToken = default(CancellationToken))",
@@ -300,7 +300,7 @@
     },
     {
       "name": "public void Deconstruct(out PlatformTheme Theme, out bool? ReducedMotion)",
-      "contract": "Writes the positional values to the corresponding output parameters."
+      "contract": "Copies the record components to the output parameters in declaration order."
     },
     {
       "name": "public PlatformTheme Theme { get; init; }",
@@ -454,7 +454,7 @@
     },
     {
       "name": "public void Deconstruct(out DiagnosticCode Code, out DiagnosticSeverity Severity, out string Message, out ulong? WindowId, out string? ResourceUri, out string? ComponentUri, out string? BindingExpression, out string? PropertyPath, out ulong? OperationId, out long? NativeErrorCode, out Exception? OriginalException)",
-      "contract": "Writes the positional values to the corresponding output parameters."
+      "contract": "Copies the record components to the output parameters in declaration order."
     },
     {
       "name": "public DiagnosticCode Code { get; init; }",
@@ -1190,7 +1190,7 @@
     },
     {
       "name": "public void Deconstruct(out double X, out double Y)",
-      "contract": "Writes the positional values to the corresponding output parameters."
+      "contract": "Copies the record components to the output parameters in declaration order."
     },
     {
       "name": "public double X { get; init; }",
@@ -1240,7 +1240,7 @@
     },
     {
       "name": "public void Deconstruct(out double X, out double Y, out double Width, out double Height)",
-      "contract": "Writes the positional values to the corresponding output parameters."
+      "contract": "Copies the record components to the output parameters in declaration order."
     },
     {
       "name": "public double X { get; init; }",
@@ -1322,7 +1322,7 @@
     },
     {
       "name": "public void Deconstruct(out double Width, out double Height)",
-      "contract": "Writes the positional values to the corresponding output parameters."
+      "contract": "Copies the record components to the output parameters in declaration order."
     },
     {
       "name": "public double Width { get; init; }",

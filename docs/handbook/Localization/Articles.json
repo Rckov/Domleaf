@@ -1,148 +1,43 @@
 ﻿{
   "first.Title": [
-    "Первое приложение",
-    "Your first application",
-    "第一个应用"
+    "Приложение",
+    "Application",
+    "应用"
   ],
   "first.Description": [
-    "Соберите приложение для Windows и измените заголовок на его HTML-странице.",
-    "Build a Windows app and change the heading on its HTML page.",
-    "构建 Windows 应用并修改 HTML 页面上的标题。"
+    "Как связаны приложение, окно, представление и модель.",
+    "How the application, window, view and model fit together.",
+    "了解应用、窗口、视图和模型之间的关系。"
   ],
-  "first.project.Heading": [
-    "Подготовьте проект",
-    "Prepare the project",
-    "准备项目"
+  "first.host.Heading": [
+    "Запуск приложения",
+    "Starting the application",
+    "启动应用"
   ],
-  "first.project.CSharp": [
-    "Установите .NET 11 SDK для Windows x64. Сохраните архив проекта, распакуйте его и откройте PowerShell в папке с FirstWindow.csproj. Библиотеки Domleaf находятся в папке sdk.",
-    "Install the .NET 11 SDK for Windows x64. Save and extract the project ZIP, then open PowerShell in the folder containing FirstWindow.csproj. The Domleaf libraries are in the sdk folder.",
-    "安装适用于 Windows x64 的 .NET 11 SDK。保存并解压项目压缩包，在 FirstWindow.csproj 所在目录打开 PowerShell。Domleaf 库位于 sdk 目录中。"
+  "first.host.Text": [
+    "Приложение открывает окно и запускает цикл событий. Пока цикл работает, окно обрабатывает ввод.",
+    "The application opens a window and starts the event loop. The loop processes input for the window.",
+    "应用打开窗口并启动事件循环。事件循环负责处理窗口的输入。"
   ],
-  "first.project.Cpp": [
-    "Для Windows x64 понадобятся Visual Studio с рабочей нагрузкой «Разработка классических приложений на C++», Windows SDK, CMake 3.24 или новее и Ninja. Сохраните проект ZIP и распакуйте его. Откройте x64 Developer PowerShell в папке с CMakeLists.txt.",
-    "On Windows x64, install Visual Studio with the Desktop development with C++ workload, the Windows SDK, CMake 3.24 or later, and Ninja. Save and extract the project ZIP. Open an x64 Developer PowerShell in the folder containing CMakeLists.txt.",
-    "在 Windows x64 上安装 Visual Studio，选择“使用 C++ 的桌面开发”工作负载，并安装 Windows SDK、CMake 3.24 或更高版本以及 Ninja。保存并解压项目 ZIP，在 CMakeLists.txt 所在目录打开 x64 开发人员 PowerShell。"
+  "first.model.Heading": [
+    "Где хранится состояние",
+    "Where state lives",
+    "状态存在哪里"
   ],
-  "first.launch.Heading": [
-    "Откройте первое окно",
-    "Open the window",
-    "打开窗口"
+  "first.model.Text": [
+    "Модель Handbook хранит выбранную главу. Когда вы выбираете другую, представление показывает её заголовок и текст.",
+    "The Handbook model stores the selected chapter. When you select another, the view displays its heading and text.",
+    "手册的模型记录当前章节。选择其他章节后，视图会显示相应的标题和正文。"
   ],
-  "first.launch.Text": [
-    "Выполните команды в папке проекта. Откроется окно «First window» с заголовком «My project» на странице.",
-    "Run the commands in the project folder. A window titled “First window” opens with “My project” as the page heading.",
-    "在项目目录中运行以下命令。窗口标题为“First window”，页面上的标题为“My project”。"
+  "first.window.Heading": [
+    "Параметры окна",
+    "Window options",
+    "窗口选项"
   ],
-  "first.change.Heading": [
-    "Измените заголовок страницы",
-    "Change the page heading",
-    "修改页面标题"
-  ],
-  "first.change.CSharp": [
-    "Закройте окно. В Views/MainView.html замените строку с заголовком на строку ниже. Сохраните файл и снова выполните dotnet run -c Release. На странице появится «My workspace». Надпись в рамке окна по-прежнему задаёт Program.cs.",
-    "Close the window. In Views/MainView.html, replace the heading with the line below. Save the file and run dotnet run -c Release again. The page now reads “My workspace”. Program.cs sets the caption in the window frame.",
-    "关闭窗口。在 Views/MainView.html 中将标题替换为下面这一行。保存文件，再次运行 dotnet run -c Release。页面标题将变为“My workspace”。窗口标题栏的文字由 Program.cs 设置。"
-  ],
-  "first.change.Cpp": [
-    "Закройте окно. В Views/MainView.html замените строку с заголовком на строку ниже. Сохраните файл, выполните cmake --build build и запустите .\\build\\FirstWindow.exe. На странице появится «My workspace». Надпись в рамке окна задаёт main.cpp.",
-    "Close the window. In Views/MainView.html, replace the heading with the line below. Save the file, run cmake --build build, then launch .\\build\\FirstWindow.exe. The page now reads “My workspace”. The window caption comes from main.cpp.",
-    "关闭窗口。在 Views/MainView.html 中将标题替换为下面这一行。保存文件，运行 cmake --build build，再启动 .\\build\\FirstWindow.exe。页面标题将变为“My workspace”。窗口标题栏的文字由 main.cpp 设置。"
-  ],
-  "windows.Title": [
-    "Приложение и окна",
-    "Applications and windows",
-    "应用与窗口"
-  ],
-  "windows.Description": [
-    "Задайте размер окна и разберитесь, когда завершается цикл обработки событий.",
-    "Set the initial window size and see when the event loop returns.",
-    "设置窗口的初始大小，了解事件循环何时结束。"
-  ],
-  "windows.window.Heading": [
-    "Открытие окна",
-    "Open a window",
-    "打开窗口"
-  ],
-  "windows.window.Text": [
-    "Запрос на открытие окна указывает начальную HTML-страницу и сразу возвращает объект окна. Цикл событий обрабатывает запрос, а затем ввод пользователя.",
-    "The request specifies the initial HTML page and returns a window object before the window opens. The event loop opens the window and handles user input.",
-    "打开窗口时需指定初始 HTML 页面。调用会先返回窗口对象，随后事件循环打开窗口并处理用户输入。"
-  ],
-  "windows.size.Heading": [
-    "Размер и заголовок",
-    "Size and caption",
-    "大小与标题"
-  ],
-  "windows.size.CSharp": [
-    "Title задаёт заголовок окна, а ClientSize задаёт начальные размеры страницы без рамки. В примере это 560 × 360 CSS-пикселей.",
-    "Title sets the window caption. ClientSize sets the initial size inside the frame, here 560 × 360 CSS pixels.",
-    "Title 设置窗口标题，ClientSize 指定不含边框的初始大小。本例为 560 × 360 CSS 像素。"
-  ],
-  "windows.size.Cpp": [
-    "title задаёт заголовок окна, а client_size задаёт начальные размеры страницы без рамки. В примере это 560 × 360 CSS-пикселей.",
-    "title sets the window caption. client_size sets the initial size inside the frame, here 560 × 360 CSS pixels.",
-    "title 设置窗口标题，client_size 指定不含边框的初始大小。本例为 560 × 360 CSS 像素。"
-  ],
-  "windows.loop.Heading": [
-    "Время жизни приложения",
-    "Application lifetime",
-    "应用生命周期"
-  ],
-  "windows.loop.CSharp": [
-    "Вызовите Run один раз на потоке, где создали Application. Чтобы показать второе окно, вызовите OpenWindow у того же приложения. Когда все окна закроются и в очереди не останется запросов, Run вернёт управление в Main.",
-    "Call Run once on the thread that created Application. To show a second window, call OpenWindow on the same application. When all windows have closed and no requests remain, Run returns to Main.",
-    "在创建 Application 的线程上调用一次 Run。要显示第二个窗口，请在同一个应用上调用 OpenWindow。所有窗口关闭且队列中没有待处理请求时，Run 返回 Main。"
-  ],
-  "windows.loop.Cpp": [
-    "Вызовите run один раз на потоке, где создали Application. Чтобы показать второе окно, вызовите open_window у того же приложения. Когда все окна закроются и в очереди не останется запросов, run вернёт управление в main.",
-    "Call run once on the thread that created Application. To show a second window, call open_window on the same application. When all windows have closed and no requests remain, run returns to main.",
-    "在创建 Application 的线程上调用一次 run。要显示第二个窗口，请在同一个应用上调用 open_window。所有窗口关闭且队列中没有待处理请求时，run 返回 main。"
-  ],
-  "views.Title": [
-    "Представления и стили",
-    "Views and styles",
-    "视图与样式"
-  ],
-  "views.Description": [
-    "Подключите CSS к HTML-странице и включите оба файла в приложение.",
-    "Link a stylesheet to an HTML page and embed both files in the application.",
-    "把样式表链接到 HTML 页面，并将两个文件嵌入应用。"
-  ],
-  "views.page.Heading": [
-    "Страница окна",
-    "The window’s page",
-    "窗口页面"
-  ],
-  "views.page.Text": [
-    "В стартовом проекте окно открывает Views/MainView.html. Ссылка в head указывает на MainView.css в той же папке. Если переместите таблицу стилей, исправьте href относительно HTML-файла.",
-    "The starter window opens Views/MainView.html. The link in head points to MainView.css in the same folder. If you move the stylesheet, update href relative to the HTML file.",
-    "起始项目的窗口打开 Views/MainView.html。head 中的链接指向同一目录下的 MainView.css。移动样式表后，请按 HTML 文件的位置更新 href。"
-  ],
-  "views.style.Heading": [
-    "Стили страницы",
-    "Style the page",
-    "设置页面样式"
-  ],
-  "views.style.Text": [
-    "Стиль body задаёт шрифт, цвет и поля страницы. Чтобы изменить только заголовок, поменяйте font-size в правиле h1. Пересоберите и запустите приложение, чтобы увидеть новый размер.",
-    "The body rule sets the page font, color and margins. To resize only the heading, change font-size in the h1 rule. Rebuild and run the application to see the new size.",
-    "body 规则设置页面字体、颜色和外边距。要单独调整标题大小，请修改 h1 规则中的 font-size。重新生成并运行应用即可看到效果。"
-  ],
-  "views.resource.Heading": [
-    "Встроенные ресурсы",
-    "Embed the resources",
-    "嵌入资源"
-  ],
-  "views.resource.CSharp": [
-    "Правило EmbeddedResource включает HTML и CSS из папки Views в сборку. Domleaf открывает каждый файл по имени LogicalName. Для файлов во вложенной папке добавьте правило с путём к ней.",
-    "The EmbeddedResource rule embeds HTML and CSS files directly inside Views. Domleaf opens each file by its LogicalName. For files in a subfolder, add a rule that includes their path.",
-    "EmbeddedResource 规则将 Views 目录下的 HTML 和 CSS 文件嵌入程序集。Domleaf 通过 LogicalName 打开文件。若文件位于子目录，请添加匹配该路径的规则。"
-  ],
-  "views.resource.Cpp": [
-    "В views.rc перечислены имена и пути встроенных ресурсов. Для новой страницы добавьте записи RCDATA для HTML и его стилей. Добавьте пути в OBJECT_DEPENDS для views.rc в CMakeLists.txt, чтобы последующие изменения попадали в сборку. Адрес начальной страницы начинается с memory:/.",
-    "The views.rc file lists embedded resource names and paths. Add RCDATA entries for a new page and its stylesheets. Include their paths in the OBJECT_DEPENDS list for views.rc in CMakeLists.txt so edits trigger a rebuild. The initial page address starts with memory:/.",
-    "views.rc 列出嵌入资源的名称与路径。添加新页面时，为 HTML 文件及其样式表添加 RCDATA 条目，并将路径加入 CMakeLists.txt 中 views.rc 的 OBJECT_DEPENDS 列表，以便在文件变化时重新生成资源。初始页面地址以 memory:/ 开头。"
+  "first.window.Text": [
+    "Параметры окна задают страницу, заголовок окна и начальный размер клиентской области. У страницы может быть свой заголовок. Если она не загружается, сверьте путь с именем ресурса.",
+    "Window options set the page, window title and initial client size. The page can have its own heading. If it fails to load, check the path against the resource name.",
+    "窗口选项指定页面、窗口标题和客户区的初始大小。页面可以有自己的标题。如果页面加载失败，请核对路径与资源名称。"
   ],
   "binding.Title": [
     "Привязка данных",
@@ -150,49 +45,29 @@
     "数据绑定"
   ],
   "binding.Description": [
-    "Привяжите поле ввода и заголовок к названию проекта. При вводе заголовок будет меняться вместе с полем.",
-    "Bind an input and a heading to the project name. As you type, the heading changes with the input.",
-    "将输入框和标题绑定到项目名称。输入文字时，标题会同步更新。"
+    "Измените название проекта в поле ввода. Заголовок обновится сразу.",
+    "Edit the project name to see the heading change as you type.",
+    "编辑项目名称时，标题会随输入更新。"
   ],
-  "binding.view.Heading": [
-    "Выведите и отредактируйте название",
-    "Display and edit the project name",
-    "显示和编辑项目名称"
+  "binding.context.Heading": [
+    "Разметка",
+    "Markup",
+    "视图标记"
   ],
-  "binding.view.Text": [
-    "Замените содержимое main в Views/MainView.html этим фрагментом. Выражение {Title} выводит название проекта. Атрибут bind:value заполняет поле значением Title и записывает изменения обратно в свойство.",
-    "Replace the contents of main in Views/MainView.html with this fragment. The heading displays {Title}. The bind:value attribute fills the input from Title and writes edits back to the property.",
-    "用以下片段替换 Views/MainView.html 中 main 的内容。标题通过 {Title} 显示项目名称。bind:value 用 Title 的值填充输入框，并将修改写回该属性。"
+  "binding.context.Text": [
+    "Поле записывает введённый текст в ProjectTitle. Заголовок читает то же свойство. Если он пуст, проверьте имя свойства в привязке и контекст данных окна.",
+    "The field writes what you type to ProjectTitle. The heading reads that same property. If the heading is blank, check the property name and the data context.",
+    "输入框将文本写入 ProjectTitle，标题读取同一个属性。如果标题为空，请检查绑定中的属性名和窗口的数据上下文。"
   ],
-  "binding.model.Heading": [
-    "Свойство модели",
-    "Define the property",
-    "定义模型属性"
+  "binding.edit.Heading": [
+    "Модель",
+    "Model",
+    "模型"
   ],
-  "binding.model.CSharp": [
-    "Создайте ProjectModel.cs рядом с Program.cs. Атрибут BindableModel даёт привязкам доступ к публичным свойствам. При изменении Title событие PropertyChanged сообщает представлению, какое свойство перечитать.",
-    "Create ProjectModel.cs beside Program.cs. BindableModel exposes public properties to bindings. When Title changes, PropertyChanged tells the view which property to read again.",
-    "在 Program.cs 所在目录创建 ProjectModel.cs。BindableModel 让绑定可以访问公共属性。Title 变化时，PropertyChanged 会通知视图重新读取该属性。"
-  ],
-  "binding.model.Cpp": [
-    "Поместите ProjectModel.hpp рядом с main.cpp. Имя в define_property должно совпадать с именем в разметке. ObservableModel уведомляет представление об изменениях значения.",
-    "Create ProjectModel.hpp alongside main.cpp. The name in define_property must match the name in the markup. ObservableModel notifies the view when the value changes.",
-    "在 main.cpp 所在目录创建 ProjectModel.hpp。define_property 中的名称必须与标记中的名称一致。值变化时，ObservableModel 会通知视图。"
-  ],
-  "binding.connect.Heading": [
-    "Подключение к окну",
-    "Connect the model to the window",
-    "将模型连接到窗口"
-  ],
-  "binding.connect.CSharp": [
-    "В Program.cs добавьте DataContext в инициализатор WindowOptions сразу после Page. Запустите приложение и измените текст в поле. Заголовок покажет новое значение Title.",
-    "In Program.cs, add DataContext immediately after Page in the WindowOptions initializer. Run the application and edit the field. The heading will show the updated Title.",
-    "在 Program.cs 的 WindowOptions 初始化器中，紧接 Page 添加 DataContext。运行应用并修改输入框中的文字。标题将显示更新后的 Title。"
-  ],
-  "binding.connect.Cpp": [
-    "Подключите ProjectModel.hpp в main.cpp. Добавьте data_context в параметры open_window сразу после page. Запустите приложение и измените текст в поле. Заголовок покажет новое значение Title.",
-    "Include ProjectModel.hpp in main.cpp. Add data_context immediately after page in the open_window options. Run the application and edit the field. The heading will show the updated Title.",
-    "在 main.cpp 中包含 ProjectModel.hpp。在 open_window 的选项中，紧接 page 添加 data_context。运行应用并修改输入框中的文字。标题将显示更新后的 Title。"
+  "binding.edit.Text": [
+    "Путь в привязке отсчитывается от контекста данных окна. Когда модель сообщает об изменении ProjectTitle, заголовок обновляется, даже если название изменили из кода.",
+    "Binding paths start at the window’s data context. When the model reports a change to ProjectTitle, the heading updates even if the change came from code.",
+    "绑定路径从窗口的数据上下文开始。模型发出 ProjectTitle 变更通知后，标题就会更新，即使更改来自代码。"
   ],
   "commands.Title": [
     "Команды",
@@ -200,98 +75,128 @@
     "命令"
   ],
   "commands.Description": [
-    "Добавьте кнопку, которая возвращает проекту исходное название.",
-    "Add a button that restores the original project name.",
-    "添加一个按钮，用于恢复原来的项目名称。"
+    "Измените название проекта и верните исходное одной командой.",
+    "Edit the project name, then use a command to restore it.",
+    "修改项目名称，再用命令恢复原名。"
   ],
   "commands.button.Heading": [
-    "Кнопка на странице",
-    "Add a button",
-    "添加按钮"
+    "От нажатия к команде",
+    "From click to command",
+    "从点击到调用命令"
   ],
   "commands.button.Text": [
-    "В проекте из главы «Привязка данных» добавьте кнопку после поля ввода в Views/MainView.html. Значение on:click должно совпадать с именем команды модели.",
-    "In the project from Data binding, add the button after the input in Views/MainView.html. The value of on:click must match the command name on the model.",
-    "在“数据绑定”一章的项目中打开 Views/MainView.html，在输入框后添加按钮。on:click 的值必须与模型中的命令名称一致。"
+    "Кнопка связана с ResetTitleCommand. Команда доступна, только если название отличается от исходного.",
+    "The button is bound to ResetTitleCommand. The command is available only when the name differs from the original.",
+    "按钮绑定到 ResetTitleCommand。只有当前名称与原名不同时，命令才可用。"
   ],
   "commands.action.Heading": [
-    "Действие в модели",
-    "Define the action",
-    "定义模型操作"
+    "Результат действия",
+    "Updating the view",
+    "更新视图"
   ],
-  "commands.action.CSharp": [
-    "Добавьте свойство ResetTitle и конструктор в ProjectModel. При нажатии кнопки ResetTitle меняет Title. Событие PropertyChanged обновляет поле и заголовок.",
-    "Add the ResetTitle property and the constructor to ProjectModel. Clicking the button invokes ResetTitle. It sets Title, which raises PropertyChanged if the name has changed.",
-    "在 ProjectModel 中添加 ResetTitle 属性和构造函数。点击按钮会调用 ResetTitle 并设置 Title。如果名称发生变化，Title 会触发 PropertyChanged，更新输入框和标题。"
+  "commands.action.Text": [
+    "Команда восстанавливает исходное название. Уведомление модели обновляет и поле ввода, и заголовок.",
+    "The command restores the original name. The model’s change notification updates both the field and the heading.",
+    "命令恢复原名。模型发出变更通知后，输入框和标题都会更新。"
   ],
-  "commands.action.Cpp": [
-    "Замените строку define_property в конструкторе ProjectModel этим фрагментом. Команда хранит дескриптор свойства и меняет его значение вызовом set.",
-    "Replace the define_property line in the ProjectModel constructor with this fragment. The command keeps the property handle and calls set to restore its value.",
-    "在 ProjectModel 构造函数中，用下面的片段替换原有的 define_property 语句。命令保留属性句柄，并通过 set 恢复其值。"
+  "markup.Title": [
+    "Разметка HTML",
+    "HTML markup",
+    "HTML 标记"
   ],
-  "commands.result.Heading": [
-    "Проверка команды",
-    "Try the command",
-    "试用命令"
+  "markup.Description": [
+    "Все SDK используют одну разметку для привязок, событий и шаблонов.",
+    "Bindings, events and templates use the same markup across all SDKs.",
+    "所有 SDK 的绑定、事件和模板都使用相同的标记语法。"
   ],
-  "commands.result.Text": [
-    "Пересоберите и запустите приложение. Введите новое название и нажмите Restore name. В поле и заголовке снова появится «My project».",
-    "Rebuild and run the application. Enter a different name, then click Restore name. The input and heading both show “My project” again.",
-    "重新构建并运行应用。输入其他名称，然后点击 Restore name。输入框和标题都会再次显示“My project”。"
+  "markup.values.Heading": [
+    "Значения и выражения",
+    "Values and expressions",
+    "值与表达式"
   ],
-  "diagnostics.Title": [
-    "Диагностика",
-    "Diagnostics",
-    "诊断"
+  "markup.values.Text": [
+    "Используйте {путь} в тексте и атрибутах. Точка обозначает вложенное свойство. Условное выражение выбирает значение атрибута.",
+    "Use {path} in text or attributes. A dot selects a nested property. A conditional expression can choose an attribute value.",
+    "在文本或属性中用 {路径} 读取值，用点号访问嵌套属性。可以用条件表达式选择属性值。"
   ],
-  "diagnostics.Description": [
-    "Найдите причину ошибки загрузки страницы или пустого поля по диагностическому сообщению.",
-    "Use diagnostic messages to trace a missing page or an empty field.",
-    "通过诊断消息排查页面加载失败或输入框为空的原因。"
+  "markup.input.Heading": [
+    "Ввод и запись в модель",
+    "Writing input back to the model",
+    "将输入写回模型"
   ],
-  "diagnostics.messages.Heading": [
-    "Получение сообщений",
-    "Read diagnostic messages",
-    "读取诊断消息"
+  "markup.input.Text": [
+    "Для двусторонней привязки укажите в bind:value путь к свойству, доступному для записи, без фигурных скобок. Для флажка используйте bind:checked.",
+    "Set bind:value to a writable property path without braces. Edits are written back to that property. For a checkbox, use bind:checked.",
+    "将 bind:value 设为可写属性路径，不加花括号。用户输入的值会写回该属性。复选框使用 bind:checked。"
   ],
-  "diagnostics.messages.CSharp": [
-    "В Program.cs подпишитесь на DiagnosticReported сразу после создания Application. Запустите проект под отладчиком и откройте окно «Вывод» Visual Studio. Сообщение содержит категорию ошибки и доступные сведения о ресурсе или выражении.",
-    "Subscribe to DiagnosticReported in Program.cs immediately after creating Application. Run the project under the debugger and open the Visual Studio Output window. Each message includes its category and any available resource or binding context.",
-    "在 Program.cs 中创建 Application 后立即订阅 DiagnosticReported。在调试器中启动项目，并打开 Visual Studio 的“输出”窗口。消息包含错误类别以及可用的资源或绑定上下文。"
+  "markup.events.Heading": [
+    "События и команды",
+    "Events and commands",
+    "事件与命令"
   ],
-  "diagnostics.messages.Cpp": [
-    "Включите <iostream> в main.cpp. Подпишитесь на on_diagnostic до запроса окна и сохраните подписку до выхода из app.run(). В консоли появятся числовой код, описание и адрес ресурса, если он известен.",
-    "Include <iostream> in main.cpp. Subscribe with on_diagnostic before requesting the window and keep the subscription until app.run() returns. The console shows the numeric code, message and resource address when available.",
-    "在 main.cpp 中包含 <iostream>。在请求打开窗口之前调用 on_diagnostic 订阅诊断，并保留订阅直到 app.run() 返回。控制台将显示数字错误码、消息和已知的资源地址。"
+  "markup.events.Text": [
+    "После on: укажите имя события, в значении атрибута — команду. Аргумент можно передать в круглых скобках.",
+    "Write the event name after on: and the command in the attribute value. To pass an argument, enclose it in parentheses.",
+    "在 on: 后写事件名，属性值填写命令。需要传入参数时，将参数放在圆括号中。"
   ],
-  "diagnostics.resource.Heading": [
-    "Страница или стили не загрузились",
-    "A page or stylesheet is missing",
-    "页面或样式表未加载"
+  "markup.condition.Heading": [
+    "Условие · template if",
+    "Conditional content · template if",
+    "条件内容 · template if"
   ],
-  "diagnostics.resource.CSharp": [
-    "При ResourceMissing сверьте адрес ресурса в сообщении с LogicalName в файле проекта. Если загрузилась только HTML-страница, проверьте путь href к таблице стилей относительно этой страницы.",
-    "For ResourceMissing, compare the resource address in the message with LogicalName in the project file. If the page loads without styles, check the stylesheet’s href relative to the HTML file.",
-    "出现 ResourceMissing 时，请核对消息中的资源地址和项目文件中的 LogicalName。如果页面能加载但缺少样式，请检查样式表的 href 是否相对于 HTML 文件填写。"
+  "markup.condition.Text": [
+    "Содержимое template отображается, пока условие истинно. Выражение в if пишется без фигурных скобок. Допустимые операторы включают !, ==, !=, && и ||.",
+    "The template displays its contents while the condition is true. Write the expression in if without braces. Supported operators include !, ==, !=, && and ||.",
+    "条件为真时显示模板内容。if 中的表达式不加花括号。支持的运算符包括 !、==、!=、&& 和 ||。"
   ],
-  "diagnostics.resource.Cpp": [
-    "При коде 6 (resource_missing) сверьте адрес ресурса с именем RCDATA в views.rc. Если загрузилась только HTML-страница, проверьте путь href к таблице стилей относительно этой страницы.",
-    "For code 6 (resource_missing), compare the resource address with its RCDATA name in views.rc. If the page loads without styles, check the stylesheet’s href relative to the HTML file.",
-    "出现代码 6（resource_missing）时，请核对资源地址和 views.rc 中对应的 RCDATA 名称。如果页面能加载但缺少样式，请检查样式表的 href 是否相对于 HTML 文件填写。"
+  "markup.repeat.Heading": [
+    "Коллекции · template each",
+    "Collections · template each",
+    "集合 · template each"
   ],
-  "diagnostics.property.Heading": [
-    "Поле не показывает значение",
-    "A field has no value",
-    "输入框未显示值"
+  "markup.repeat.Text": [
+    "Шаблон повторяется для каждого элемента коллекции. Имя перед in обозначает текущий элемент внутри шаблона.",
+    "The template repeats for each item in the collection. The name before in refers to the current item within the template.",
+    "集合中的每一项都会生成一份模板内容。in 前的名称在模板内指向当前项。"
   ],
-  "diagnostics.property.CSharp": [
-    "При MissingProperty сравните имя в привязке с открытым свойством модели и проверьте DataContext окна. Если значение видно, но ввод не записывается, проверьте setter свойства и сообщение BindingWriteFailed.",
-    "For MissingProperty, compare the binding name with the public property on the window’s DataContext. If the value appears but edits fail, check the property setter and look for BindingWriteFailed.",
-    "遇到 MissingProperty 时，请检查绑定名称是否与窗口 DataContext 上的公共属性名一致。如果能看到初始值但修改失败，请检查属性的 setter 并查找 BindingWriteFailed 消息。"
+  "markup.selection.Heading": [
+    "Выбор · list-box",
+    "Selection · list-box",
+    "选择 · list-box"
   ],
-  "diagnostics.property.Cpp": [
-    "При коде 2 (missing_property) сравните имя в привязке с именем, зарегистрированным у модели в data_context. Если значение отображается, но ввод не записывается, проверьте, допускает ли свойство запись, и найдите сообщение с кодом 4 (binding_write_failed).",
-    "For code 2 (missing_property), compare the binding name with the property registered on the model in data_context. If the value appears but edits fail, check that the property is writable and look for code 4 (binding_write_failed).",
-    "遇到代码 2（missing_property）时，请将绑定名称与 data_context 模型中注册的属性名称进行比对。如果能看到初始值但修改失败，请检查属性是否可写，并查找代码 4（binding_write_failed）。"
+  "markup.selection.Text": [
+    "Задайте каждому list-item своё value. При выборе пункта list-box запишет это значение в свойство, указанное в bind:value.",
+    "Give each list-item a distinct value. Selecting an item writes its value to the property named by bind:value on the list-box.",
+    "为每个 list-item 指定不同的 value。选中某一项时，其值会写入 list-box 的 bind:value 指定的属性。"
+  ],
+  "markup.tree.Heading": [
+    "Дерево · children",
+    "Trees · children",
+    "树形结构 · children"
+  ],
+  "markup.tree.Text": [
+    "В each укажите корни дерева, а в children — коллекцию потомков текущего узла. Один шаблон задаёт подпись на каждом уровне.",
+    "Supply the roots in each and the current node’s child collection in children. The same template labels nodes at every depth.",
+    "each 指定根节点集合，children 指定当前节点的子节点集合。各层节点均使用同一个模板显示名称。"
+  ],
+  "markup.virtual.Heading": [
+    "Длинные списки · virtualize",
+    "Long lists · virtualize",
+    "长列表 · virtualize"
+  ],
+  "markup.virtual.Text": [
+    "Ограничьте высоту области прокрутки и задайте строкам одинаковую высоту. item-height указывает эту высоту в пикселях. Внутри виртуального шаблона list-box нужен один корневой list-item. Режим children с virtualize несовместим.",
+    "Give the scroll area a bounded height and all rows the same height. Set item-height to that height in pixels. A virtualized list-box template requires one list-item root. Use children and virtualize on separate templates.",
+    "限制滚动区域的高度，并为所有行设置相同的高度。item-height 是以像素为单位的行高。虚拟化 list-box 的模板只能有一个 list-item 根元素。children 和 virtualize 不能用于同一个模板。"
+  ],
+  "markup.component.Heading": [
+    "Компоненты и параметры",
+    "Components and parameters",
+    "组件与参数"
+  ],
+  "markup.component.Text": [
+    "В файле компонента объявите имя, параметры и template. На странице подключите файл через link и передайте значения параметров атрибутами.",
+    "Declare the component name, parameters and template in its own file. On the page, link the file and pass parameter values as attributes.",
+    "在单独的文件中声明组件名称、参数和 template。在页面中通过 link 引入文件，并用属性传入参数值。"
   ]
 }

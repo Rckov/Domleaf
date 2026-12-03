@@ -7,7 +7,7 @@
 #include <string>
 
 namespace domleaf {
-/// Categories of conditions reported by the engine and host.
+/// Category assigned to a diagnostic.
 enum class DiagnosticCode : std::uint32_t {
     /// The document contains invalid markup.
     invalid_markup = 1,
@@ -49,7 +49,7 @@ enum class DiagnosticCode : std::uint32_t {
     internal_failure = 13,
 };
 
-/// Severity of a reported diagnostic.
+/// Importance assigned to a diagnostic.
 enum class DiagnosticSeverity : std::uint32_t {
     /// An informational message.
     information = 1,
@@ -61,28 +61,30 @@ enum class DiagnosticSeverity : std::uint32_t {
     error = 3
 };
 
-/// An owned diagnostic snapshot with the available window, binding and platform context.
+/// An owned diagnostic snapshot.
 struct Diagnostic {
     /// Category of the reported condition.
     DiagnosticCode code;
 
-    /// Severity assigned to the condition.
+    /// Importance of the diagnostic.
     DiagnosticSeverity severity;
 
     /// Human-readable description.
     std::string message;
 
-    /// Window and operation identifiers, when known.
-    std::optional<std::uint64_t> window_id, operation_id;
+    std::optional<std::uint64_t> window_id, ///< Associated window identifier, if known.
+                                 operation_id; ///< Associated operation identifier, if known.
 
-    /// Resource, component and binding locations, when known.
-    std::optional<std::string> resource_uri, component_uri, binding_expression, property_path;
+    std::optional<std::string> resource_uri, ///< Address of the resource being processed, if known.
+                               component_uri, ///< Address of the component definition, if known.
+                               binding_expression, ///< Markup expression associated with the diagnostic, if known.
+                               property_path; ///< Model property involved, if known.
 
-    /// Numeric error from the platform, when supplied.
+    /// Platform error number, if supplied.
     std::optional<std::int64_t> native_error_code;
 };
 
-/// Status categories shared with the native SDK.
+/// Identifies an SDK failure independently of the platform's native error number.
 enum class ErrorCode : std::uint32_t {
     /// An argument is outside the operation's contract.
     invalid_argument = 1,
@@ -124,7 +126,7 @@ enum class ErrorCode : std::uint32_t {
     internal_failure = 13,
 };
 
-/// An SDK failure with a stable category and optional native error number.
+/// The engine refused or failed a call.
 class Error : public std::runtime_error {
 public:
     /// Constructs an error with its message and available platform context.
@@ -134,11 +136,11 @@ public:
     DOMLEAF_HOST_API Error(ErrorCode code, const std::string& message,
                            std::optional<std::int64_t> native_code = {});
 
-    /// Reads the SDK failure category.
+    /// SDK category for the failure.
     /// @return The category shared with the native status code.
     DOMLEAF_HOST_API ErrorCode code() const noexcept;
 
-    /// Reads the original platform error number.
+    /// The backend's original error number, when supplied by the platform.
     /// @return An empty optional if the platform supplied no code.
     std::optional<std::int64_t> native_error_code() const noexcept { return native_code_; }
 

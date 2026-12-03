@@ -1,5 +1,4 @@
 ﻿using System.Text.Json;
-using System.Text;
 using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;
 
@@ -7,10 +6,16 @@ namespace Domleaf.Handbook.Services;
 
 internal class TopicCatalog
 {
-    private static readonly Lazy<ApiGroup[]> s_csharp = new(() => LoadApi("cs", "CSharp"));
-    private static readonly Lazy<ApiGroup[]> s_cpp = new(() => LoadApi("cpp", "Cpp"));
+    private static readonly Dictionary<string, Lazy<ApiGroup[]>> s_api = new()
+    {
+        ["cs"] = new(() => LoadApi("cs", "CSharp")),
+        ["cpp"] = new(() => LoadApi("cpp", "Cpp")),
+        ["py"] = new(() => LoadApi("py", "Python")),
+        ["java"] = new(() => LoadApi("java", "Java"))
+    };
 
-    internal static ApiGroup[] ApiGroups(string sdk) => sdk == "cs" ? s_csharp.Value : s_cpp.Value;
+    internal static IEnumerable<string> Sdks => s_api.Keys;
+    internal static ApiGroup[] ApiGroups(string sdk) => s_api[sdk].Value;
 
     private static ApiGroup[] LoadApi(string sdk, string language)
     {
@@ -22,18 +27,20 @@ internal class TopicCatalog
     }
 
     private readonly UiText _ui;
-    private Dictionary<string, string>? _searchText;
+    private Dictionary<Topic, string>? _searchText;
 
     internal TopicCatalog(UiText ui)
     {
         _ui = ui;
-        string[] keys = ["first", "windows", "views", "binding", "commands", "diagnostics"];
+        Markup = new("markup", ui["markup.Title"], ui["markup.Description"]);
+        string[] keys = ["first", "binding", "commands"];
         Topics = [.. keys.Select(key => new Topic(key, ui[$"{key}.Title"], ui[$"{key}.Description"]))];
-        Fundamentals = [.. Topics.Where(topic => topic.Key is "windows" or "views" or "binding" or "commands")];
+        OverviewGroups = [Topics, [Markup, new Topic("api", ui["ApiIndex"], ui["ApiDescription"])]];
     }
 
+    internal Topic Markup { get; }
     internal Topic[] Topics { get; }
-    internal Topic[] Fundamentals { get; }
+    internal Topic[][] OverviewGroups { get; }
 
     internal Topic[] Search(string query)
     {
@@ -42,24 +49,19 @@ internal class TopicCatalog
             return Topics;
         }
 
-        _searchText ??= Topics.ToDictionary(topic => topic.Key, BuildSearchText);
+        _searchText ??= Topics.Append(Markup).ToDictionary(topic => topic, BuildSearchText);
         string[] terms = query.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        return [.. Topics.Where(topic => terms.All(term =>
-            _searchText[topic.Key].Contains(term, StringComparison.OrdinalIgnoreCase)))];
+        return [.. _searchText.Where(entry => terms.All(term =>
+            entry.Value.Contains(term, StringComparison.OrdinalIgnoreCase))).Select(entry => entry.Key)];
     }
 
     private string BuildSearchText(Topic topic)
     {
-        StringBuilder text = new();
-        text.AppendLine(topic.Title).AppendLine(topic.Description);
-        foreach (bool csharp in new[] { true, false })
-        {
-            foreach (ArticleSection section in ArticleGuide.Create(topic.Key, _ui, csharp))
-            {
-                text.AppendLine(section.Heading).AppendLine(section.Text).AppendLine(section.File?.Text);
-            }
-        }
-
-        return text.ToString();
+        var title = $"{topic.Title} {topic.Description}";
+        var sections = ArticleGuide.Create(topic.Key, _ui, "cs");
+        return string.Join(' ', sections.Select(section => topic == Markup
+            ? $"{section.Heading} {section.Text} {section.Source?.Text}"
+            : $"{section.Heading} {section.Text}")
+            .Prepend(title));
     }
 }

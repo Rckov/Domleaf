@@ -24,8 +24,7 @@ namespace detail { class ModelRuntime; }
 /// @return Resource bytes, or an empty optional if the URI is invalid or missing.
 DOMLEAF_HOST_API std::optional<std::string> load_embedded_resource(std::string_view uri);
 
-/// Owns the UI event loop and its windows.
-/// Create one application per process. Call its methods and destroy it on the creating thread except where noted. Join threads calling post() before destruction.
+/// The user interface of a process: its windows and its message loop. Create one application per process. Call its methods and destroy it on the creating thread except where noted. Join threads calling post() before destruction.
 class Application final {
 public:
     /// Supplies resource bytes for a URI, or nullopt if the resource is missing.
@@ -44,13 +43,12 @@ public:
     /// Receives a diagnostic snapshot on the UI thread.
     using DiagnosticHandler = std::function<void(const Diagnostic&)>;
 
-    /// Creates the process application on its owning thread.
+    /// Creates the application on the calling thread, which becomes its UI thread.
     /// @param resources Provider for the application's pages and assets.
     explicit DOMLEAF_HOST_API Application(ResourceLoader resources = load_embedded_resource);
 
-    /// Queries current platform capabilities.
-    /// On acceptance, delivers one snapshot or cancellation on the UI thread, including during shutdown.
-    /// @param complete Receives the result, cancellation reason or error of the accepted request.
+    /// Queries currently available services on the UI thread. Cancellation or application shutdown cancels the operation. The snapshot describes this engine only.
+    /// @param complete Receives availability at the time of the query. Cancellation and failure are reported through the same callback.
     /// @throws Error If submission is rejected. Failures after acceptance reach the completion callback.
     /// @return A handle for canceling the accepted operation.
     DOMLEAF_HOST_API Operation get_capabilities(Completion<PlatformCapabilities> complete);
@@ -64,14 +62,13 @@ public:
     /// Copy assignment is disabled.
     Application& operator=(const Application&) = delete;
 
-    /// Registers a model factory for a component tag.
-    /// Register each name once on the UI thread before the loop ends, including while it runs.
-    /// @param tag Tag name used in markup.
+    /// Registers a model factory for a component tag. Register each tag once on the UI thread before the message loop ends. Tag matching ignores case.
+    /// @param tag Component tag used in markup.
     /// @param factory Creates a model for the component instance.
     DOMLEAF_HOST_API void add_component(std::string tag, Component factory);
 
-    /// Registers a named binding converter.
-    /// @param name Name of the property exposed to bindings.
+    /// Registers a converter that pages apply with {Value | name}; a name registers once. Call on the UI thread before the message loop ends.
+    /// @param name Converter name used in markup.
     /// @param converter Function that converts the bound value.
     DOMLEAF_HOST_API void add_converter(std::string name, Converter converter);
 
@@ -81,20 +78,19 @@ public:
     /// @return A connection that controls this subscription.
     DOMLEAF_HOST_API Connection on_diagnostic(DiagnosticHandler handler);
 
-    /// Requests creation on the engine thread. Dropping the returned handle leaves the window open.
+    /// Queues creation on the UI thread. wait_for_open observes native creation and reports resource or platform errors after submission.
     /// @param options Settings for this request.
-    /// @return A handle that can be used to wait for opening.
+    /// @return A handle to the pending window. Wait for opening before using its native state.
     DOMLEAF_HOST_API Window open_window(WindowOptions options);
 
-    /// Runs the application event loop.
-    /// Run once, returning when no windows or queued requests remain, or quit() is called. Exceptions from commands, posted actions and event handlers end the loop and are rethrown by run().
+    /// Runs until no windows or queued requests remain, quit is requested, or a failure ends the loop, then closes the windows still open.
     DOMLEAF_HOST_API void run();
 
-    /// Requests forced shutdown without waiting for close votes.
+    /// Requests that the message loop end, closing all windows. Call on the UI thread before the loop ends; from another thread, use Dispatcher::post. This does not interrupt the current callback or release the application.
     DOMLEAF_HOST_API void quit();
 
-    /// Requests an orderly exit. Completion reports false if a window vetoes closing.
-    /// @param complete Receives the result, cancellation reason or error of the accepted request.
+    /// Requests graceful exit on the UI thread. A veto returns false. Forced shutdown cancels the operation.
+    /// @param complete Receives true if the exit commits, or false if a window vetoes it. Cancellation and failure are reported through the same callback.
     /// @throws Error If submission is rejected. Failures after acceptance reach the completion callback.
     /// @return A handle for canceling the accepted operation.
     DOMLEAF_HOST_API Operation request_exit(Completion<bool> complete);
@@ -105,15 +101,15 @@ public:
     /// @param property Property name, or an empty view to invalidate the model.
     DOMLEAF_HOST_API void changed(const Model& model, std::string_view property = {});
 
-    /// Access to the application's UI queue.
+    /// Schedules work on the application thread.
     /// @return A dispatcher borrowed from this application.
     Dispatcher& dispatcher() noexcept { return dispatcher_; }
 
-    /// Access to the platform's launch and reveal operations.
+    /// Access to the platform's URI and storage-item handlers.
     /// @return A service borrowed from this application.
     DesktopIntegration& desktop() noexcept { return desktop_; }
 
-    /// Access to desktop preferences.
+    /// Current platform preferences and change notifications.
     /// @return A service borrowed from this application.
     PlatformPreferences& preferences() noexcept { return preferences_; }
 

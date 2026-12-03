@@ -11,6 +11,49 @@ internal class HandbookView(HandbookViewModel model)
 {
     private int _navigation;
 
+    private double? _dragOffset;
+
+    public Action<DomEvent> BeginSidebarResize => e =>
+    {
+        if ((e.Buttons & 1) != 0 && e.Document.QuerySelector("#sidebar") is { } sidebar)
+        {
+            _dragOffset = e.ClientX - sidebar.Bounds.Width;
+            e.PreventDefault();
+        }
+    };
+
+    public Action<DomEvent> ResizeSidebar => e =>
+    {
+        if (_dragOffset is not { } offset) return;
+        if ((e.Buttons & 1) == 0 || !Model.MenuExpanded || Model.SettingsOpen)
+        {
+            _dragOffset = null;
+            return;
+        }
+        if (e.Document.QuerySelector("#sidebar") is { } sidebar)
+        {
+            SetSidebarWidth(sidebar, e.ClientX - offset);
+        }
+    };
+
+    public Action<DomEvent> EndSidebarResize => _ => _dragOffset = null;
+
+    public Action<DomEvent> AdjustSidebar => e =>
+    {
+        if (e.Key is not ("ArrowLeft" or "ArrowRight") || e.Document.QuerySelector("#sidebar") is not { } sidebar) return;
+        SetSidebarWidth(sidebar, sidebar.Bounds.Width + (e.Key == "ArrowLeft" ? -8 : 8));
+        e.PreventDefault();
+    };
+
+    private static void SetSidebarWidth(Node sidebar, double width)
+    {
+        if (sidebar.Parent is { } workspace)
+        {
+            int pixels = (int)Math.Clamp(width, 128, Math.Max(128, workspace.Bounds.Width * 0.55));
+            sidebar.SetAttribute("style", $"width: {pixels}px");
+        }
+    }
+
     public HandbookViewModel Model { get; } = model;
     public SettingsViewModel Settings => Model.Settings;
     public Action<DomEvent> RevealFocus { get; } = e =>

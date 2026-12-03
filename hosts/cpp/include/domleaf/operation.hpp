@@ -10,7 +10,7 @@
 namespace domleaf {
 namespace detail { struct OperationOwner; }
 
-/// Cause of cancellation of an accepted operation.
+/// Identifies what canceled an operation.
 enum class CancellationReason : std::uint32_t {
     /// The caller requested cancellation.
     requested = 1,

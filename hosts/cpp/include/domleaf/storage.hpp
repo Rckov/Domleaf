@@ -7,7 +7,7 @@
 #include <optional>
 
 namespace domleaf {
-/// How opening a writable file affects existing content.
+/// How opening a writable stream affects existing file contents.
 enum class StorageWriteMode : std::uint32_t {
     /// Creates a file and fails if it already exists.
     create_new = 1,
@@ -88,11 +88,11 @@ public:
     /// @return This item.
     StorageItem& operator=(const StorageItem&) = default;
 
-    /// Reads the provider's display name.
+    /// Display name supplied by the storage provider.
     /// @return The selected item's name.
     DOMLEAF_HOST_API std::string name() const;
 
-    /// Reads the provider address.
+    /// Provider address of the selected item.
     /// @return The item's URI.
     DOMLEAF_HOST_API std::string uri() const;
 
@@ -113,28 +113,26 @@ protected:
     friend class DesktopIntegration;
 };
 
-/// A selected folder that can be passed to a picker or desktop handler.
+/// A selected folder that can be passed to desktop operations or used as a picker starting point.
 class StorageFolder final : public StorageItem {
     friend class WindowDialogs;
     using StorageItem::StorageItem;
 };
 
-/// A selected file that can be opened through its provider grant.
+/// A selected file with permission to request a stream.
 class StorageFile final : public StorageItem {
     friend class WindowDialogs;
     using StorageItem::StorageItem;
 public:
-    /// Requests a sequential stream for reading.
-    /// Submit on the application thread. A successful completion transfers an independent stream.
-    /// @param complete Receives the result, cancellation reason or error of the accepted request.
+    /// Submit on the application thread. The caller owns the returned sequential stream. Stream I/O may run on other threads and outlives both the application and the item.
+    /// @param complete Receives a caller-owned sequential stream positioned for reading. Cancellation and failure are reported through the same callback.
     /// @throws Error If submission is rejected. Failures after acceptance reach the completion callback.
     /// @return A handle for canceling the accepted operation.
     DOMLEAF_HOST_API Operation open_read(Completion<Stream> complete) const;
 
-    /// Requests a writable stream using the supplied mode.
-    /// Canceling a create or truncate can win after the OS changed the file. Changes persist.
-    /// @param mode Creation or append mode.
-    /// @param complete Receives the result, cancellation reason or error of the accepted request.
+    /// Opens a sequential stream independently owned by the caller. Creation and truncation may take effect before cancellation wins. Closing the item or application leaves open streams usable.
+    /// @param mode How to open the file for writing.
+    /// @param complete Receives a caller-owned sequential stream opened in the requested mode. Cancellation and failure are reported through the same callback.
     /// @throws Error If submission is rejected. Failures after acceptance reach the completion callback.
     /// @return A handle for canceling the accepted operation.
     DOMLEAF_HOST_API Operation open_write(StorageWriteMode mode, Completion<Stream> complete) const;

@@ -5,7 +5,7 @@
 namespace domleaf {
 class Application;
 
-/// Schedules work on the application thread.
+/// Runs work on the application's UI thread.
 class Dispatcher final {
 public:
     /// Copy construction is disabled.
@@ -14,18 +14,16 @@ public:
     /// Copy assignment is disabled.
     Dispatcher& operator=(const Dispatcher&) = delete;
 
-    /// Posts a fire-and-forget action.
-    /// Call from any thread while the application lives. Shutdown may discard accepted actions.
-    /// @param action Callable to execute.
-    /// @return True if the application accepted the action.
+    /// Queues work from any thread. Accepted work still in the queue can be discarded at shutdown.
+    /// @param action Work to run on the UI thread.
+    /// @return True if the application accepted the callback.
     DOMLEAF_HOST_API bool post(std::function<void()> action);
 
-    /// Queues a callback and delivers its result on the UI thread.
-    /// Cancellation before execution skips the action.
+    /// Queues the callback on the UI thread. Cancellation does not interrupt user code that has started.
     /// @tparam Action Callable type.
     /// @tparam T Successful result type.
-    /// @param action Callable to execute.
-    /// @param complete Receives the result, cancellation reason or error of the accepted request.
+    /// @param action Function to invoke on the UI thread.
+    /// @param complete Receives the callback's result, cancellation reason or error on the UI thread.
     /// @throws Error If submission is rejected. Failures after acceptance reach the completion callback.
     /// @return A handle for canceling the accepted operation.
     template<class Action, class T = std::invoke_result_t<Action&>>

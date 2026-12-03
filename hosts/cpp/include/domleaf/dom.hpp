@@ -13,77 +13,76 @@
 namespace domleaf {
 namespace detail { struct DomScope; class DomAccess; }
 
-/// Position in CSS pixels.
+/// A position in CSS pixels.
 struct Point {
-    double x, ///< Horizontal coordinate.
+    double x, ///< Horizontal coordinate in CSS pixels.
 
-           y; ///< Vertical coordinate.
+           y; ///< Vertical coordinate in CSS pixels.
 };
 
-/// Rectangle in CSS pixels from the most recent layout.
+/// A rectangle in CSS pixels.
 struct Rect {
-    double x, ///< Left edge.
+    double x, ///< Horizontal coordinate in CSS pixels.
 
-           y, ///< Top edge.
+           y, ///< Vertical coordinate in CSS pixels.
 
-           width, ///< Horizontal extent.
+           width, ///< Horizontal extent in CSS pixels.
 
-           height; ///< Vertical extent.
+           height; ///< Vertical extent in CSS pixels.
 };
 class Document;
 class DomEvent;
 
-/// Handle to a node in the current DOM callback.
-/// Nodes belong to the supplying callback. Copies expire when it returns, and deleted nodes cannot be accessed again. DOM operations require that callback's thread. Equality compares identity within one callback and remains valid after it returns.
+/// An element or text node borrowed from a Document callback. Deleted nodes cannot be used. Attribute operations require an element; invalid selectors and tree operations throw Error.
 class Node {
 public:
-    /// Compares document scope and node identity.
-    /// @param other Handle to compare.
-    /// @return True when both handles identify the same node in the same scope.
+    /// Compares node identity within one document callback, even after the callback ends.
+    /// @param other Node to compare with this handle.
+    /// @return True if the handles identify the same node in the same document.
     bool operator==(const Node& other) const = default;
 
-    /// Finds the first matching descendant.
+    /// Finds the first match for a CSS selector.
     /// @param selector CSS selector to match.
-    /// @return A node handle, or an empty optional.
+    /// @return The first matching node, or an empty optional if there is no match.
     DOMLEAF_HOST_API std::optional<Node> query_selector(std::string_view selector) const;
 
-    /// Collects matching descendants in document order.
+    /// Collects matches for a CSS selector in document order.
     /// @param selector CSS selector to match.
-    /// @return A snapshot of callback-scoped node handles.
+    /// @return A snapshot of the matching handles, empty when there are no matches.
     DOMLEAF_HOST_API std::vector<Node> query_selector_all(std::string_view selector) const;
 
-    /// Looks up the parent node.
+    /// Parent node, or an empty optional if the node has no parent.
     /// @return The parent, or an empty optional.
     DOMLEAF_HOST_API std::optional<Node> parent() const;
 
-    /// Reads the node's immediate children.
+    /// Snapshot of the node's children in document order.
     /// @return Handles in document order.
     DOMLEAF_HOST_API std::vector<Node> children() const;
 
-    /// Reads the element tag.
+    /// The element tag, or an empty string for a text node.
     /// @return The tag name in UTF-8.
     DOMLEAF_HOST_API std::string tag() const;
 
-    /// Reads the node's text content.
+    /// Text content of this node.
     /// @return A copy of the UTF-8 text.
     DOMLEAF_HOST_API std::string text() const;
 
     /// Replaces the node's text content.
-    /// @param text Plain text to place on the clipboard, including an empty string.
+    /// @param text Replacement text for this node.
     DOMLEAF_HOST_API void set_text(std::string_view text) const;
 
-    /// Reads an attribute.
-    /// @param name UTF-8 attribute name.
-    /// @return Its UTF-8 value, or an empty optional if absent.
+    /// Reads an attribute by name.
+    /// @param name Attribute name.
+    /// @return The attribute text, or an empty optional if the attribute is absent.
     DOMLEAF_HOST_API std::optional<std::string> attribute(std::string_view name) const;
 
     /// Sets or replaces an attribute.
-    /// @param name UTF-8 attribute name.
-    /// @param value Value to store.
+    /// @param name Attribute name.
+    /// @param value Value to assign.
     DOMLEAF_HOST_API void set_attribute(std::string_view name, std::string_view value) const;
 
     /// Removes the named attribute if present.
-    /// @param name UTF-8 attribute name.
+    /// @param name Attribute name.
     DOMLEAF_HOST_API void remove_attribute(std::string_view name) const;
 
     /// Appends a node as the last child.
@@ -95,21 +94,21 @@ public:
     /// @param before Child before which to insert the node.
     DOMLEAF_HOST_API void insert_before(const Node& child, const Node& before) const;
 
-    /// Removes this node and its subtree.
+    /// Removes this node and its subtree from the document.
     DOMLEAF_HOST_API void remove() const;
 
-    /// Requests keyboard focus for this node.
+    /// Moves keyboard focus to this node if it can receive focus.
     DOMLEAF_HOST_API void focus() const;
 
-    /// Reads the bounds from the most recent layout.
+    /// Geometry in CSS pixels from the most recent layout.
     /// @return The bounding rectangle in CSS pixels.
     DOMLEAF_HOST_API Rect rect() const;
 
-    /// Reads the scroll offset.
+    /// Current scroll offset in CSS pixels.
     /// @return The horizontal and vertical offsets in CSS pixels.
     DOMLEAF_HOST_API Point scroll_position() const;
 
-    /// Sets the scroll offset in CSS pixels.
+    /// Sets the horizontal and vertical scroll offsets in CSS pixels.
     /// @param x Horizontal scroll offset in CSS pixels.
     /// @param y Vertical scroll offset in CSS pixels.
     DOMLEAF_HOST_API void scroll_to(double x, double y) const;
@@ -127,38 +126,37 @@ private:
     std::uint64_t node_;
 };
 
-/// Access to a document during a DOM callback.
-/// Access is scoped to update_dom or an event callback, including every returned element. Mutations do not write the model or compile bindings. Binding refreshes can overwrite bound values. Detached creations are discarded at callback exit. Geometry and scrolling use CSS pixels; geometry describes the latest layout, not unlaid-out mutations.
+/// DOM access on the UI thread during an event or update_dom callback. The document and its nodes expire when that callback returns. Queries return snapshots; new nodes do not compile bindings. Imperative changes do not write the model and may be overwritten by a binding refresh.
 class Document {
 public:
-    /// Finds the first matching node in the document.
+    /// Finds the first match for a CSS selector.
     /// @param selector CSS selector to match.
-    /// @return A node handle, or an empty optional.
+    /// @return The first matching node, or an empty optional if there is no match.
     DOMLEAF_HOST_API std::optional<Node> query_selector(std::string_view selector) const;
 
-    /// Collects matching nodes in document order.
+    /// Collects matches for a CSS selector in document order.
     /// @param selector CSS selector to match.
-    /// @return A snapshot of callback-scoped handles.
+    /// @return A snapshot of the matching handles, empty when there are no matches.
     DOMLEAF_HOST_API std::vector<Node> query_selector_all(std::string_view selector) const;
 
-    /// Creates a detached element.
-    /// @param tag Tag name used in markup.
-    /// @return The new element, valid in this callback.
+    /// Creates a detached element. Insert it before the callback returns to keep it.
+    /// @param tag HTML tag name.
+    /// @return The detached element in this document.
     DOMLEAF_HOST_API Node create_element(std::string_view tag) const;
 
-    /// Creates a detached text node.
-    /// @param text Plain text to place on the clipboard, including an empty string.
-    /// @return The new text node, valid in this callback.
+    /// Creates a detached text node. Insert it before the callback returns to keep it.
+    /// @param text Literal text for the new node.
+    /// @return The detached text node in this document.
     DOMLEAF_HOST_API Node create_text(std::string_view text) const;
 
-    /// Clears keyboard focus.
+    /// Clears keyboard focus in the document.
     DOMLEAF_HOST_API void clear_focus() const;
 
-    /// Reads the viewport scroll offset.
+    /// Current scroll offset in CSS pixels.
     /// @return Viewport coordinates in CSS pixels.
     DOMLEAF_HOST_API Point scroll_position() const;
 
-    /// Sets the viewport scroll offset in CSS pixels.
+    /// Sets the horizontal and vertical scroll offsets in CSS pixels.
     /// @param x Horizontal scroll offset in CSS pixels.
     /// @param y Vertical scroll offset in CSS pixels.
     DOMLEAF_HOST_API void scroll_to(double x, double y) const;
@@ -170,9 +168,9 @@ private:
     std::shared_ptr<detail::DomScope> scope_;
 };
 
-/// Device category reported by a pointer event.
+/// Device category reported for a pointer event.
 enum class PointerType : std::uint32_t {
-    /// No button, device or modifier is set.
+    /// No value is set.
     none,
 
     /// Input from a mouse.
@@ -185,7 +183,7 @@ enum class PointerType : std::uint32_t {
     touch
 };
 
-/// Units used for wheel deltas.
+/// Units for wheel deltas.
 enum class ScrollDeltaMode : std::uint32_t {
     /// Wheel deltas are measured in pixels.
     pixels,
@@ -251,9 +249,9 @@ enum class MouseButtons : std::uint32_t {
     forward = 16
 };
 
-/// Modifier keys and lock states active during dispatch.
+/// Modifier keys and lock states recorded for the event.
 enum class EventModifiers : std::uint32_t {
-    /// No button, device or modifier is set.
+    /// No value is set.
     none = 0,
 
     /// The Shift key is active.
@@ -294,64 +292,80 @@ constexpr T operator|(T left, T right) { return static_cast<T>(static_cast<std::
 template<class T> requires (std::same_as<T, MouseButtons> || std::same_as<T, EventModifiers>)
 constexpr T operator&(T left, T right) { return static_cast<T>(static_cast<std::uint32_t>(left) & static_cast<std::uint32_t>(right)); }
 
-/// Input event delivered to a command.
-/// Data fields are a copyable snapshot. DOM access and cancellation expire with the callback.
+/// A copied event snapshot. Document and nodes are usable only on the UI thread during the handler. Coordinates are CSS pixels; unrelated fields are empty or zero.
 class DomEvent {
 public:
-    /// Event name, logical key, physical key code, input text and control value.
-    std::string type, key, code, text, value;
+
+    std::string type, ///< DOM event name.
+                key, ///< Logical key value.
+                code, ///< Physical key code.
+                text, ///< Text supplied by the input event.
+                value; ///< Value reported by the event.
 
     /// Identifier of the pointer that produced the event.
     std::uint64_t pointer_id = 0;
 
-    /// Modifier keys and lock states.
+    /// Modifier and lock states at dispatch.
     EventModifiers modifiers{};
 
-    /// Keyboard location reported by the device.
+    /// Keyboard location, distinguishing left, right and keypad keys where available.
     KeyboardLocation location{};
 
-    /// Pointer device category.
+    /// Device category reported for a pointer event.
     PointerType pointer_type{};
 
-    /// Mask of currently pressed pointer buttons.
+    /// Bit mask of pressed pointer buttons.
     MouseButtons buttons{};
 
-    /// Units for the wheel deltas.
+    /// Units used for wheel deltas.
     ScrollDeltaMode delta_mode{};
 
     /// Button associated with this event.
     MouseButton button = MouseButton::none;
 
-    /// Pointer coordinates relative to the viewport, document and screen in CSS pixels.
-    double client_x = 0, client_y = 0, page_x = 0, page_y = 0, screen_x = 0, screen_y = 0;
+    double client_x = 0, ///< Horizontal pointer coordinate in CSS pixels relative to the viewport.
+           client_y = 0, ///< Vertical pointer coordinate in CSS pixels relative to the viewport.
+           page_x = 0, ///< Horizontal pointer coordinate in CSS pixels relative to the page.
+           page_y = 0, ///< Vertical pointer coordinate in CSS pixels relative to the page.
+           screen_x = 0, ///< Horizontal pointer coordinate in CSS pixels relative to the screen.
+           screen_y = 0; ///< Vertical pointer coordinate in CSS pixels relative to the screen.
 
-    /// Target-relative coordinates in CSS pixels and wheel movement in delta_mode units.
-    double offset_x = 0, offset_y = 0, delta_x = 0, delta_y = 0;
+    double offset_x = 0, ///< Horizontal pointer coordinate in CSS pixels relative to the target.
+           offset_y = 0, ///< Vertical pointer coordinate in CSS pixels relative to the target.
+           delta_x = 0, ///< Horizontal wheel movement in the units given by delta_mode.
+           delta_y = 0; ///< Vertical wheel movement in the units given by delta_mode.
 
-    /// Pointer pressure, tilt and orientation reported by the device.
-    double pressure = 0, tangential_pressure = 0, tilt_x = 0, tilt_y = 0, twist = 0, altitude = 0, azimuth = 0;
+    double pressure = 0, ///< Normalized pointer pressure.
+           tangential_pressure = 0, ///< Normalized tangential pointer pressure.
+           tilt_x = 0, ///< Pen tilt about the horizontal axis in degrees.
+           tilt_y = 0, ///< Pen tilt about the vertical axis in degrees.
+           twist = 0, ///< Rotation about the pen axis in degrees.
+           altitude = 0, ///< Pen altitude angle in radians.
+           azimuth = 0; ///< Pen azimuth angle in radians.
 
-    /// Cancellation, key repeat, composition and primary pointer flags.
-    bool cancelable = false, repeat = false, is_composing = false, is_primary = false;
+    bool cancelable = false, ///< Whether a handler can suppress the default action.
+         repeat = false, ///< Whether this key event is a repeat.
+         is_composing = false, ///< Whether the event occurred during text composition.
+         is_primary = false; ///< Whether this is the primary pointer for its device type.
 
-    /// Accesses the document during this event.
+    /// Document available for the duration of the handler.
     /// @return A callback-scoped document.
     DOMLEAF_HOST_API Document document() const;
 
-    /// Accesses the original event target.
+    /// Original event target.
     /// @return A callback-scoped node.
     DOMLEAF_HOST_API Node target() const;
 
-    /// Accesses the node handling the event.
+    /// Node whose handler is running.
     /// @return A callback-scoped node.
     DOMLEAF_HOST_API Node current_target() const;
 
-    /// Checks whether the default action was suppressed.
+    /// Whether the default action has been suppressed.
     /// @return True when the event's default action is prevented.
     DOMLEAF_HOST_API bool default_prevented() const;
 
-    /// Suppresses the default action for a cancelable event.
-    /// Has no effect for a noncancelable event. Throws if used after the callback.
+    /// Prevents a cancelable event's default action. Has no effect for noncancelable events.
+    /// @throws Error The handler has returned or this is not the UI thread.
     DOMLEAF_HOST_API void prevent_default() const;
 
 private:
