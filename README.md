@@ -19,7 +19,6 @@ Download the Domleaf Handbook from [GitHub Releases](https://github.com/Rckov/Do
 | [C++](hosts/cpp) | :white_check_mark: | :white_large_square: | :white_large_square: |
 | [Python](hosts/python) | :white_check_mark: | :white_large_square: | :white_large_square: |
 | [Java](hosts/java) | :white_check_mark: | :white_large_square: | :white_large_square: |
-| Rust | :white_large_square: | :white_large_square: | :white_large_square: |
 
 Each supported language has its own SDK for the same Domleaf runtime. Select a language in the table to browse its SDK source.
 
