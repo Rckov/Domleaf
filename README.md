@@ -13,12 +13,12 @@ Download the Domleaf Handbook from [GitHub Releases](https://github.com/Rckov/Do
 
 ## Support
 
-| Language | Windows x64 | Linux | macOS |
-| --- | :---: | :---: | :---: |
-| [C#](hosts/dotnet) | :white_check_mark: | :white_large_square: | :white_large_square: |
-| [C++](hosts/cpp) | :white_check_mark: | :white_large_square: | :white_large_square: |
-| [Python](hosts/python) | :white_check_mark: | :white_large_square: | :white_large_square: |
-| [Java](hosts/java) | :white_check_mark: | :white_large_square: | :white_large_square: |
+| Language | Windows x64 | Linux | macOS | Install |
+| --- | :---: | :---: | :---: | --- |
+| [C#](hosts/dotnet) | :white_check_mark: | :white_large_square: | :white_large_square: | ```dotnet add package Domleaf``` |
+| [C++](hosts/cpp) | :white_check_mark: | :white_large_square: | :white_large_square: | ```vcpkg add port domleaf``` |
+| [Python](hosts/python) | :white_check_mark: | :white_large_square: | :white_large_square: | ```python -m pip install domleaf``` |
+| [Java](hosts/java) | :white_check_mark: | :white_large_square: | :white_large_square: | ```mvn dependency:get "-Dartifact=io.github.rckov:domleaf:0.4.5"``` |
 
 Each supported language has its own SDK for the same Domleaf runtime. Select a language in the table to browse its SDK source.
 

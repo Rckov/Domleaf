@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools==80.9.0", "wheel==0.45.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "domleaf"
+dynamic = ["version"]
+description = "Python bindings for the Domleaf Windows desktop runtime"
+readme = {text = "Install on Windows x64 to use the Python SDK and its bundled Domleaf runtime.", content-type = "text/plain"}
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Rckov"}]
+
+[project.urls]
+Repository = "https://github.com/Rckov/Domleaf"
+
+[tool.setuptools]
+packages = ["domleaf"]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = {file = "version.txt"}
+
+[tool.setuptools.package-data]
+domleaf = ["native/win-x64/Domleaf.dll"]
+

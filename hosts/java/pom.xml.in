@@ -1,0 +1,16 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.github.rckov</groupId>
+  <artifactId>domleaf</artifactId>
+  <version>@VERSION@</version>
+  <name>Domleaf</name>
+  <description>Java bindings and Windows x64 runtime for Domleaf desktop applications.</description>
+  <url>https://github.com/Rckov/Domleaf</url>
+  <licenses><license><name>MIT License</name><url>https://opensource.org/license/mit</url></license></licenses>
+  <developers><developer><id>Rckov</id><name>Rckov</name></developer></developers>
+  <scm>
+    <connection>scm:git:https://github.com/Rckov/Domleaf.git</connection>
+    <url>https://github.com/Rckov/Domleaf</url>
+    <tag>v@VERSION@</tag>
+  </scm>
+</project>

@@ -26,6 +26,15 @@ jobs:
             10.0.x
             11.0.x
 
+      - name: Validate requested SDK version
+        shell: pwsh
+        run: |
+          $manifest = Get-Content Cargo.toml -Raw
+          $version = [regex]::Match($manifest, '(?m)^\[workspace\.package\][^\[]*?^version\s*=\s*"([^"]+)"').Groups[1].Value
+          if ($env:RELEASE_VERSION -cne $version -or $version -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+            throw "Expected the workspace release version ($version) in major.minor.patch format"
+          }
+
       - name: Build release files
         shell: pwsh
         run: |
@@ -33,6 +42,48 @@ jobs:
           & "$vs/Common7/Tools/Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
           $env:PATH = "$env:JAVA_HOME_25_X64/bin;$env:PATH"
           ./.github/build-release.ps1
+
+      - name: Stage NuGet package
+        run: Expand-Archive target/Domleaf.Host.Dotnet.zip "$env:RUNNER_TEMP/domleaf-publish/nuget"
+
+      - name: Package Python wheel
+        working-directory: hosts/python/out
+        run: |
+          Copy-Item ../packaging/pyproject.toml,../../../LICENSE .
+          Set-Content version.txt $env:RELEASE_VERSION
+          New-Item -ItemType Directory -Force domleaf/native/win-x64 | Out-Null
+          Copy-Item ../../../target/Domleaf.dll domleaf/native/win-x64
+          python -m pip wheel . --no-deps --wheel-dir "$env:RUNNER_TEMP/domleaf-publish/pypi" --config-settings=--build-option=--plat-name=win_amd64
+
+      - name: Package Maven artifacts
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PATH = "$env:JAVA_HOME_25_X64/bin;$env:PATH"
+          $version = $env:RELEASE_VERSION
+          $directory = "$env:RUNNER_TEMP/domleaf-publish/maven/io/github/rckov/domleaf/$version"
+          New-Item -ItemType Directory -Force $directory | Out-Null
+          $artifact = "$directory/domleaf-$version"
+          Copy-Item hosts/java/out/domleaf.jar "$artifact.jar"
+          jar --update --file "$artifact.jar" -C hosts/python/out/domleaf native
+          jar --create --file "$artifact-sources.jar" -C hosts/java/src org
+          javadoc -quiet -encoding UTF-8 -d "$env:RUNNER_TEMP/javadoc" -sourcepath hosts/java/src org.domleaf
+          jar --create --file "$artifact-javadoc.jar" -C "$env:RUNNER_TEMP/javadoc" .
+          (Get-Content hosts/java/pom.xml.in -Raw).Replace('@VERSION@', $version) | Set-Content "$artifact.pom"
+
+      - name: Prepare vcpkg port
+        run: |
+          $port = "$env:RUNNER_TEMP/domleaf-publish/port"
+          New-Item -ItemType Directory $port | Out-Null
+          $sha = (Get-FileHash target/Domleaf.Host.Cpp.zip -Algorithm SHA512).Hash.ToLowerInvariant()
+          (Get-Content hosts/cpp/vcpkg/portfile.cmake -Raw).Replace('@SHA512@', $sha) | Set-Content "$port/portfile.cmake" -NoNewline
+          (Get-Content hosts/cpp/vcpkg/vcpkg.json -Raw).Replace('@VERSION@', $env:RELEASE_VERSION) | Set-Content "$port/vcpkg.json" -NoNewline
+          vcpkg format-manifest "$port/vcpkg.json"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: domleaf-publish-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/domleaf-publish/
+          if-no-files-found: error
 
       - name: Publish GitHub release
         shell: pwsh

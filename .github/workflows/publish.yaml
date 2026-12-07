@@ -1,0 +1,143 @@
+name: Publish SDKs
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [master]
+
+permissions: {}
+
+jobs:
+  nuget:
+    if: &release >-
+      github.repository == 'Rckov/Domleaf' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - &download
+        name: Download this Release attempt
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+          name: domleaf-publish-${{ github.event.workflow_run.run_attempt }}
+          path: delivery
+      - uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1
+        id: login
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push NuGet package
+        env:
+          API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push delivery/nuget/*.nupkg --source https://api.nuget.org/v3/index.json --api-key "$API_KEY"
+
+  pypi:
+    if: *release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      id-token: write
+    steps:
+      - *download
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          packages-dir: delivery/pypi/
+
+  central:
+    if: *release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - *download
+      - name: Sign and verify Central bundle
+        shell: bash
+        env:
+          PRIVATE_KEY: ${{ secrets.MAVEN_GPG_PRIVATE_KEY }}
+          PASSPHRASE: ${{ secrets.MAVEN_GPG_PASSPHRASE }}
+        run: |
+          : "${PRIVATE_KEY:?Missing MAVEN_GPG_PRIVATE_KEY}" "${PASSPHRASE:?Missing MAVEN_GPG_PASSPHRASE}"
+          export GNUPGHOME=$(mktemp -d)
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          printf '%s' "$PRIVATE_KEY" | gpg --batch --import
+          cd delivery/maven
+          for file in io/github/rckov/domleaf/*/*; do
+            gpg --batch --pinentry-mode loopback --passphrase-fd 0 --armor --detach-sign "$file" <<< "$PASSPHRASE"
+            gpg --batch --verify "$file.asc" "$file"
+            md5sum "$file" | cut -d' ' -f1 > "$file.md5"
+            sha1sum "$file" | cut -d' ' -f1 > "$file.sha1"
+          done
+          zip -q -r "$RUNNER_TEMP/central.zip" io
+      - name: Deploy and await publication
+        shell: bash
+        timeout-minutes: 60
+        env:
+          CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
+          CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
+        run: |
+          : "${CENTRAL_USERNAME:?Missing CENTRAL_USERNAME}" "${CENTRAL_PASSWORD:?Missing CENTRAL_PASSWORD}"
+          auth=$(printf '%s:%s' "$CENTRAL_USERNAME" "$CENTRAL_PASSWORD" | base64 -w0)
+          echo "::add-mask::$auth"
+          api=https://central.sonatype.com/api/v1/publisher
+          id=$(curl -fsS -H "Authorization: Bearer $auth" -F "bundle=@$RUNNER_TEMP/central.zip" "$api/upload?publishingType=AUTOMATIC")
+          [[ "$id" =~ ^[[:xdigit:]-]{36}$ ]]
+          echo "Central deployment $id"
+          while true; do
+            response=$(curl -fsS -X POST -H "Authorization: Bearer $auth" "$api/status?id=$id")
+            state=$(jq -er '.deploymentState' <<< "$response")
+            echo "$state"
+            case "$state" in
+              PUBLISHED) break;;
+              PENDING|VALIDATING|VALIDATED|PUBLISHING) sleep 20;;
+              *) jq '.errors' <<< "$response"; exit 1;;
+            esac
+          done
+
+  vcpkg:
+    if: *release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - *download
+      - name: Register port version
+        run: |
+          git clone --quiet --filter=blob:none https://github.com/microsoft/vcpkg.git upstream
+          cd upstream
+          version=$(jq -er '."version-semver"' ../delivery/port/vcpkg.json)
+          git switch -c "domleaf-$version"
+          mkdir -p ports/domleaf
+          cp ../delivery/port/* ports/domleaf/
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add ports/domleaf
+          git commit -m "[domleaf] Add $version"
+          ./bootstrap-vcpkg.sh -disableMetrics
+          ./vcpkg x-add-version domleaf
+          git add versions/baseline.json versions/d-/domleaf.json
+          git commit -m "Register domleaf $version"
+      - name: Submit port for upstream review
+        working-directory: upstream
+        env:
+          FORK: ${{ vars.VCPKG_FORK }}
+          GH_TOKEN: ${{ secrets.VCPKG_TOKEN }}
+        run: |
+          test "$(gh api "repos/$FORK" --jq .parent.full_name)" = microsoft/vcpkg
+          branch=$(git branch --show-current)
+          owner=${FORK%/*}
+          url="https://github.com/$FORK.git"
+          prs=$(gh api --method GET repos/microsoft/vcpkg/pulls -f state=all -f head="$owner:$branch" -f base=master)
+          if [[ $(jq length <<< "$prs") != 0 ]]; then
+            jq -er '.[] | select(.state == "open") | .html_url' <<< "$prs"
+            exit 0
+          fi
+          gh auth setup-git
+          git push "$url" "HEAD:refs/heads/$branch"
+          gh pr create --repo microsoft/vcpkg --base master --head "$owner:$branch" --title "[domleaf] ${branch#domleaf-}" --body "Submit the Windows x64 Release SDK port."
