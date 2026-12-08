@@ -3,3 +3,4 @@
 *.ico binary
 *.otf binary
 *.png binary
+hosts/cpp/vcpkg/portfile.cmake text eol=lf

@@ -83,7 +83,8 @@ install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 install(FILES "${domleaf_native_include}/domleaf.h" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
 install(IMPORTED_RUNTIME_ARTIFACTS domleaf_native RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 install(FILES "${domleaf_import_library}" DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-install(FILES "${DOMLEAF_ROOT}/LICENSE" DESTINATION "${domleaf_package_dir}")
+install(FILES "${DOMLEAF_ROOT}/LICENSE" "${CMAKE_CURRENT_SOURCE_DIR}/THIRD-PARTY-NOTICES.txt"
+    DESTINATION "${domleaf_package_dir}")
 install(EXPORT DomleafTargets NAMESPACE Domleaf:: DESTINATION "${domleaf_package_dir}")
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/DomleafConfig.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/DomleafConfigVersion.cmake" DESTINATION "${domleaf_package_dir}")
