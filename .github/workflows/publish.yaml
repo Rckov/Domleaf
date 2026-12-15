@@ -108,6 +108,8 @@ jobs:
     steps:
       - *download
       - name: Register port version
+        id: register
+        if: hashFiles('delivery/port/vcpkg.json') != ''
         run: |
           git clone --quiet --filter=blob:none https://github.com/microsoft/vcpkg.git upstream
           cd upstream
@@ -124,6 +126,7 @@ jobs:
           git add versions/baseline.json versions/d-/domleaf.json
           git commit -m "Register domleaf $version"
       - name: Submit port for upstream review
+        if: steps.register.outcome == 'success'
         working-directory: upstream
         env:
           FORK: ${{ vars.VCPKG_FORK }}

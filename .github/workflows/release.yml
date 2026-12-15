@@ -6,6 +6,10 @@ on:
         description: SDK version (for example, 0.4.2)
         required: true
         type: string
+      publish_vcpkg:
+        description: Prepare the vcpkg port and submit an upstream pull request
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -49,7 +53,7 @@ jobs:
       - name: Package Python wheel
         working-directory: hosts/python/out
         run: |
-          Copy-Item ../packaging/pyproject.toml,../../../LICENSE .
+          Copy-Item ../packaging/pyproject.toml,../../../LICENSE,../../cpp/THIRD-PARTY-NOTICES.txt .
           Set-Content version.txt $env:RELEASE_VERSION
           New-Item -ItemType Directory -Force domleaf/native/win-x64 | Out-Null
           Copy-Item ../../../target/Domleaf.dll domleaf/native/win-x64
@@ -64,19 +68,23 @@ jobs:
           New-Item -ItemType Directory -Force $directory | Out-Null
           $artifact = "$directory/domleaf-$version"
           Copy-Item hosts/java/out/domleaf.jar "$artifact.jar"
-          jar --update --file "$artifact.jar" -C hosts/python/out/domleaf native
+          jar --update --file "$artifact.jar" -C hosts/python/out/domleaf native -C hosts/cpp THIRD-PARTY-NOTICES.txt -C . LICENSE
           jar --create --file "$artifact-sources.jar" -C hosts/java/src org
           javadoc -quiet -encoding UTF-8 -d "$env:RUNNER_TEMP/javadoc" -sourcepath hosts/java/src org.domleaf
           jar --create --file "$artifact-javadoc.jar" -C "$env:RUNNER_TEMP/javadoc" .
           (Get-Content hosts/java/pom.xml.in -Raw).Replace('@VERSION@', $version) | Set-Content "$artifact.pom"
 
       - name: Prepare vcpkg port
+        if: inputs.publish_vcpkg
         run: |
           $port = "$env:RUNNER_TEMP/domleaf-publish/port"
           New-Item -ItemType Directory $port | Out-Null
           $sha = (Get-FileHash target/Domleaf.Host.Cpp.zip -Algorithm SHA512).Hash.ToLowerInvariant()
           (Get-Content hosts/cpp/vcpkg/portfile.cmake -Raw).Replace('@SHA512@', $sha) | Set-Content "$port/portfile.cmake" -NoNewline
           (Get-Content hosts/cpp/vcpkg/vcpkg.json -Raw).Replace('@VERSION@', $env:RELEASE_VERSION) | Set-Content "$port/vcpkg.json" -NoNewline
+          if ($env:RELEASE_VERSION -eq '0.4.5') {
+            Copy-Item hosts/cpp/THIRD-PARTY-NOTICES.txt $port
+          }
           vcpkg format-manifest "$port/vcpkg.json"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -93,5 +101,5 @@ jobs:
           $tag = "v$env:RELEASE_VERSION"
           $banner = "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:GITHUB_SHA/docs/assets/domleaf-header.png"
           gh release create $tag --target $env:GITHUB_SHA --title "Domleaf $tag" --generate-notes --notes "![Domleaf]($banner)" `
-            target/Domleaf.dll target/Domleaf.Host.Cpp.zip target/Domleaf.Host.Dotnet.zip `
+            target/Domleaf.dll hosts/cpp/THIRD-PARTY-NOTICES.txt target/Domleaf.Host.Cpp.zip target/Domleaf.Host.Dotnet.zip `
             target/Domleaf.Host.Java.zip target/Domleaf.Host.Python.zip target/Handbook.zip

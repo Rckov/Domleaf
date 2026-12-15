@@ -27,7 +27,7 @@ try {
     Copy-Item hosts/python/out/domleaf/*.py "$stage/domleaf"
     Compress-Archive "$stage/domleaf" target/Domleaf.Host.Python.zip -Force
     $publish = 'docs/handbook/bin/Release/net11.0-windows/win-x64/publish'
-    Compress-Archive "$publish/Domleaf.Handbook.exe", "$publish/Domleaf.dll" target/Handbook.zip -Force
+    Compress-Archive "$publish/Domleaf.Handbook.exe", "$publish/Domleaf.dll", LICENSE, hosts/cpp/THIRD-PARTY-NOTICES.txt target/Handbook.zip -Force
 }
 finally {
     Pop-Location
