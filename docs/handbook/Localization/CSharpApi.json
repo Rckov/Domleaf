@@ -185,7 +185,7 @@
       "contract": "Most recently observed platform preferences."
     },
     {
-      "name": "EventHandler<PlatformPreferencesSnapshot>? Changed",
+      "name": "event EventHandler<PlatformPreferencesSnapshot>? Changed",
       "contract": "Raised on the application thread when a preference changes."
     }
   ],
@@ -1340,11 +1340,11 @@
     },
     {
       "name": "Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default(CancellationToken))",
-      "contract": "Submit on the application thread. The caller owns the returned sequential stream. Stream I/O may run on other threads and outlives both the application and the item.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with a caller-owned sequential stream positioned for reading."
+      "contract": "Submit on the application thread. The caller owns the returned sequential stream. Stream I/O may run on other threads and outlives both the application and the item. Dispose starts closing the stream. DisposeAsync waits for it to close.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with a caller-owned sequential stream positioned for reading."
     },
     {
       "name": "Task<Stream> OpenWriteAsync(StorageWriteMode mode, CancellationToken cancellationToken = default(CancellationToken))",
-      "contract": "Opens a sequential stream independently owned by the caller. Creation and truncation may take effect before cancellation wins. Closing the item or application leaves open streams usable.\nmode: How to open the file for writing.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with a caller-owned sequential stream opened in the requested mode."
+      "contract": "Submit on the application thread. The caller owns the returned sequential stream. Creation and truncation may take effect before cancellation wins. Closing the item or application leaves open streams usable. Dispose starts closing the stream. DisposeAsync waits for it to close.\nmode: How to open the file for writing.\ncancellationToken: Token that cancels the pending operation.\nReturns: Completes with a caller-owned sequential stream opened in the requested mode."
     }
   ],
   "Domleaf.Storage.IStorageFolder": [

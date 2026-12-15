@@ -38,15 +38,14 @@ public final class Dispatcher {
      * Queues work from any thread. Accepted work still in the queue can be discarded at shutdown.
      *
      * @param action Work to run on the UI thread.
-     * @return True if the application accepted the callback.
+     * @return True if the application accepted the callback, false if it is stopping.
      */
     public boolean post(Runnable action) {
         Objects.requireNonNull(action);
         return Abi.platform(
                 () -> {
                     synchronized (app.gate) {
-                        if (app.stopping) return false;
-                        app.lib.checked("wake", app.engine);
+                        if (app.stopping || !app.lib.tryWake(app.engine)) return false;
                         queue.add(action);
                         return true;
                     }

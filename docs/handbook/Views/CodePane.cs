@@ -1,8 +1,8 @@
-﻿using Domleaf.Binding;
-using Domleaf.Dom;
-using Domleaf.Clipboard;
-using CommunityToolkit.Mvvm.ComponentModel;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Domleaf.Binding;
+using Domleaf.Clipboard;
+using Domleaf.Dom;
 using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;
 
@@ -18,10 +18,16 @@ internal partial class CodePane(IClipboard clipboard) : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CopyLabel))]
-    public partial UiText? Ui { get; set; }
+    public partial UiText? Ui
+    {
+        get; set;
+    }
 
     [ObservableProperty]
-    public partial SourceFile? File { get; set; }
+    public partial SourceFile? File
+    {
+        get; set;
+    }
 
     partial void OnFileChanged(SourceFile? value)
     {

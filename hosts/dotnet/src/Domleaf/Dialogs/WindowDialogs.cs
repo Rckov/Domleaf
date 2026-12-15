@@ -1,5 +1,5 @@
-﻿using Domleaf.Windowing;
-using Domleaf.Storage;
+﻿using Domleaf.Storage;
+using Domleaf.Windowing;
 
 namespace Domleaf.Dialogs;
 
@@ -68,7 +68,10 @@ public sealed class MessageOptions
     /// <summary>
     /// Message displayed to the user.
     /// </summary>
-    public required string Text { get; init; }
+    public required string Text
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Buttons offered to the user.
@@ -78,7 +81,10 @@ public sealed class MessageOptions
     /// <summary>
     /// Button activated by Enter, or null for the dialog default.
     /// </summary>
-    public MessageResult? DefaultButton { get; init; }
+    public MessageResult? DefaultButton
+    {
+        get; init;
+    }
 }
 
 /// <summary>

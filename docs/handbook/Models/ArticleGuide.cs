@@ -18,9 +18,17 @@ internal static class ArticleGuide
         return key switch
         {
             "markup" => Array.ConvertAll<string, ArticleSection>(
-                ["values", "input", "events", "condition", "repeat", "selection", "tree", "virtual", "component"],
+                ["values", "input", "events", "focus", "condition", "repeat", "selection", "tree", "virtual", "component"],
                 name => Section(name, name is "selection" or "tree" ? SourceFile.Excerpt("Views/Handbook.html", name) : SourceFile.Excerpt("Examples/Markup.html", name))),
-            "first" => [Section("host", SourceFile.ForSdk(sdk, "Startup")), Section("window", SourceFile.ForSdk(sdk, "OpenWindow")), Section("model")],
+            "first" =>
+            [
+                Section("host", SourceFile.ForSdk(sdk, "Startup")),
+                Section("window", SourceFile.ForSdk(sdk, "OpenWindow")),
+                Section("model"),
+                Section("question", SourceFile.ForSdk(sdk, "Question")),
+                Section("notice", SourceFile.Excerpt("Views/Handbook.html", "Notice")),
+                Section("folder")
+            ],
             "binding" => [Section("context", SourceFile.Excerpt("Views/Handbook.html", "Binding")), Section("edit")],
             "commands" => [Section("button", SourceFile.Excerpt("Views/Handbook.html", "Command")), Section("action", SourceFile.ForSdk(sdk, "RestoreName"))],
             _ => throw new ArgumentOutOfRangeException(nameof(key), key, "Unknown Handbook chapter.")

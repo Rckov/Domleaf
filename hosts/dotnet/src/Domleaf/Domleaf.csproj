@@ -24,6 +24,7 @@
   <ItemGroup>
     <None Include="$(DomleafRoot)/target/release/Domleaf.dll" Pack="true" PackagePath="runtimes/win-x64/native/" />
     <None Include="$(DomleafRoot)/LICENSE" Pack="true" PackagePath="/" />
+    <None Include="$(DomleafRoot)/hosts/cpp/THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <Target Name="PackModelGenerator" DependsOnTargets="ResolveProjectReferences" Condition="'$(TargetFramework)' == '$(FirstTargetFramework)'">

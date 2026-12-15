@@ -13,6 +13,7 @@
 #include <cctype>
 #include <format>
 #include <iostream>
+#include <memory>
 
 namespace {
 
@@ -76,7 +77,9 @@ int run(const Example& example) {
         reported = true;
     });
     auto model = example.create(app);
-    app.add_component(tag, [model](const domleaf::Application::Attributes&) { return model; });
+    app.add_component(tag, [weak = std::weak_ptr(model)](const domleaf::Application::Attributes&) {
+        return weak.lock();
+    });
     app.open_window({
         .page = std::string(preview_uri),
         .data_context = model,

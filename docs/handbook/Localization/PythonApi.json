@@ -5,6 +5,10 @@
       "contract": "The user interface of a process: its windows and its message loop. One engine per process. Create, run and close it on the same Windows STA thread.\nCreates the application on the calling thread, which becomes its UI thread. The resource provider receives decoded application-relative paths.\nlibrary: Path to the Domleaf native library.\nresources: Provider for the application's pages and assets."
     },
     {
+      "name": "Application.from_package(resources: Callable[[str], bytes | None]) -> Application",
+      "contract": "Uses the Windows x64 DLL installed with the wheel. The SDK reads it directly from the installed package. When using the standalone ZIP or the source tree, pass the DLL path to Application(library, resources)."
+    },
+    {
       "name": "register_component(tag: str, factory: Callable[[dict[str, str]], object])",
       "contract": "Registers a model factory for a component tag. Register each tag once on the UI thread before the message loop ends. Tag matching ignores case. The factory receives the initial attributes with lowercase names.\ntag: Component tag used in markup.\nfactory: Creates a model for the component instance.\nRaises ValueError: The name is empty or already registered, or the supplied function is not callable."
     },
@@ -94,7 +98,7 @@
     },
     {
       "name": "post(action: Callable[[], None]) -> bool",
-      "contract": "Queues work from any thread. Accepted work still in the queue can be discarded at shutdown.\naction: Work to run on the UI thread.\nReturns: True if the application accepted the callback."
+      "contract": "Queues work from any thread. Accepted work still in the queue can be discarded at shutdown.\naction: Work to run on the UI thread.\nReturns: True if the application accepted the callback, False if it is stopping."
     },
     {
       "name": "invoke(action: Callable[[], T]) -> Operation[T]",

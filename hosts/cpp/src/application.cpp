@@ -542,7 +542,8 @@ detail::ModelRuntime::ModelRuntime(Application& app)
     : app_(&app), owner_(app.state_->operation_owner), thread_(app.state_->ui_thread) { active(); }
 Application& detail::ModelRuntime::active() const {
     if (thread_ != std::this_thread::get_id()) throw Error(ErrorCode::wrong_thread, "Model access requires the UI thread.");
-    if (owner_.expired()) throw Error(ErrorCode::disposed, "Model application was destroyed.");
+    if (auto owner = owner_.lock(); !owner || !owner->engine)
+        throw Error(ErrorCode::disposed, "Model application was destroyed.");
     app_->state_->verify_active();
     return *app_;
 }
@@ -623,7 +624,8 @@ Window Application::open_window(WindowOptions options) {
 
 Application& Window::application() const {
     if (data_->thread != std::this_thread::get_id()) throw Error(ErrorCode::wrong_thread, "Window requires its UI thread.");
-    if (data_->runtime.expired()) throw Error(ErrorCode::disposed, "The window's application was destroyed.");
+    if (auto owner = data_->runtime.lock(); !owner || !owner->engine)
+        throw Error(ErrorCode::disposed, "The window's application was destroyed.");
     return *data_->app;
 }
 
@@ -649,11 +651,17 @@ Connection Window::on_state_changed(std::function<void(WindowState, WindowState)
 }
 
 Operation Window::wait_for_open(Completion<void> complete) const {
+    // Rejected callbacks may cancel other operations from their destructors.
+    // Destroy the last reference after releasing both the lock and runtime.
+    auto callback = std::make_shared<Completion<void>>(std::move(complete));
     auto runtime = data_->runtime.lock();
     if (!runtime) throw Error(ErrorCode::disposed, "Window application was destroyed.");
     std::lock_guard lock(runtime->mutex);
     if (!runtime->engine) throw Error(ErrorCode::disposed, "Window application was destroyed.");
-    return data_->app->state_->submit<void>(std::move(complete), [](const void*) { return std::monostate{}; },
+    if (!*callback) throw Error(ErrorCode::invalid_argument, "Missing operation callback.");
+    return data_->app->state_->submit<void>(
+        [callback](Result<void> result) { (*callback)(std::move(result)); },
+        [](const void*) { return std::monostate{}; },
         [&](auto* engine, auto callbacks, auto* id) { return domleaf_window_wait_open(engine, data_->id, callbacks, id); });
 }
 std::optional<Window> Window::owner() const { application(); return data_->owner; }
@@ -688,9 +696,8 @@ const DomleafStream* native_stream(const std::shared_ptr<const void>& handle) {
     if (!handle) throw Error(ErrorCode::disposed, "Stream is closed or moved.");
     return static_cast<const DomleafStream*>(handle.get());
 }
-template<class T, class Decode>
-std::shared_ptr<const DomleafStreamOperation> submit_io(const DomleafStream* stream, std::uint32_t kind,
-    const std::uint8_t* bytes, size_t length, Completion<T> complete, Decode decode) {
+template<class T, class Decode, class Submit>
+void submit_stream(Completion<T> complete, Decode decode, Submit submit) {
     if (!complete) throw Error(ErrorCode::invalid_argument, "Missing stream callback.");
     struct Context { Completion<T> complete; Decode decode; };
     auto context = std::make_unique<Context>(Context{std::move(complete), std::move(decode)});
@@ -712,9 +719,16 @@ std::shared_ptr<const DomleafStreamOperation> submit_io(const DomleafStream* str
                 std::fputs("Domleaf stream completion threw an unknown exception.\n", stderr);
             }
         }, [](void* p) noexcept { delete static_cast<Context*>(p); }};
-    const DomleafStreamOperation* op{};
-    check(domleaf_stream_submit(stream, kind, bytes, length, callbacks, &op));
+    check(submit(callbacks));
     context.release();
+}
+template<class T, class Decode>
+std::shared_ptr<const DomleafStreamOperation> submit_io(const DomleafStream* stream, std::uint32_t kind,
+    const std::uint8_t* bytes, size_t length, Completion<T> complete, Decode decode) {
+    const DomleafStreamOperation* op{};
+    submit_stream<T>(std::move(complete), std::move(decode), [&](DomleafCompletion callbacks) {
+        return domleaf_stream_submit(stream, kind, bytes, length, callbacks, &op);
+    });
     return {op, domleaf_stream_operation_release};
 }
 }
@@ -738,6 +752,13 @@ void Stream::flush() const {
 }
 void Stream::close() const {
     if (auto stream = handle_.exchange({})) check(domleaf_stream_close(native_stream(stream), nullptr));
+}
+void Stream::close_async(Completion<void> complete) const {
+    submit_stream<void>(std::move(complete), [](const void*) { return std::monostate{}; },
+        [this](const DomleafCompletion& callbacks) {
+            auto stream = handle_.exchange({});
+            return domleaf_stream_close(native_stream(stream), &callbacks);
+        });
 }
 Operation Stream::read_async(size_t count, Completion<std::vector<std::uint8_t>> complete) const {
     auto op = submit_io<std::vector<std::uint8_t>>(native_stream(handle_.load()), DOMLEAF_STREAM_READ, nullptr, count,
@@ -807,8 +828,10 @@ std::optional<std::string> StorageItem::local_path() const {
     return std::string(text(data_->info.local_path));
 }
 Operation StorageFile::open(std::optional<StorageWriteMode> write, Completion<Stream> complete) const {
-    if (data_->owner.expired()) throw Error(ErrorCode::disposed, "Application disposed.");
+    const auto owner = data_->owner.lock();
+    if (!owner) throw Error(ErrorCode::disposed, "Application disposed.");
     if (data_->thread != std::this_thread::get_id()) throw Error(ErrorCode::wrong_thread, "Open requires the application thread.");
+    if (!owner->engine) throw Error(ErrorCode::disposed, "Application disposed.");
     auto& host = *data_->app->state_;
     host.verify_active();
     const auto mode = write ? static_cast<std::uint32_t>(*write) : 0;

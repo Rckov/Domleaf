@@ -114,7 +114,10 @@ fn event_kind(name: &str) -> Option<EventKind> {
 
 fn legacy_handler(value: &str) -> Result<Option<Placeholder>, String> {
     match parse_event_template(value)? {
-        Some(template) => template.single().cloned().map(Some)
+        Some(template) => template
+            .single()
+            .cloned()
+            .map(Some)
             .ok_or_else(|| "an event attribute must contain exactly one placeholder".to_owned()),
         None => Ok(None),
     }
@@ -253,9 +256,10 @@ impl Compiler<'_> {
             return;
         }
 
-        let component_link = tag == "link" && attributes.iter().any(|(name, value)| {
-            name == "rel" && value.eq_ignore_ascii_case("component")
-        });
+        let component_link = tag == "link"
+            && attributes
+                .iter()
+                .any(|(name, value)| name == "rel" && value.eq_ignore_ascii_case("component"));
         let first_spec = specs.len();
         let mut invalid_click = None;
         for (name, value) in &attributes {
@@ -268,7 +272,11 @@ impl Compiler<'_> {
                 match self.event(&tag, suffix, value, &attributes) {
                     Ok(None) if !suffix.starts_with(':') => continue,
                     Ok(None) => {}
-                    Ok(Some(kind)) => specs.push(Spec { root, path: path.clone(), kind }),
+                    Ok(Some(kind)) => specs.push(Spec {
+                        root,
+                        path: path.clone(),
+                        kind,
+                    }),
                     Err(message) => {
                         self.problems.push(Problem {
                             code: crate::DiagnosticCode::InvalidMarkup,
@@ -300,7 +308,11 @@ impl Compiler<'_> {
             };
             match result {
                 Ok(Some(kind)) => {
-                    specs.push(Spec { root, path: path.clone(), kind });
+                    specs.push(Spec {
+                        root,
+                        path: path.clone(),
+                        kind,
+                    });
                     strips.push(Strip::Attribute(node, Rc::from(target)));
                 }
                 Ok(None) => {}
@@ -315,12 +327,24 @@ impl Compiler<'_> {
         }
 
         if let Some(markup) = invalid_click
-            && !specs[first_spec..].iter().any(|spec| matches!(spec.kind, SpecKind::Event { kind: EventKind::Click, .. }))
+            && !specs[first_spec..].iter().any(|spec| {
+                matches!(
+                    spec.kind,
+                    SpecKind::Event {
+                        kind: EventKind::Click,
+                        ..
+                    }
+                )
+            })
         {
             specs.push(Spec {
                 root,
                 path: path.clone(),
-                kind: SpecKind::Event { kind: EventKind::Click, placeholder: None, markup: Rc::from(markup) },
+                kind: SpecKind::Event {
+                    kind: EventKind::Click,
+                    placeholder: None,
+                    markup: Rc::from(markup),
+                },
             });
         }
 
@@ -337,15 +361,22 @@ impl Compiler<'_> {
             let parameters = &definition.parameters;
             let mut inputs = Vec::new();
             for parameter in parameters {
-                let Some((_, value)) = attributes.iter().find(|(name, _)| name.eq_ignore_ascii_case(parameter)) else {
+                let Some((_, value)) = attributes
+                    .iter()
+                    .find(|(name, _)| name.eq_ignore_ascii_case(parameter))
+                else {
                     continue;
                 };
                 let template = match parse_template(value) {
                     Ok(Some(template)) => template,
-                    Ok(None) => Template { parts: vec![Part::Literal(value.clone())] },
+                    Ok(None) => Template {
+                        parts: vec![Part::Literal(value.clone())],
+                    },
                     Err(_) => continue,
                 };
-                if template.parts.iter().any(|part| matches!(part, Part::Placeholder(placeholder) if placeholder.two_way)) {
+                if template.parts.iter().any(
+                    |part| matches!(part, Part::Placeholder(placeholder) if placeholder.two_way),
+                ) {
                     self.problems.push(Problem {
                         code: crate::DiagnosticCode::InvalidMarkup,
                         component: None,
@@ -364,7 +395,10 @@ impl Compiler<'_> {
             specs.push(Spec {
                 root,
                 path: path.clone(),
-                kind: SpecKind::Component { tag: Rc::from(tag.as_str()), inputs },
+                kind: SpecKind::Component {
+                    tag: Rc::from(tag.as_str()),
+                    inputs,
+                },
             });
             return;
         }
@@ -384,17 +418,29 @@ impl Compiler<'_> {
         let (event, mut handler) = if let Some(event) = suffix.strip_prefix(':') {
             let expr = parse_expression(value, true)?;
             if attributes.iter().any(|(other, body)| {
-                other.strip_prefix("on") == Some(event) && matches!(legacy_handler(body), Ok(Some(_)))
+                other.strip_prefix("on") == Some(event)
+                    && matches!(legacy_handler(body), Ok(Some(_)))
             }) {
                 return Ok(None);
             }
-            (event, Placeholder { expr, two_way: false })
+            (
+                event,
+                Placeholder {
+                    expr,
+                    two_way: false,
+                },
+            )
         } else {
             let Some(handler) = legacy_handler(value)? else {
                 return Ok(None);
             };
-            if attributes.iter().any(|(other, _)| other.strip_prefix("on:") == Some(suffix)) {
-                return Err(format!("'on:{suffix}' conflicts with 'on{suffix}'; use only one handler"));
+            if attributes
+                .iter()
+                .any(|(other, _)| other.strip_prefix("on:") == Some(suffix))
+            {
+                return Err(format!(
+                    "'on:{suffix}' conflicts with 'on{suffix}'; use only one handler"
+                ));
             }
             (suffix, handler)
         };
@@ -495,7 +541,9 @@ impl Compiler<'_> {
             parse_template(declaration).and_then(|template| {
                 let mut template = template.ok_or("expected a condition inside braces")?;
                 self.validate_two_way(&mut template, false, "attribute if", declaration);
-                template.single().map(|placeholder| placeholder.expr.clone())
+                template
+                    .single()
+                    .map(|placeholder| placeholder.expr.clone())
                     .ok_or_else(|| "expected one condition expression".to_owned())
             })
         } else {
@@ -540,15 +588,16 @@ impl Compiler<'_> {
             markup: declaration.to_owned(),
             message,
         };
-        let parts = declaration
-            .trim()
-            .split_once(char::is_whitespace)
-            .and_then(|(variable, rest)| {
-                let expression = rest.trim_start().strip_prefix("in")?;
-                expression
-                    .starts_with(char::is_whitespace)
-                    .then_some((variable, expression.trim_start()))
-            });
+        let parts =
+            declaration
+                .trim()
+                .split_once(char::is_whitespace)
+                .and_then(|(variable, rest)| {
+                    let expression = rest.trim_start().strip_prefix("in")?;
+                    expression
+                        .starts_with(char::is_whitespace)
+                        .then_some((variable, expression.trim_start()))
+                });
         let Some((variable, expression)) = parts else {
             self.problems
                 .push(problem("expected 'item in Collection'".to_owned()));
@@ -631,11 +680,13 @@ impl Compiler<'_> {
         let roots = if item_height.is_some() {
             let elements: Vec<NodeId> = roots
                 .into_iter()
-                .filter(|root| match document.get_node(*root).map(|node| &node.data) {
-                    Some(NodeData::Comment { .. }) => false,
-                    Some(NodeData::Text(text)) => !text.content.trim().is_empty(),
-                    _ => true,
-                })
+                .filter(
+                    |root| match document.get_node(*root).map(|node| &node.data) {
+                        Some(NodeData::Comment { .. }) => false,
+                        Some(NodeData::Text(text)) => !text.content.trim().is_empty(),
+                        _ => true,
+                    },
+                )
                 .collect();
             let single_element = elements.len() == 1
                 && document
@@ -651,28 +702,47 @@ impl Compiler<'_> {
         } else {
             roots
         };
-        let list_parent = document.get_node(node).and_then(|n| n.parent).and_then(|id| document.get_node(id))
-            .and_then(|n| n.element_data()).is_some_and(|el| &*el.name.local == "list-box");
+        let list_parent = document
+            .get_node(node)
+            .and_then(|n| n.parent)
+            .and_then(|id| document.get_node(id))
+            .and_then(|n| n.element_data())
+            .is_some_and(|el| &*el.name.local == "list-box");
         let mut list_row = None;
         if item_height.is_some() && list_parent {
             let row = roots[0];
-            if document.get_node(row).and_then(|n| n.element_data()).is_none_or(|el| &*el.name.local != "list-item") {
-                self.problems.push(problem("A virtual list-box requires one list-item per row.".into()));
+            if document
+                .get_node(row)
+                .and_then(|n| n.element_data())
+                .is_none_or(|el| &*el.name.local != "list-item")
+            {
+                self.problems.push(problem(
+                    "A virtual list-box requires one list-item per row.".into(),
+                ));
                 return None;
             }
             if self.contains_nested_list_item(document, row) {
-                self.problems.push(problem("A virtual list-box row cannot contain another list-item.".into()));
+                self.problems.push(problem(
+                    "A virtual list-box row cannot contain another list-item.".into(),
+                ));
                 return None;
             }
             let mut predicates = Vec::new();
             for name in ["disabled", "aria-disabled"] {
                 if let Some(value) = dom::attribute(document, row, name) {
                     match parse_template(value) {
-                        Ok(Some(template)) if name == "aria-disabled" => predicates.push(RowPredicate::AriaDisabled(template)),
+                        Ok(Some(template)) if name == "aria-disabled" => {
+                            predicates.push(RowPredicate::AriaDisabled(template))
+                        }
                         Ok(Some(template)) => predicates.push(RowPredicate::Disabled(template)),
-                        Ok(None) if name == "disabled" || value == "true" => predicates.push(RowPredicate::Always),
+                        Ok(None) if name == "disabled" || value == "true" => {
+                            predicates.push(RowPredicate::Always)
+                        }
                         Ok(None) => {}
-                        Err(message) => { self.problems.push(problem(message)); return None; }
+                        Err(message) => {
+                            self.problems.push(problem(message));
+                            return None;
+                        }
                     }
                 }
             }
@@ -694,12 +764,18 @@ impl Compiler<'_> {
         let mut pending = vec![root];
         let mut visited = std::collections::HashSet::new();
         while let Some(id) = pending.pop() {
-            if !visited.insert(id) { continue; }
-            let Some(node) = document.get_node(id) else { continue };
+            if !visited.insert(id) {
+                continue;
+            }
+            let Some(node) = document.get_node(id) else {
+                continue;
+            };
             pending.extend(node.children.iter().copied());
             if let Some(element) = node.element_data() {
                 let tag = &*element.name.local;
-                if id != root && tag == "list-item" { return true; }
+                if id != root && tag == "list-item" {
+                    return true;
+                }
                 pending.extend(element.template_contents);
                 if let Some(definition) = self.components.get(tag) {
                     pending.extend(definition.roots.iter().copied());
@@ -745,18 +821,29 @@ fn bind_template(
     attributes: &[(String, String)],
 ) -> Result<Template, String> {
     if attributes.iter().any(|(name, _)| name == target) {
-        return Err(format!("'bind:{target}' conflicts with '{target}'; use only one"));
+        return Err(format!(
+            "'bind:{target}' conflicts with '{target}'; use only one"
+        ));
     }
     if !supports_two_way(tag, target) {
-        return Err("bind:value requires an input, textarea or selection; bind:checked requires an input".to_owned());
+        return Err(
+            "bind:value requires an input, textarea or selection; bind:checked requires an input"
+                .to_owned(),
+        );
     }
     let mut placeholder = parse_placeholder(value)?;
-    if placeholder.two_way || !matches!(&placeholder.expr, Expr::Path(path)
-        if path.iter().map(AsRef::as_ref).eq(value.trim().split('.'))) {
-        return Err("a bind attribute requires a property path without braces or options".to_owned());
+    if placeholder.two_way
+        || !matches!(&placeholder.expr, Expr::Path(path)
+        if path.iter().map(AsRef::as_ref).eq(value.trim().split('.')))
+    {
+        return Err(
+            "a bind attribute requires a property path without braces or options".to_owned(),
+        );
     }
     placeholder.two_way = true;
-    Ok(Template { parts: vec![Part::Placeholder(placeholder)] })
+    Ok(Template {
+        parts: vec![Part::Placeholder(placeholder)],
+    })
 }
 
 fn supports_two_way(tag: &str, name: &str) -> bool {

@@ -85,17 +85,12 @@ class Dispatcher:
             action: Work to run on the UI thread.
 
         Returns:
-            True if the application accepted the callback.
+            True if the application accepted the callback, False if it is stopping.
         """
         with self._app._gate:
-            if self._app._stopping:
+            if self._app._stopping or not self._app._lib.try_wake(self._app._handle):
                 return False
             self._queue.append(action)
-            try:
-                self._app._lib.check(self._app._lib.wake(self._app._handle))
-            except BaseException:
-                self._queue.pop()
-                raise
             return True
 
     def _drain(self):
@@ -344,6 +339,14 @@ class Application:
         desktop: Access to the platform's URI and storage-item handlers.
         dispatcher: Schedules work on the application thread.
     """
+    @classmethod
+    def from_package(cls, resources: Callable[[str], bytes | None]) -> "Application":
+        """Create an application using the Windows x64 runtime installed with the wheel.
+
+        For source and ZIP installations, supply the DLL to Application(library, resources).
+        """
+        return cls(a.packaged_library(), resources)
+
     def __init__(self, library, resources: Callable[[str], bytes | None]):
         """Creates the application on the calling thread, which becomes its UI thread. The resource provider receives decoded application-relative paths.
 

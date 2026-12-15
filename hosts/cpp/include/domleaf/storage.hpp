@@ -52,6 +52,12 @@ public:
     /// Cancels pending I/O and requests closure without waiting.
     DOMLEAF_HOST_API void close() const;
 
+    /// Cancels pending I/O and notifies the caller once the file has been released.
+    /// Await successful write and flush completions first if their results matter.
+    /// @param complete Runs once on the stream completion thread, possibly before this call returns.
+    /// @throws Error For an empty callback, a closed or moved stream, or a rejected request.
+    DOMLEAF_HOST_API void close_async(Completion<void> complete) const;
+
     /// Queues a read. Completion receives owned bytes, empty at EOF.
     /// @param complete Receives the result, cancellation reason or error of the accepted request.
     /// @param count Maximum number of bytes to read.

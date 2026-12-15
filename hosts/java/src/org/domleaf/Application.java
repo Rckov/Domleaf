@@ -2,6 +2,7 @@ package org.domleaf;
 
 import static org.domleaf.Abi.*;
 
+import java.io.IOException;
 import java.lang.foreign.*;
 import java.lang.invoke.*;
 import java.net.URI;
@@ -51,6 +52,20 @@ public final class Application implements AutoCloseable {
     volatile boolean stopping;
     private boolean running, ended, transition;
     private Throwable failure;
+
+    /**
+     * Creates an application with the Windows x64 runtime from this SDK's Maven JAR.
+     * The verified DLL stays in the user's local cache for later processes.
+     * For standalone SDK archives use the constructor that accepts a DLL path.
+     *
+     * @param resources Provider for application pages and assets.
+     * @return The application owned by the calling UI thread.
+     * @throws IOException If the packaged library cannot be located or extracted.
+     */
+    public static Application fromPackage(Resources resources) throws IOException {
+        Objects.requireNonNull(resources);
+        return new Application(BundledRuntime.locate(), resources);
+    }
 
     /**
      * Creates the application on the calling thread, which becomes its UI thread. Create, run and close it on the same Windows platform thread. The resource provider receives decoded application-relative paths.
@@ -163,16 +178,16 @@ public final class Application implements AutoCloseable {
                             if (!stopping) lib.checked("operation_cancel", engine, id);
                         }
                     },
-                    false);
+                    null);
         }
     }
 
-    /** Schedules work on the application thread. */
+    /** {@return the dispatcher for the application thread} */
     public Dispatcher dispatcher() {
         return dispatcher;
     }
 
-    /** Access to the platform's URI and storage-item handlers. */
+    /** {@return the platform service for URI and storage-item handlers} */
     public Desktop desktop() {
         return desktop;
     }
@@ -332,7 +347,7 @@ public final class Application implements AutoCloseable {
         return submit(false, "get_capabilities", Desktop::capabilities);
     }
 
-    /** Read the latest theme and motion settings on the UI thread. */
+    /** {@return the latest theme and motion settings on the UI thread} */
     public Desktop.Preferences preferences() {
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(PREFERENCES);

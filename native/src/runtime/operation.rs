@@ -1,4 +1,4 @@
-﻿use std::collections::BTreeMap;
+﻿use std::collections::{BTreeMap, HashSet};
 use std::ffi::c_void;
 use std::ptr;
 
@@ -17,14 +17,31 @@ pub(crate) enum Work {
     Close(u64),
     Exit,
     #[cfg(windows)]
-    Desktop { kind: u32, target: String },
-    OpenStorage { grant: std::sync::Arc<std::path::PathBuf>, mode: u32 },
+    Desktop {
+        kind: u32,
+        target: String,
+    },
+    OpenStorage {
+        grant: std::sync::Arc<std::path::PathBuf>,
+        mode: u32,
+    },
     #[cfg(windows)]
-    Pick { owner: u64, options: crate::picker::Options },
-    Message { owner: u64, options: crate::app::message::MessageOptions },
-    Dom { owner: u64 },
+    Pick {
+        owner: u64,
+        options: crate::picker::Options,
+    },
+    Message {
+        owner: u64,
+        options: crate::app::message::MessageOptions,
+    },
+    Dom {
+        owner: u64,
+    },
     Capabilities,
-    Clipboard { owner: u64, text: Option<String> },
+    Clipboard {
+        owner: u64,
+        text: Option<String>,
+    },
 }
 
 /// Receives the operation ID and a result borrowed for the duration of the callback.
@@ -96,10 +113,17 @@ unsafe impl Send for Operation {}
 
 impl Operation {
     pub(super) fn finish(self, id: u64, value: Result<*const c_void, &str>) {
-        self.finish_result(id, value.map_err(|message| (crate::DOMLEAF_STATUS_PLATFORM_FAILURE, message, None)));
+        self.finish_result(
+            id,
+            value.map_err(|message| (crate::DOMLEAF_STATUS_PLATFORM_FAILURE, message, None)),
+        );
     }
 
-    pub(super) fn finish_result(self, id: u64, value: Result<*const c_void, (u32, &str, Option<i64>)>) {
+    pub(super) fn finish_result(
+        self,
+        id: u64,
+        value: Result<*const c_void, (u32, &str, Option<i64>)>,
+    ) {
         let (outcome, error, message, payload, native) = match (self.canceled, value) {
             (Some(_), _) => (2, 0, "", ptr::null(), None),
             (None, Ok(payload)) => (1, 0, "", payload, None),
@@ -129,34 +153,86 @@ pub(super) struct Operations {
 
 impl Operations {
     pub(super) fn accept(&mut self, callbacks: Completion, work: Work) -> Result<u64, CallError> {
-        let complete = callbacks.complete.ok_or_else(|| CallError::invalid("Missing completion callback."))?;
-        let release = callbacks.release.ok_or_else(|| CallError::invalid("Missing context release callback."))?;
-        let id = self.last.checked_add(1).ok_or_else(|| CallError::failure("Operation IDs exhausted.".into()))?;
+        let complete = callbacks
+            .complete
+            .ok_or_else(|| CallError::invalid("Missing completion callback."))?;
+        let release = callbacks
+            .release
+            .ok_or_else(|| CallError::invalid("Missing context release callback."))?;
+        let id = self
+            .last
+            .checked_add(1)
+            .ok_or_else(|| CallError::failure("Operation IDs exhausted.".into()))?;
         let owner = match &work {
-            Work::Capabilities | Work::Dispatch | Work::WaitOpen(_) | Work::Close(_) | Work::Exit | Work::OpenStorage { .. } => None,
+            Work::Capabilities
+            | Work::Dispatch
+            | Work::WaitOpen(_)
+            | Work::Close(_)
+            | Work::Exit
+            | Work::OpenStorage { .. } => None,
             #[cfg(windows)]
             Work::Desktop { .. } => None,
             #[cfg(windows)]
             Work::Pick { owner, .. } => Some(*owner),
-            Work::Message { owner, .. } | Work::Clipboard { owner, .. } | Work::Dom { owner } => Some(*owner),
+            Work::Message { owner, .. } | Work::Clipboard { owner, .. } | Work::Dom { owner } => {
+                Some(*owner)
+            }
         };
-        self.entries.insert(id, Operation { context: callbacks.context, complete, release, work: Some(work), owner, canceled: None, waiting_for_document: false });
+        self.entries.insert(
+            id,
+            Operation {
+                context: callbacks.context,
+                complete,
+                release,
+                work: Some(work),
+                owner,
+                canceled: None,
+                waiting_for_document: false,
+            },
+        );
         self.last = id;
         Ok(id)
     }
 
     pub(super) fn can_deliver(&self, id: u64) -> bool {
-        self.entries.get(&id).is_some_and(|entry| entry.canceled.is_none())
+        self.entries
+            .get(&id)
+            .is_some_and(|entry| entry.canceled.is_none())
     }
 
     pub(super) fn waiting_for_document(&self, owner: u64) -> Vec<u64> {
-        self.entries.iter().filter_map(|(&id, entry)|
-            (entry.waiting_for_document && entry.owner == Some(owner)).then_some(id)).collect()
+        self.entries
+            .iter()
+            .filter_map(|(&id, entry)| {
+                (entry.waiting_for_document && entry.owner == Some(owner)).then_some(id)
+            })
+            .collect()
     }
 
-    pub(super) fn start_unless_opening(&mut self, id: u64, opening: impl FnOnce(u64) -> bool) -> Option<Work> {
+    pub(super) fn join_close(&mut self, members: &HashSet<u64>, veto_exit: bool) -> Vec<u64> {
+        // A request accepted during the vote can be queued behind the vote itself.
+        let mut waiters = Vec::new();
+        for (&id, entry) in &mut self.entries {
+            match entry.work {
+                Some(Work::Close(owner)) if members.contains(&owner) => {}
+                Some(Work::Exit) if veto_exit => {}
+                _ => continue,
+            }
+            entry.work = None;
+            waiters.push(id);
+        }
+        waiters
+    }
+
+    pub(super) fn start_unless_opening(
+        &mut self,
+        id: u64,
+        opening: impl FnOnce(u64) -> bool,
+    ) -> Option<Work> {
         let entry = self.entries.get_mut(&id)?;
-        if let Some(Work::Dom { owner }) = entry.work && opening(owner) {
+        if let Some(Work::Dom { owner }) = entry.work
+            && opening(owner)
+        {
             entry.waiting_for_document = true;
             return None;
         }
@@ -165,7 +241,9 @@ impl Operations {
 
     pub(super) fn start(&mut self, id: u64) -> Option<Work> {
         let entry = self.entries.get_mut(&id)?;
-        if entry.canceled.is_some() && !matches!(entry.work, Some(Work::Close(_) | Work::Exit)) { return None; }
+        if entry.canceled.is_some() && !matches!(entry.work, Some(Work::Close(_) | Work::Exit)) {
+            return None;
+        }
         entry.work.take()
     }
 
@@ -173,8 +251,12 @@ impl Operations {
         self.cancel_with(id, CancellationReason::Requested)
     }
     pub(super) fn cancel_with(&mut self, id: u64, reason: CancellationReason) -> bool {
-        let Some(entry) = self.entries.get_mut(&id) else { return false };
-        if entry.canceled.is_some() { return false; }
+        let Some(entry) = self.entries.get_mut(&id) else {
+            return false;
+        };
+        if entry.canceled.is_some() {
+            return false;
+        }
         entry.canceled = Some(reason);
         true
     }
@@ -189,16 +271,22 @@ impl Operations {
 
     pub(super) fn stop(&mut self) {
         for entry in self.entries.values_mut() {
-            entry.canceled.get_or_insert(CancellationReason::ApplicationStopping);
+            entry
+                .canceled
+                .get_or_insert(CancellationReason::ApplicationStopping);
         }
     }
 
     pub(super) fn close_owner(&mut self, owner: u64) -> Vec<(u64, Operation)> {
-        self.entries.extract_if(.., |_, op| {
-            if op.owner != Some(owner) { return false; }
-            op.canceled.get_or_insert(CancellationReason::OwnerClosed);
-            true
-        }).collect()
+        self.entries
+            .extract_if(.., |_, op| {
+                if op.owner != Some(owner) {
+                    return false;
+                }
+                op.canceled.get_or_insert(CancellationReason::OwnerClosed);
+                true
+            })
+            .collect()
     }
 }
 
@@ -208,12 +296,20 @@ impl Operations {
 /// The engine belongs to the caller's UI thread. Output must be writable.
 /// Acceptance transfers the callback context until release on the UI thread.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_get_capabilities(engine: *mut Engine, callbacks: Completion, output: *mut u64) -> u32 {
+pub unsafe extern "C" fn domleaf_get_capabilities(
+    engine: *mut Engine,
+    callbacks: Completion,
+    output: *mut u64,
+) -> u32 {
     call(|| {
-        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        if output.is_null() {
+            return Err(CallError::invalid("Missing operation output."));
+        }
         unsafe { output.write(0) };
         let engine = unsafe { owned(engine) }?;
-        let id = engine.shared.submit_operation(callbacks, Work::Capabilities)?;
+        let id = engine
+            .shared
+            .submit_operation(callbacks, Work::Capabilities)?;
         unsafe { output.write(id) };
         Ok(())
     })
@@ -226,7 +322,9 @@ pub unsafe extern "C" fn domleaf_get_capabilities(engine: *mut Engine, callbacks
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_operation_cancel(engine: *mut Engine, id: u64) -> u32 {
     call(|| {
-        if id == 0 { return Err(CallError::invalid("Invalid operation ID.")); }
+        if id == 0 {
+            return Err(CallError::invalid("Invalid operation ID."));
+        }
         unsafe { shared(engine) }?.cancel_operation(id);
         Ok(())
     })
@@ -238,9 +336,15 @@ pub unsafe extern "C" fn domleaf_operation_cancel(engine: *mut Engine, id: u64) 
 /// Submit from any thread while the engine lives. Output must be writable. Context must be
 /// ready before submission: the engine thread can deliver and release it before this call returns.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_dispatch(engine: *mut Engine, callbacks: Completion, output: *mut u64) -> u32 {
+pub unsafe extern "C" fn domleaf_dispatch(
+    engine: *mut Engine,
+    callbacks: Completion,
+    output: *mut u64,
+) -> u32 {
     call(|| {
-        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        if output.is_null() {
+            return Err(CallError::invalid("Missing operation output."));
+        }
         unsafe { output.write(0) };
         let id = unsafe { shared(engine) }?.submit_operation(callbacks, Work::Dispatch)?;
         unsafe { output.write(id) };
@@ -277,20 +381,42 @@ mod tests {
     fn late_result_and_cancellation_leave_one_terminal_callback() {
         let mut registry = Operations::default();
         let mut calls = Calls::default();
-        let callbacks = Completion { context: ptr::from_mut(&mut calls).cast(), complete: Some(complete), release: Some(release) };
-        let id = registry.accept(callbacks, Work::Clipboard { owner: 42, text: None }).unwrap_or_else(|e| panic!("{}", e.message));
+        let callbacks = Completion {
+            context: ptr::from_mut(&mut calls).cast(),
+            complete: Some(complete),
+            release: Some(release),
+        };
+        let id = registry
+            .accept(
+                callbacks,
+                Work::Clipboard {
+                    owner: 42,
+                    text: None,
+                },
+            )
+            .unwrap_or_else(|e| panic!("{}", e.message));
         assert!(registry.start(id).is_some());
         assert!(registry.cancel(id));
         assert!(!registry.cancel(id));
-        for (id, entry) in registry.close_owner(42) { entry.finish(id, Err("late failure")); }
+        for (id, entry) in registry.close_owner(42) {
+            entry.finish(id, Err("late failure"));
+        }
         assert!(registry.take(id).is_none());
         assert!(!registry.cancel(id));
-        assert_eq!((calls.outcome, calls.reason, calls.complete, calls.release), (2, 1, 1, 1));
+        assert_eq!(
+            (calls.outcome, calls.reason, calls.complete, calls.release),
+            (2, 1, 1, 1)
+        );
 
-        let id = registry.accept(callbacks, Work::Dispatch).unwrap_or_else(|e| panic!("{}", e.message));
+        let id = registry
+            .accept(callbacks, Work::Dispatch)
+            .unwrap_or_else(|e| panic!("{}", e.message));
         assert!(registry.start(id).is_some());
         registry.take(id).unwrap().finish(id, Err("platform error"));
         assert!(!registry.cancel(id));
-        assert_eq!((calls.outcome, calls.reason, calls.complete, calls.release), (3, 0, 2, 2));
+        assert_eq!(
+            (calls.outcome, calls.reason, calls.complete, calls.release),
+            (3, 0, 2, 2)
+        );
     }
 }

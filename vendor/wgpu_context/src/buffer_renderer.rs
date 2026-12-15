@@ -119,9 +119,8 @@ impl BufferRenderer {
     }
 
     pub fn copy_texture_to_vec(&self, cpu_buffer: &mut Vec<u8>) {
-        cpu_buffer.clear();
-        cpu_buffer.reserve((self.config.width * self.config.height * 4) as usize);
-        self.copy_texture_to_buffer(&mut *cpu_buffer);
+        cpu_buffer.resize(self.config.width as usize * self.config.height as usize * 4, 0);
+        self.copy_texture_to_buffer(cpu_buffer);
     }
 
     pub fn copy_texture_to_buffer(&self, cpu_buffer: &mut [u8]) {

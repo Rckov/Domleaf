@@ -1,10 +1,17 @@
 ﻿use super::{Blueprint, Compiler, HashMap, HtmlDocument, Problem, Rc, component_definitions};
-use crate::dom;
 use crate::binding::blueprint::ComponentDefinition;
+use crate::dom;
 #[derive(Default)]
-pub(super) struct ComponentCatalog { pub(super) entries: HashMap<String, (Rc<str>, Rc<Blueprint>)> }
+pub(super) struct ComponentCatalog {
+    pub(super) entries: HashMap<String, (Rc<str>, Rc<Blueprint>)>,
+}
 impl ComponentCatalog {
-    pub(super) fn load(&mut self, diagnostics: &mut Vec<Problem>, document: &mut HtmlDocument, sources: &[(String, String)]) -> HashMap<String, ComponentDefinition> {
+    pub(super) fn load(
+        &mut self,
+        diagnostics: &mut Vec<Problem>,
+        document: &mut HtmlDocument,
+        sources: &[(String, String)],
+    ) -> HashMap<String, ComponentDefinition> {
         let mut definitions = Vec::new();
         for (uri, html) in sources {
             let mut mutator = document.mutate();
@@ -24,12 +31,24 @@ impl ComponentCatalog {
                 });
             }
             let uri: Rc<str> = Rc::from(uri.as_str());
-            definitions.extend(found.into_iter().map(|(name, params, roots)| (name, params, roots, uri.clone())));
+            definitions.extend(
+                found
+                    .into_iter()
+                    .map(|(name, params, roots)| (name, params, roots, uri.clone())),
+            );
         }
-        let parameters: HashMap<String, ComponentDefinition> = definitions.iter()
-            .map(|(name, parameters, roots, _)| (name.clone(), ComponentDefinition {
-                parameters: parameters.clone(), roots: roots.clone(),
-            })).collect();
+        let parameters: HashMap<String, ComponentDefinition> = definitions
+            .iter()
+            .map(|(name, parameters, roots, _)| {
+                (
+                    name.clone(),
+                    ComponentDefinition {
+                        parameters: parameters.clone(),
+                        roots: roots.clone(),
+                    },
+                )
+            })
+            .collect();
         for (name, _, roots, uri) in definitions {
             let mut problems = Vec::new();
             let blueprint = Compiler {
@@ -42,5 +61,4 @@ impl ComponentCatalog {
         }
         parameters
     }
-
 }

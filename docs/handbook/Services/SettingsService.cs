@@ -72,6 +72,29 @@ internal class SettingsService(string path)
 
     private static string? ReadString(JsonElement root, string key)
     {
-        return root.TryGetProperty(key, out JsonElement value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        string? value = null;
+        foreach (JsonProperty property in root.EnumerateObject())
+        {
+            try
+            {
+                if (!property.NameEquals(key))
+                {
+                    continue;
+                }
+
+                // The last matching property wins even if its value cannot be decoded.
+                value = null;
+                if (property.Value.ValueKind == JsonValueKind.String)
+                {
+                    value = property.Value.GetString();
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // An unpaired UTF-16 surrogate can occur in either a key or its value.
+            }
+        }
+
+        return value;
     }
 }

@@ -238,7 +238,10 @@ pub(crate) fn handle_dom_event<F: FnMut(DomEvent)>(
             );
         }
         DomEventData::Ime(event) => {
-            handle_ime_event(doc, event.clone(), dispatch_event);
+            doc.validate_focus();
+            if doc.focus_node_id == Some(target_node_id) {
+                handle_ime_event(doc, event.clone(), dispatch_event);
+            }
         }
         DomEventData::Input(_) => {
             // Do nothing (no default action)

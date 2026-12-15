@@ -91,15 +91,30 @@ impl Tabs {
                 .find(|(_, target)| *target == Some(panel))
                 .map(|&(item, _)| element_id(document, item));
             changed |= set(document, panel, "role", Some("tabpanel"));
-            changed |= set(document, panel, "aria-hidden", Some(if Some(panel) == active_panel { "false" } else { "true" }));
+            changed |= set(
+                document,
+                panel,
+                "aria-hidden",
+                Some(if Some(panel) == active_panel {
+                    "false"
+                } else {
+                    "true"
+                }),
+            );
             changed |= set(document, panel, "aria-labelledby", label.as_deref());
-            changed |= set(document, panel, "active", (Some(panel) == active_panel).then_some(""));
+            changed |= set(
+                document,
+                panel,
+                "active",
+                (Some(panel) == active_panel).then_some(""),
+            );
         }
         if let Some(focus) = document.get_focussed_node_id()
             && (within(document, focus, self.list) && Some(focus) != focus_item
-                || self.panels.iter().any(|&panel| {
-                    Some(panel) != active_panel && within(document, focus, panel)
-                }))
+                || self
+                    .panels
+                    .iter()
+                    .any(|&panel| Some(panel) != active_panel && within(document, focus, panel)))
         {
             if let Some(item) = focus_item {
                 changed |= document.set_focus_to(item);
@@ -112,7 +127,8 @@ impl Tabs {
     }
 
     pub(super) fn value<'a>(&self, document: &'a HtmlDocument, item: NodeId) -> Option<&'a str> {
-        self.enabled(document).find(|&(candidate, _)| candidate == item)?;
+        self.enabled(document)
+            .find(|&(candidate, _)| candidate == item)?;
         key(document, item)
     }
 
@@ -193,11 +209,16 @@ fn children<'a>(
         .get_node(node)
         .into_iter()
         .flat_map(|node| node.children.iter().copied())
-        .filter(move |&child| document.get_node(child).is_some_and(|node| is_tag(node, tag)))
+        .filter(move |&child| {
+            document
+                .get_node(child)
+                .is_some_and(|node| is_tag(node, tag))
+        })
 }
 
 fn is_tag(node: &Node, tag: &str) -> bool {
-    node.element_data().is_some_and(|element| &*element.name.local == tag)
+    node.element_data()
+        .is_some_and(|element| &*element.name.local == tag)
 }
 
 fn key(document: &HtmlDocument, item: NodeId) -> Option<&str> {

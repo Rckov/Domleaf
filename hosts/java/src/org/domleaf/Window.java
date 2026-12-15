@@ -44,6 +44,9 @@ public final class Window {
 
     /** Initial settings copied when an application accepts a window. Sizes are CSS pixels. The owner, if specified, must be open in the same application. */
     public static final class Options {
+        /** Creates a resizable window configuration with a 960 by 640 client area. */
+        public Options() {}
+
         /** Caption displayed by the platform. */
         public String title = "";
 
@@ -95,46 +98,46 @@ public final class Window {
         owner = options.owner;
     }
 
-    /** Identifier assigned to the window by its application. */
+    /** {@return identifier assigned to the window by its application} */
     public long id() {
         app.dispatcher().verifyAccess();
         return id;
     }
 
-    /** Resource address of the window's initial document. */
+    /** {@return resource address of the window's initial document} */
     public String page() {
         return page;
     }
 
-    /** Root model used by bindings in the page. */
+    /** {@return root model used by bindings in the page} */
     public Object model() {
         return model;
     }
 
-    /** Owning window, or null for an independent window. */
+    /** {@return owning window, or null for an independent window} */
     public Window owner() {
         return owner;
     }
 
-    /** Caption displayed by the platform. */
+    /** {@return caption displayed by the platform} */
     public String title() {
         app.dispatcher().verifyAccess();
         return title;
     }
 
-    /** The creation and closure state observed on the UI thread. */
+    /** {@return the creation and closure state observed on the UI thread} */
     public Lifecycle lifecycle() {
         app.dispatcher().verifyAccess();
         return lifecycle;
     }
 
-    /** Observed native presentation, or null before the first snapshot. */
+    /** {@return observed native presentation, or null before the first snapshot} */
     public State state() {
         app.dispatcher().verifyAccess();
         return state;
     }
 
-    /** Current client area in CSS pixels, or null before a native size is available. */
+    /** {@return current client area in CSS pixels, or null before a native size is available} */
     public Size clientSize() {
         app.dispatcher().verifyAccess();
         return size;
@@ -171,12 +174,12 @@ public final class Window {
         app.call("window_set_state", id, value.ordinal());
     }
 
-    /** Dialogs owned by this window. */
+    /** {@return dialogs owned by this window} */
     public Dialogs dialogs() {
         return dialogs;
     }
 
-    /** Access to the system's text clipboard on this window's UI thread. */
+    /** {@return the system text clipboard for use on this window's UI thread} */
     public Clipboard clipboard() {
         return clipboard;
     }

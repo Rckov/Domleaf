@@ -6,6 +6,7 @@
 #include <wrl/client.h>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
@@ -33,14 +34,72 @@ struct Worker {
         if (messages) DestroyWindow(messages);
     }
 };
+
+enum class AlertControls { none, ok, other };
+
+BOOL CALLBACK inspect_alert_control(HWND child, LPARAM data) noexcept {
+    auto& controls = *reinterpret_cast<AlertControls*>(data);
+    wchar_t kind[32]{};
+    GetClassNameW(child, kind, 32);
+    const std::wstring_view name(kind);
+    if (name == L"Button") {
+        // DirectUI hosts the default button with control ID zero, even for an OK-only alert.
+        const int id = GetDlgCtrlID(child);
+        if (controls == AlertControls::none && (id == IDOK || id == 0) &&
+            IsWindowVisible(child) && IsWindowEnabled(child) &&
+            (GetWindowLongPtrW(child, GWL_STYLE) & BS_TYPEMASK) == BS_DEFPUSHBUTTON) {
+            controls = AlertControls::ok;
+            return TRUE;
+        }
+    } else if (!name.empty() && (!IsWindowVisible(child) || name == L"Static" ||
+               name == L"DirectUIHWND" || name == L"CtrlNotifySink")) {
+        return TRUE;
+    }
+    controls = AlertControls::other;
+    return FALSE;
+}
+
+void dismiss_picker_alert(HWND picker) noexcept {
+    HWND popup = GetWindow(picker, GW_ENABLEDPOPUP);
+    if (!popup || GetWindow(popup, GW_OWNER) != picker ||
+        GetWindowThreadProcessId(popup, nullptr) != GetCurrentThreadId() ||
+        !IsWindowVisible(popup) || !IsWindowEnabled(popup)) return;
+    wchar_t kind[32]{};
+    GetClassNameW(popup, kind, 32);
+    if (std::wstring_view(kind) != L"#32770" ||
+        SendMessageW(popup, DM_GETDEFID, 0, 0) != MAKELRESULT(IDOK, DC_HASDEFID)) return;
+
+    // Overwrite confirmation can also report IDOK. Leave every choice to the user.
+    AlertControls controls{};
+    EnumChildWindows(popup, inspect_alert_control, reinterpret_cast<LPARAM>(&controls));
+    if (controls == AlertControls::ok) PostMessageW(popup, WM_CLOSE, 0, 0);
+}
+
 LRESULT CALLBACK procedure(HWND hwnd, UINT message, WPARAM w, LPARAM l) noexcept {
     if (message == WM_NCCREATE) {
         const auto* create = reinterpret_cast<const CREATESTRUCTW*>(l);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(create->lpCreateParams));
     }
-    if (message == cancel_picker) {
+    if (message == cancel_picker || (message == WM_TIMER && w == cancel_picker)) {
         auto* worker = reinterpret_cast<Worker*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
-        if (worker) worker->dialog->Close(canceled);
+        if (!worker) return 0;
+        // IFileDialog::Close can report success while Show is still running.
+        // Wait for the picker itself, including while a confirmation disables it.
+        ComPtr<IOleWindow> window;
+        HWND picker{};
+        if (SUCCEEDED(worker->dialog->QueryInterface(IID_PPV_ARGS(&window)))) {
+            if (SUCCEEDED(window->GetWindow(&picker)) && picker && IsWindowVisible(picker) &&
+                GetWindowThreadProcessId(picker, nullptr) == GetCurrentThreadId()) {
+                if (!IsWindowEnabled(picker)) {
+                    dismiss_picker_alert(picker);
+                } else if (PostMessageW(picker, WM_CLOSE, 0, 0)) {
+                    KillTimer(hwnd, cancel_picker);
+                    return 0;
+                }
+            }
+            if (message == WM_TIMER || SetTimer(hwnd, cancel_picker, 50, nullptr)) return 0;
+        }
+        worker->dialog->Close(canceled);
         return 0;
     }
     return DefWindowProcW(hwnd, message, w, l);

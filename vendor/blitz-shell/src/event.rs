@@ -15,6 +15,7 @@ pub enum BlitzShellEvent {
     },
     RequestClipboardText {
         window_id: WindowId,
+        target: std::sync::Weak<()>,
     },
     Poll {
         window_id: WindowId,

@@ -120,7 +120,7 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
             return DomleafOperationCanceledException.CanceledTask<int>(new DomleafOperationCanceledException(CancellationReason.Requested, token));
         }
 
-        var io = new Io(destination, token);
+        var io = new Io(handle, destination, token);
         var callbacks = io.Root();
         nint operation = 0;
         try
@@ -160,7 +160,7 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
                 return _closed;
             }
 
-            var io = new Io(default, default);
+            var io = new Io(handle, default, default);
             var callbacks = io.Root();
             try
             {
@@ -176,8 +176,10 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
         }
     }
 
-    private sealed unsafe class Io(Memory<byte> destination, CancellationToken token)
+    private sealed unsafe class Io(StreamHandle stream, Memory<byte> destination, CancellationToken token)
     {
+        // Finalizing the last stream reference cancels queued I/O, even if its task is still awaited.
+        private readonly StreamHandle _stream = stream;
         private readonly Lock _gate = new();
         private CancellationTokenRegistration _registration;
         private nint _operation;
@@ -273,6 +275,7 @@ internal sealed class StorageStream(StreamHandle handle, bool write) : Stream
                 }
             }
             root.Free();
+            GC.KeepAlive(io._stream);
         }
     }
 }

@@ -166,7 +166,7 @@ public final class DomEvent {
         return id == 0 ? null : new Node(doc, id);
     }
 
-    /** Whether the default action has been suppressed. */
+    /** {@return whether the default action has been suppressed} */
     public boolean defaultPrevented() {
         return defaultPrevented;
     }

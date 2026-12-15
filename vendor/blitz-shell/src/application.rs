@@ -23,7 +23,7 @@ pub struct BlitzApplication<Rend: WindowRenderer> {
     pub pending_windows: Vec<WindowConfig<Rend>>,
     pub proxy: BlitzShellProxy,
     pub event_queue: Receiver<BlitzShellEvent>,
-    pending_clipboard: HashMap<AsyncRequestSerial, WindowId>,
+    pending_clipboard: HashMap<AsyncRequestSerial, (WindowId, std::sync::Weak<()>)>,
 }
 
 impl<Rend: WindowRenderer> BlitzApplication<Rend> {
@@ -60,11 +60,11 @@ impl<Rend: WindowRenderer> BlitzApplication<Rend> {
                     tracing::error!("Failed to set clipboard: {_error}");
                 }
             }
-            BlitzShellEvent::RequestClipboardText { window_id } => {
+            BlitzShellEvent::RequestClipboardText { window_id, target } => {
                 if let Ok(Some(id)) = event_loop.clipboard()
                     && let Ok(serial) = event_loop.fetch_data_transfer(id, &TypeHint::Plaintext)
                 {
-                    self.pending_clipboard.insert(serial, window_id);
+                    self.pending_clipboard.insert(serial, (window_id, target));
                 }
             }
             BlitzShellEvent::Poll { window_id } => {
@@ -88,6 +88,9 @@ impl<Rend: WindowRenderer> BlitzApplication<Rend> {
                 if let Some(window) = self.windows.get_mut(&window_id) {
                     let ok = window.complete_resume();
                     debug_assert!(ok, "ResumeReady received but renderer not ready");
+                    if ok {
+                        window.poll();
+                    }
                 }
             }
             BlitzShellEvent::RequestRedraw { doc_id } => {
@@ -171,7 +174,7 @@ impl<Rend: WindowRenderer> ApplicationHandler for BlitzApplication<Rend> {
         event: WindowEvent,
     ) {
         if let WindowEvent::DataTransferReceived { serial, value, .. } = &event
-            && let Some(&requesting_window) = self.pending_clipboard.get(serial)
+            && let Some((requesting_window, target)) = self.pending_clipboard.get(serial).cloned()
         {
             let result = value.try_as_string();
             if result
@@ -181,7 +184,8 @@ impl<Rend: WindowRenderer> ApplicationHandler for BlitzApplication<Rend> {
                 return;
             }
             self.pending_clipboard.remove(serial);
-            if let Ok(text) = result
+            if target.upgrade().is_some()
+                && let Ok(text) = result
                 && let Some(window) = self.windows.get_mut(&requesting_window)
             {
                 window

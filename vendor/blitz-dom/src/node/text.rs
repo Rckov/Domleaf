@@ -68,6 +68,8 @@ pub enum GeneratedTextInputEvent {
 pub struct TextInputData {
     /// A parley TextEditor instance
     pub editor: Box<parley::PlainEditor<TextBrush>>,
+    // The painter and selection geometry only ever see one bullet per scalar.
+    password: Option<Vec<char>>,
     /// Whether the input is a singleline or multiline input
     pub is_multiline: bool,
     /// The scroll offset of the text content within the input, in CSS (unscaled) pixels.
@@ -94,10 +96,77 @@ impl TextInputData {
         let editor = Box::new(parley::PlainEditor::new(16.0));
         Self {
             editor,
+            password: None,
             is_multiline,
             scroll_offset: 0.0,
             content_box_subpixel_offset: taffy::Point::ZERO,
         }
+    }
+
+    const BULLET: &'static str = "•";
+
+    pub(crate) fn set_password(
+        &mut self,
+        enabled: bool,
+        font_ctx: &mut FontContext,
+        layout_ctx: &mut LayoutContext<TextBrush>,
+    ) {
+        if enabled == self.password.is_some() {
+            return;
+        }
+        // Selection offsets are byte positions. Preserve the character indices
+        // when switching between the value and the mask.
+        let selection = self.editor.raw_selection();
+        let ordinal = |byte| self.editor.raw_text()[..byte].chars().count();
+        let start = ordinal(selection.anchor().index());
+        let end = ordinal(selection.focus().index());
+        if let Some(value) = self.password.take() {
+            self.editor.set_text(&value.iter().collect::<String>());
+        } else {
+            let value: Vec<_> = self.editor.text().to_string().chars().collect();
+            self.editor.set_text(&Self::BULLET.repeat(value.len()));
+            self.password = Some(value);
+        }
+        let text = self.editor.raw_text();
+        let offset = |index| text.char_indices().nth(index).map_or(text.len(), |(byte, _)| byte);
+        let (start, end) = (offset(start), offset(end));
+        self.editor.driver(font_ctx, layout_ctx).select_byte_range(start, end);
+    }
+
+    pub(crate) fn value(&self) -> String {
+        match &self.password {
+            Some(value) => value.iter().collect(),
+            None => self.editor.text().to_string(),
+        }
+    }
+
+    fn insert(
+        driver: &mut parley::PlainEditorDriver<'_, TextBrush>,
+        password: &mut Option<Vec<char>>,
+        text: &str,
+    ) {
+        if let Some(value) = password {
+            let range = driver.editor.raw_selection().text_range();
+            let start = range.start / Self::BULLET.len();
+            let end = range.end / Self::BULLET.len();
+            value.splice(start..end, text.chars());
+            driver.insert_or_replace_selection(&Self::BULLET.repeat(text.chars().count()));
+        } else {
+            driver.insert_or_replace_selection(text);
+        }
+    }
+
+    pub(crate) fn finish_edit(&mut self) -> String {
+        if let Some(value) = &mut self.password {
+            // Parley chooses the deletion range for Delete, Backspace and word commands.
+            // After a deletion the caret is at the start of the removed range.
+            let count = self.editor.raw_text().len() / Self::BULLET.len();
+            if count < value.len() {
+                let start = self.editor.raw_selection().text_range().start / Self::BULLET.len();
+                value.drain(start..start + (value.len() - count));
+            }
+        }
+        self.value()
     }
 
     pub fn set_text(
@@ -106,10 +175,20 @@ impl TextInputData {
         layout_ctx: &mut LayoutContext<TextBrush>,
         text: &str,
     ) {
-        if self.editor.text() != text {
+        self.cancel_composition(font_ctx, layout_ctx);
+        if let Some(value) = &mut self.password {
+            if value.iter().copied().eq(text.chars()) {
+                return;
+            }
+            value.clear();
+            value.extend(text.chars());
+            self.editor.set_text(&Self::BULLET.repeat(value.len()));
+        } else if self.editor.text() != text {
             self.editor.set_text(text);
-            self.editor.driver(font_ctx, layout_ctx).refresh_layout();
+        } else {
+            return;
         }
+        self.editor.driver(font_ctx, layout_ctx).refresh_layout();
     }
 
     /// Recompute [`Self::scroll_offset`] so that the caret stays visible within the input's
@@ -216,7 +295,7 @@ impl TextInputData {
         event: BlitzKeyEvent,
     ) -> Option<GeneratedTextInputEvent> {
         // Do nothing if it is a keyup event
-        if !event.state.is_pressed() {
+        if !event.state.is_pressed() || (self.password.is_some() && self.editor.raw_compose().is_some()) {
             return None;
         }
 
@@ -228,27 +307,18 @@ impl TextInputData {
         let editor = &mut self.editor;
         let mut driver = editor.driver(font_ctx, layout_ctx);
         match event.key {
-            Key::Character(c) if action_mod && matches!(c.as_str(), "c" | "x" | "v") => {
-                match c.to_lowercase().as_str() {
-                    "c" => {
-                        if let Some(text) = driver.editor.selected_text() {
-                            let _ = shell_provider.set_clipboard_text(text.to_owned());
-                        }
-                    }
-                    "x" => {
-                        if let Some(text) = driver.editor.selected_text() {
-                            let _ = shell_provider.set_clipboard_text(text.to_owned());
-                            driver.delete_selection()
-                        }
-                    }
-                    "v" => {
-                        let _ = shell_provider.request_clipboard_text();
-                        return None;
-                    }
-                    _ => unreachable!(),
+            Key::Character(c) if action_mod && matches!(c.as_str(), "c" | "C" | "x" | "X") => {
+                let text = driver.editor.selected_text()?;
+                shell_provider.set_clipboard_text(text.to_owned()).ok()?;
+                if c.eq_ignore_ascii_case("x") {
+                    driver.delete_selection();
+                    return Some(GeneratedTextInputEvent::Input);
                 }
-
-                return Some(GeneratedTextInputEvent::Input);
+                return None;
+            }
+            Key::Character(c) if action_mod && c.eq_ignore_ascii_case("v") => {
+                let _ = shell_provider.request_clipboard_text();
+                return None;
             }
             Key::Character(c) if action_mod && matches!(c.to_lowercase().as_str(), "a") => {
                 if shift {
@@ -352,7 +422,7 @@ impl TextInputData {
 
             Key::Character(c) if c == "\n" => {
                 if is_multiline {
-                    driver.insert_or_replace_selection("\n");
+                    Self::insert(&mut driver, &mut self.password, "\n");
                     return Some(GeneratedTextInputEvent::Input);
                 } else {
                     return Some(GeneratedTextInputEvent::Submit);
@@ -360,7 +430,7 @@ impl TextInputData {
             }
             Key::Named(NamedKey::Enter) => {
                 if is_multiline {
-                    driver.insert_or_replace_selection("\n");
+                    Self::insert(&mut driver, &mut self.password, "\n");
                     return Some(GeneratedTextInputEvent::Input);
                 } else {
                     return Some(GeneratedTextInputEvent::Submit);
@@ -369,7 +439,7 @@ impl TextInputData {
             Key::Character(s)
                 if !mods.contains(Modifiers::CONTROL) && !mods.contains(Modifiers::META) =>
             {
-                driver.insert_or_replace_selection(&s);
+                Self::insert(&mut driver, &mut self.password, &s);
                 return Some(GeneratedTextInputEvent::Input);
             }
             _ => {}
@@ -389,6 +459,9 @@ impl TextInputData {
         let mut driver = editor.driver(font_ctx, layout_ctx);
         let is_multiline = self.is_multiline;
 
+        if self.password.is_some() && driver.editor.raw_compose().is_some() {
+            return None;
+        }
         match command {
             // Inserting Content
 
@@ -398,18 +471,18 @@ impl TextInputData {
             "insertContainerBreak:" => {}
             // Inserts a double quotation mark without substituting a curly quotation mark.
             "insertDoubleQuoteIgnoringSubstitution:" => {
-                driver.insert_or_replace_selection("\"");
+                Self::insert(&mut driver, &mut self.password, "\"");
                 return Some(GeneratedTextInputEvent::Input);
             }
             // Inserts a line break character.
             "insertLineBreak:" => {
-                driver.insert_or_replace_selection("\n");
+                Self::insert(&mut driver, &mut self.password, "\n");
                 return Some(GeneratedTextInputEvent::Input);
             }
             // Inserts a newline character.
             "insertNewline:" => {
                 if is_multiline {
-                    driver.insert_or_replace_selection("\n");
+                    Self::insert(&mut driver, &mut self.password, "\n");
                     return Some(GeneratedTextInputEvent::Input);
                 } else {
                     return Some(GeneratedTextInputEvent::Submit);
@@ -417,16 +490,16 @@ impl TextInputData {
             }
             // Inserts a newline character without invoking the field editor’s normal handling to end editing.
             "insertNewlineIgnoringFieldEditor:" => {
-                driver.insert_or_replace_selection("\n");
+                Self::insert(&mut driver, &mut self.password, "\n");
                 return Some(GeneratedTextInputEvent::Input);
             }
             // Inserts a paragraph separator.
             "insertParagraphSeparator:" => {
-                driver.insert_or_replace_selection("\n");
+                Self::insert(&mut driver, &mut self.password, "\n");
                 return Some(GeneratedTextInputEvent::Input);
             }
             "insertSingleQuoteIgnoringSubstitution:" => {
-                driver.insert_or_replace_selection("'");
+                Self::insert(&mut driver, &mut self.password, "'");
                 return Some(GeneratedTextInputEvent::Input);
             }
             // Inserts a tab character.
@@ -769,32 +842,55 @@ impl TextInputData {
         None
     }
 
+    pub(crate) fn cancel_composition(
+        &mut self,
+        font_ctx: &mut FontContext,
+        layout_ctx: &mut LayoutContext<TextBrush>,
+    ) {
+        let Some(range) = self.editor.raw_compose().clone() else { return };
+        let mut driver = self.editor.driver(font_ctx, layout_ctx);
+        driver.clear_compose();
+        // Preedit temporarily replaces selected bullets, without changing the value.
+        if let Some(value) = &self.password {
+            let missing = value.len() - driver.editor.raw_text().len() / Self::BULLET.len();
+            if missing > 0 {
+                let restored = Self::BULLET.repeat(missing);
+                driver.insert_or_replace_selection(&restored);
+                driver.select_byte_range(range.start, range.start + restored.len());
+            }
+        }
+    }
+
     pub(crate) fn apply_ime_event(
         &mut self,
         font_ctx: &mut FontContext,
         layout_ctx: &mut LayoutContext<TextBrush>,
         event: BlitzImeEvent,
     ) -> Option<GeneratedTextInputEvent> {
-        let editor = &mut self.editor;
-        let mut driver = editor.driver(font_ctx, layout_ctx);
-
+        if matches!(&event, BlitzImeEvent::Disabled | BlitzImeEvent::Commit(_))
+            || matches!(&event, BlitzImeEvent::Preedit(text, _) if text.is_empty())
+        {
+            self.cancel_composition(font_ctx, layout_ctx);
+        }
+        let mut driver = self.editor.driver(font_ctx, layout_ctx);
         match event {
             BlitzImeEvent::Enabled => {
                 // Do nothing
                 None
             }
-            BlitzImeEvent::Disabled => {
-                driver.clear_compose();
-                Some(GeneratedTextInputEvent::PreEditChange)
-            }
+            BlitzImeEvent::Disabled => Some(GeneratedTextInputEvent::PreEditChange),
             BlitzImeEvent::Commit(text) => {
-                driver.clear_compose();
-                driver.insert_or_replace_selection(&text);
+                Self::insert(&mut driver, &mut self.password, &text);
                 Some(GeneratedTextInputEvent::Input)
             }
             BlitzImeEvent::Preedit(text, cursor) => {
                 if text.is_empty() {
-                    driver.clear_compose();
+                    return Some(GeneratedTextInputEvent::PreEditChange);
+                }
+                if self.password.is_some() {
+                    let offset = |index| text.get(..index).unwrap_or("").chars().count() * Self::BULLET.len();
+                    let cursor = cursor.map(|(start, end)| (offset(start), offset(end)));
+                    driver.set_compose(&Self::BULLET.repeat(text.chars().count()), cursor);
                 } else {
                     driver.set_compose(&text, cursor);
                 }

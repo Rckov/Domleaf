@@ -590,12 +590,18 @@ impl ElementData {
         }
     }
 
+    pub(crate) fn is_password(&self) -> bool {
+        self.name.local == local_name!("input")
+            && self.attr(local_name!("type")).is_some_and(|ty| ty.eq_ignore_ascii_case("password"))
+    }
+
     /// Whether layout creates a text editor for this element.
     pub fn is_text_input(&self) -> bool {
         self.name.local == local_name!("textarea")
+            || self.is_password()
             || (self.name.local == local_name!("input")
                 && matches!(self.attr(local_name!("type")),
-                    None | Some("text" | "password" | "email" | "number" | "search" | "tel" | "url")))
+                    None | Some("text" | "email" | "number" | "search" | "tel" | "url")))
     }
 
     pub fn text_input_data(&self) -> Option<&TextInputData> {
@@ -643,7 +649,11 @@ impl ElementData {
         }
     }
 
-    pub(crate) fn update_checkable_type(&mut self) {
+    pub(crate) fn update_input_type(
+        &mut self,
+        font_ctx: &std::sync::Mutex<parley::FontContext>,
+        layout_ctx: &mut parley::LayoutContext<TextBrush>,
+    ) {
         if self.name.local != local_name!("input") {
             return;
         }
@@ -653,8 +663,15 @@ impl ElementData {
             self.special_data = SpecialElementData::CheckboxInput(checked);
             self.element_state.set(ElementState::CHECKED, checked);
         } else {
-            if matches!(self.special_data, SpecialElementData::CheckboxInput(_)) {
+            if matches!(self.special_data, SpecialElementData::CheckboxInput(_))
+                || (self.text_input_data().is_some() && !self.is_text_input())
+            {
                 self.special_data = SpecialElementData::None;
+            } else {
+                let password = self.is_password();
+                if let Some(input) = self.text_input_data_mut() {
+                    input.set_password(password, &mut font_ctx.lock().unwrap(), layout_ctx);
+                }
             }
             self.element_state.remove(ElementState::CHECKED);
         }

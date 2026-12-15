@@ -638,10 +638,6 @@ pub(crate) fn handle_click(
                 break 'matched true;
             }
 
-            if let SpecialElementData::TextInput(_) = el.special_data {
-                break 'matched true;
-            }
-
             match el.name.local {
                 local_name!("input") if el.checkable_input_type() == Some("checkbox") => {
                     let mut is_checked = false;
@@ -714,10 +710,12 @@ pub(crate) fn handle_click(
                     if let Some(target_node_id) =
                         doc.label_bound_input_element(node_id).map(|n| n.id)
                     {
-                        // Apply default click event action for target node
-                        let target_node = doc.get_node_mut(target_node_id).unwrap();
-                        let syn_event = target_node.synthetic_click_event_data(event.mods);
-                        handle_click(doc, target_node_id, &syn_event, dispatch_event);
+                        if !doc.nodes[target_node_id].data.has_attr(local_name!("disabled")) {
+                            dispatch_event(DomEvent::new(
+                                target_node_id,
+                                doc.nodes[target_node_id].synthetic_click_event(event.mods),
+                            ));
+                        }
                         break 'matched true;
                     }
                 }
@@ -790,6 +788,14 @@ pub(crate) fn handle_click(
                     text_data.content = text_content;
                 }
                 _ => {}
+            }
+
+            // A control activated through its label must not activate that label again.
+            if let Some(control) = doc.nodes[node_id].element_data()
+                && matches!(control.name.local, local_name!("input") | local_name!("button") | local_name!("textarea"))
+            {
+                generate_focus_events(doc, &mut |doc| { doc.set_focus_to(node_id); }, dispatch_event);
+                break 'matched true;
             }
 
             // No match. Recurse up to parent.

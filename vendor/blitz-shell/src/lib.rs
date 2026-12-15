@@ -88,6 +88,8 @@ pub struct BlitzShellProvider {
     window: Arc<dyn Window>,
     proxy: BlitzShellProxy,
     doc_id: usize,
+    // Pending clipboard reads expire when the original text editor loses focus.
+    paste_target: std::sync::Mutex<Arc<()>>,
 }
 impl BlitzShellProvider {
     pub fn new(window: Arc<dyn Window>, proxy: BlitzShellProxy, doc_id: usize) -> Self {
@@ -95,6 +97,7 @@ impl BlitzShellProvider {
             window,
             proxy,
             doc_id,
+            paste_target: Default::default(),
         }
     }
 }
@@ -121,6 +124,7 @@ impl ShellProvider for BlitzShellProvider {
         self.window.set_title(&title);
     }
     fn set_ime_enabled(&self, is_enabled: bool) {
+        *self.paste_target.lock().unwrap() = Arc::new(());
         if is_enabled {
             let _ = self.window.request_ime_update(ImeRequest::Enable(
                 ImeEnableRequest::new(ImeCapabilities::new(), ImeRequestData::default()).unwrap(),
@@ -163,6 +167,7 @@ impl ShellProvider for BlitzShellProvider {
         self.proxy
             .send_event(BlitzShellEvent::RequestClipboardText {
                 window_id: self.window.id(),
+                target: Arc::downgrade(&self.paste_target.lock().unwrap()),
             });
         Ok(())
     }

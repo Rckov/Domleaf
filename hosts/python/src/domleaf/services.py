@@ -254,13 +254,13 @@ class Stream(_Resource):
                 def decode(p):
                     if kind == 1:
                         return a.bytes_of(c.cast(p, a.ptr(a.StringView)).contents)
-                return submit(self._lib, start, self._lib.stream_operation_cancel, decode, stream=True)
+                return submit(self._lib, start, self._lib.stream_operation_cancel, decode, stream=self)
             read = (a.B * size)() if kind == 1 else None
             count = a.Size()
             self._lib.check(self._lib.stream_io(handle, kind, buffer.data if buffer else read,
                                                 size, c.byref(count)))
             if kind == 1:
-                return bytes(read[:count.value])
+                return memoryview(read)[:count.value].tobytes()
 
     def read(self, size: int) -> bytes:
         """Read up to size bytes. An empty read for a positive size means EOF.
@@ -465,14 +465,22 @@ class Dialogs:
 
     def _pick(self, kind, title, multiple, folder, filters, filename="", extension="", overwrite=True):
         def views(strings):
-            return (a.StringView * len(strings))(*(a.view(s) for s in strings))
-        native = (a.FileFilter * len(filters))(*(a.FileFilter(a.view(f.name), views(f.extensions),
-                    len(f.extensions), views(f.mime_types), len(f.mime_types)) for f in filters))
+            values = [a.view(s) for s in strings]
+            return (a.StringView * len(values))(*values)
+
+        def file_filter(f):
+            extensions = views(f.extensions)
+            mime_types = views(f.mime_types)
+            return a.FileFilter(a.view(f.name), extensions, len(extensions), mime_types, len(mime_types))
+
+        entries = [file_filter(f) for f in filters]
+        native = (a.FileFilter * len(entries))(*entries)
+
         def decode(p):
             result = c.cast(p, a.ptr(a.StorageItems)).contents
             items = [StorageItem._from_grant(self._window._app, result.data[i]) for i in range(result.length)]
             return next(iter(items), None) if kind == 3 else items
         with folder._borrow() if folder else nullcontext(None) as handle:
             options = a.PickerOptions(kind, multiple, overwrite, a.view(title), a.view(filename),
-                                      a.view(extension), handle, native, len(filters))
+                                      a.view(extension), handle, native, len(native))
             return self._window._submit("pick", c.byref(options), decode=decode)

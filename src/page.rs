@@ -17,12 +17,15 @@ use crate::controls::{self, Controls};
 use crate::dom;
 use crate::{DomAccess, Event};
 
+mod focus;
+
 const DOUBLE_CLICK_TIME: Duration = Duration::from_millis(500);
 const DOUBLE_CLICK_DISTANCE: f32 = 2.0;
 
 struct Dispatch<'a> {
     bindings: &'a mut Option<BindingRuntime>,
     controls: &'a mut Controls,
+    focus: &'a mut focus::FocusScopes,
     drag_press: &'a mut Option<(Instant, f32, f32)>,
 }
 
@@ -36,11 +39,16 @@ impl EventHandler for Dispatch<'_> {
     ) {
         let document = html_document(document);
         match &event.data {
-            DomEventData::Click(_) | DomEventData::DoubleClick(_)
-            | DomEventData::PointerDown(_) | DomEventData::PointerUp(_)
-            | DomEventData::MouseDown(_) | DomEventData::MouseUp(_)
-            | DomEventData::TouchStart(_) | DomEventData::TouchEnd(_)
-                if controls::blocks(document, event.target) =>
+            DomEventData::Click(_)
+            | DomEventData::DoubleClick(_)
+            | DomEventData::PointerDown(_)
+            | DomEventData::PointerUp(_)
+            | DomEventData::MouseDown(_)
+            | DomEventData::MouseUp(_)
+            | DomEventData::TouchStart(_)
+            | DomEventData::TouchEnd(_)
+                if controls::blocks(document, event.target)
+                    || self.controls.stale_popup_target(document, event.target) =>
             {
                 state.prevent_default();
                 return;
@@ -55,6 +63,8 @@ impl EventHandler for Dispatch<'_> {
             }
             _ => {}
         }
+        let popup_open =
+            document.focus_boundary().is_some() && self.controls.popup_sources().next().is_some();
         if let Some(bindings) = self.bindings.as_mut() {
             let mut snapshot = Event::from_dom(event);
             snapshot.default_prevented = state.is_cancelled();
@@ -68,6 +78,19 @@ impl EventHandler for Dispatch<'_> {
             }
         }
         finish_event(document, self.bindings.as_mut(), self.controls);
+        if popup_open {
+            // Close before a queued click, and never let the menu's activation
+            // key fall through to the focused button if its source disappeared.
+            let closed = self
+                .focus
+                .check_popup(document, self.controls, self.bindings.as_ref())
+                || self.controls.popup_sources().next().is_none();
+            if closed
+                && matches!(&event.data, DomEventData::KeyDown(key) if key.key != Key::Named(NamedKey::Tab))
+            {
+                state.prevent_default();
+            }
+        }
     }
 
     fn before_default(&mut self, event: &mut DomEvent, document: &mut dyn Document) -> bool {
@@ -76,14 +99,18 @@ impl EventHandler for Dispatch<'_> {
             DomEventData::PointerDown(pointer) => {
                 let (x, y) = (pointer.coords.client_x, pointer.coords.client_y);
                 if pointer.button == MouseEventButton::Main
-                    && dom::closest_attribute(document, event.target, "data-window-action").is_none()
+                    && dom::closest_attribute(document, event.target, "data-window-action")
+                        .is_none()
                     && dom::closest_attribute(document, event.target, "data-window-drag").is_some()
                 {
-                    let repeated = self.drag_press.take().is_some_and(|(time, last_x, last_y)| {
-                        time.elapsed() < DOUBLE_CLICK_TIME
-                            && (last_x - x).abs() <= DOUBLE_CLICK_DISTANCE
-                            && (last_y - y).abs() <= DOUBLE_CLICK_DISTANCE
-                    });
+                    let repeated = self
+                        .drag_press
+                        .take()
+                        .is_some_and(|(time, last_x, last_y)| {
+                            time.elapsed() < DOUBLE_CLICK_TIME
+                                && (last_x - x).abs() <= DOUBLE_CLICK_DISTANCE
+                                && (last_y - y).abs() <= DOUBLE_CLICK_DISTANCE
+                        });
                     let shell = &document.shell_provider;
                     if repeated {
                         shell.set_window_maximized(!shell.is_window_maximized());
@@ -96,17 +123,40 @@ impl EventHandler for Dispatch<'_> {
                 self.controls.pointer_down(document, x, y);
             }
             DomEventData::PointerMove(pointer) => self.controls.pointer_move(
-                document, pointer.coords.client_x, pointer.coords.client_y,
+                document,
+                pointer.coords.client_x,
+                pointer.coords.client_y,
             ),
-            DomEventData::Wheel(wheel) => self.controls.wheel(
-                document, wheel.coords.client_x, wheel.coords.client_y,
-            ),
+            DomEventData::Wheel(wheel) => {
+                self.controls
+                    .wheel(document, wheel.coords.client_x, wheel.coords.client_y)
+            }
             DomEventData::KeyDown(key) => {
-                if self.controls.key(document, self.bindings.as_mut(), &key.key, key.modifiers) {
+                let scoped_tab =
+                    document.focus_boundary().is_some() && key.key == Key::Named(NamedKey::Tab);
+                if scoped_tab
+                    && (key.is_composing
+                        || key
+                            .modifiers
+                            .intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META))
+                {
+                    return true;
+                }
+                let origin = scoped_tab.then(|| self.controls.tab_origin(document));
+                if self
+                    .controls
+                    .key(document, self.bindings.as_mut(), &key.key, key.modifiers)
+                {
+                    return true;
+                }
+                if let Some(from) = origin {
+                    focus::advance(document, from, key.modifiers.contains(Modifiers::SHIFT));
                     return true;
                 }
             }
-            DomEventData::Click(_) => return controls::tab_click_target(document, event.target).is_some(),
+            DomEventData::Click(_) => {
+                return controls::tab_click_target(document, event.target).is_some();
+            }
             _ => {}
         }
         false
@@ -116,7 +166,8 @@ impl EventHandler for Dispatch<'_> {
         let document = html_document(document);
         match &event.data {
             DomEventData::Click(_) => {
-                self.controls.click(document, self.bindings.as_mut(), event.target);
+                self.controls
+                    .click(document, self.bindings.as_mut(), event.target);
                 let shell = &document.shell_provider;
                 match dom::closest_attribute(document, event.target, "data-window-action") {
                     Some("minimize") => shell.set_window_minimized(true),
@@ -125,10 +176,16 @@ impl EventHandler for Dispatch<'_> {
                     _ => {}
                 }
             }
-            DomEventData::DoubleClick(_) => self.controls.double_click(document, self.bindings.as_mut(), event.target),
+            DomEventData::DoubleClick(_) => {
+                self.controls
+                    .double_click(document, self.bindings.as_mut(), event.target)
+            }
             DomEventData::ContextMenu(pointer) => self.controls.context_menu(
-                document, self.bindings.as_mut(), event.target,
-                pointer.coords.client_x, pointer.coords.client_y,
+                document,
+                self.bindings.as_mut(),
+                event.target,
+                pointer.coords.client_x,
+                pointer.coords.client_y,
             ),
             _ => {}
         }
@@ -178,7 +235,11 @@ impl Resources {
     }
 
     fn finish_callbacks(&self) {
-        let requests = self.deferred.lock().unwrap_or_else(PoisonError::into_inner).take();
+        let requests = self
+            .deferred
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
         for (request, handler) in requests.into_iter().flatten() {
             self.fetch(0, request, handler);
         }
@@ -187,7 +248,10 @@ impl Resources {
     fn read(&self, uri: &str) -> Result<Vec<u8>, (crate::DiagnosticCode, String)> {
         match self.loader.load(uri) {
             Ok(Some(bytes)) => Ok(bytes),
-            Ok(None) => Err((crate::DiagnosticCode::ResourceMissing, format!("Resource not found: {uri}"))),
+            Ok(None) => Err((
+                crate::DiagnosticCode::ResourceMissing,
+                format!("Resource not found: {uri}"),
+            )),
             Err(reason) => Err((crate::DiagnosticCode::ResourceFailed, reason)),
         }
     }
@@ -230,6 +294,7 @@ pub struct Page {
     host: Rc<dyn ModelHost>,
     bindings: Option<BindingRuntime>,
     controls: Controls,
+    focus: focus::FocusScopes,
     drag_press: Option<(Instant, f32, f32)>,
 }
 
@@ -268,7 +333,12 @@ impl Page {
             let mut problems = Vec::new();
             for link in BindingRuntime::component_links(&document, &mut problems) {
                 let source = resources.read(&link).and_then(|bytes| {
-                    String::from_utf8(bytes).map_err(|_| (crate::DiagnosticCode::InvalidMarkup, "The component file is not UTF-8.".to_owned()))
+                    String::from_utf8(bytes).map_err(|_| {
+                        (
+                            crate::DiagnosticCode::InvalidMarkup,
+                            "The component file is not UTF-8.".to_owned(),
+                        )
+                    })
                 });
                 match source {
                     Ok(html) => components.push((link, html)),
@@ -287,12 +357,14 @@ impl Page {
             bindings
         });
         Self {
-            window_id, uri: uri.to_owned(),
+            window_id,
+            uri: uri.to_owned(),
             html: document,
             resources,
             host,
             bindings,
             controls: Controls::new(),
+            focus: focus::FocusScopes::default(),
             drag_press: None,
         }
     }
@@ -311,8 +383,10 @@ impl Page {
     /// A panic from the callback propagates after pending DOM changes are finalized.
     pub fn update_dom(&mut self, callback: impl FnOnce(&mut DomAccess<'_>)) {
         self.resources.begin_callbacks();
+        self.sync_focus();
         let mut access = DomAccess::new(&mut self.html);
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| callback(&mut access)));
+        let result =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| callback(&mut access)));
         let removed = access.has_removed_nodes();
         drop(access);
         self.controls.invalidate();
@@ -332,7 +406,14 @@ impl Page {
         } else if self.html.take_radio_groups_dirty() {
             self.html.reconcile_radio_groups(|_| None);
         }
-        finish_event(&mut self.html, self.bindings.as_mut(), &mut self.controls)
+        let changed = finish_event(&mut self.html, self.bindings.as_mut(), &mut self.controls);
+        self.focus.remember(&self.html, self.bindings.as_ref());
+        changed
+    }
+
+    fn sync_focus(&mut self) -> bool {
+        self.focus
+            .sync(&mut self.html, &mut self.controls, self.bindings.as_mut())
     }
 
     fn report(&mut self) {
@@ -342,7 +423,10 @@ impl Page {
         }
         if let Some(bindings) = self.bindings.as_mut() {
             for problem in std::mem::take(&mut bindings.problems) {
-                let mut diagnostic = crate::Diagnostic::new(problem.code, format!("{}: {}", problem.source, problem.message));
+                let mut diagnostic = crate::Diagnostic::new(
+                    problem.code,
+                    format!("{}: {}", problem.source, problem.message),
+                );
                 diagnostic.window = Some(self.window_id);
                 diagnostic.resource = Some(self.uri.clone());
                 diagnostic.component = problem.component;
@@ -364,6 +448,15 @@ impl Document for Page {
 
     fn handle_ui_event(&mut self, mut event: UiEvent) {
         self.resources.begin_callbacks();
+        let previous_focus = self.html.focused_node();
+        self.sync_focus();
+        if matches!(event, UiEvent::Paste(_) | UiEvent::Ime(_))
+            && self.html.focused_node() != previous_focus
+        {
+            self.finish_dom_update();
+            self.resources.finish_callbacks();
+            return;
+        }
         if let UiEvent::KeyDown(key) | UiEvent::KeyUp(key) = &mut event {
             latin_shortcut(key);
         }
@@ -372,14 +465,19 @@ impl Document for Page {
             Dispatch {
                 bindings: &mut self.bindings,
                 controls: &mut self.controls,
+                focus: &mut self.focus,
                 drag_press: &mut self.drag_press,
             },
-        ).handle_ui_event(event);
+        )
+        .handle_ui_event(event);
+        self.focus
+            .check_popup(&mut self.html, &mut self.controls, self.bindings.as_ref());
         self.finish_dom_update();
         self.resources.finish_callbacks();
     }
     fn poll(&mut self, _context: Option<std::task::Context<'_>>) -> bool {
         let mut changed = false;
+        self.focus.remember(&self.html, self.bindings.as_ref());
         if let Some(bindings) = self.bindings.as_mut() {
             changed |= bindings.has_pending_changes();
             bindings.refresh(&mut self.html);
@@ -392,6 +490,7 @@ impl Document for Page {
             changed = true;
         }
         changed |= self.controls.position(&mut self.html);
+        changed |= self.sync_focus();
         if self.html.has_pending_focus_events() {
             self.resources.begin_callbacks();
             changed |= self.finish_dom_update();
@@ -438,21 +537,51 @@ mod tests {
 
     struct UnboundHost;
 
+    mod focus;
+    mod links;
     mod virtual_list;
 
     impl ModelHost for UnboundHost {
-        fn get_property(&self, _: u64, _: &str) -> Result<Value, String> { unreachable!() }
-        fn set_property(&self, _: u64, _: &str, _: &Value) -> Result<(), String> { unreachable!() }
-        fn can_execute(&self, _: u64, _: &Value) -> Result<bool, String> { unreachable!() }
-        fn execute(&self, _: u64, _: &Value) -> Result<(), String> { unreachable!() }
-        fn convert(&self, _: &str, _: &Value) -> Result<Value, String> { unreachable!() }
-        fn list_length(&self, _: u64) -> Result<Option<usize>, String> { unreachable!() }
-        fn list_item(&self, _: u64, _: usize) -> Result<Value, String> { unreachable!() }
-        fn display(&self, _: u64) -> Result<String, String> { unreachable!() }
-        fn equals(&self, _: u64, _: u64) -> Result<bool, String> { unreachable!() }
-        fn create_component(&self, _: &str, _: &[(String, String)]) -> Result<Option<Value>, String> { unreachable!() }
-        fn retain(&self, _: u64) { unreachable!() }
-        fn release(&self, _: u64) { unreachable!() }
+        fn get_property(&self, _: u64, _: &str) -> Result<Value, String> {
+            unreachable!()
+        }
+        fn set_property(&self, _: u64, _: &str, _: &Value) -> Result<(), String> {
+            unreachable!()
+        }
+        fn can_execute(&self, _: u64, _: &Value) -> Result<bool, String> {
+            unreachable!()
+        }
+        fn execute(&self, _: u64, _: &Value) -> Result<(), String> {
+            unreachable!()
+        }
+        fn convert(&self, _: &str, _: &Value) -> Result<Value, String> {
+            unreachable!()
+        }
+        fn list_length(&self, _: u64) -> Result<Option<usize>, String> {
+            unreachable!()
+        }
+        fn list_item(&self, _: u64, _: usize) -> Result<Value, String> {
+            unreachable!()
+        }
+        fn display(&self, _: u64) -> Result<String, String> {
+            unreachable!()
+        }
+        fn equals(&self, _: u64, _: u64) -> Result<bool, String> {
+            unreachable!()
+        }
+        fn create_component(
+            &self,
+            _: &str,
+            _: &[(String, String)],
+        ) -> Result<Option<Value>, String> {
+            unreachable!()
+        }
+        fn retain(&self, _: u64) {
+            unreachable!()
+        }
+        fn release(&self, _: u64) {
+            unreachable!()
+        }
         fn report(&self, _: &crate::Diagnostic) {}
     }
 
@@ -463,14 +592,28 @@ mod tests {
             <section class="gone"><button>display</button></section><button class="invisible">visibility</button>
             <button disabled>disabled</button><input type="hidden"><div role="tabpanel" aria-hidden="true"><button>panel</button></div>
             <button id="manual" tabindex="-1">Manual</button><button id="b">B</button></body></html>"#;
-        let mut page = Page::new(1, markup, "memory:/focus.html", Arc::new(Loader::default()), Rc::new(UnboundHost), None);
+        let mut page = Page::new(
+            1,
+            markup,
+            "memory:/focus.html",
+            Arc::new(Loader::default()),
+            Rc::new(UnboundHost),
+            None,
+        );
         page.html.resolve(0.0);
         let mut ids = [0; 3];
         page.update_dom(|dom| {
             for (id, selector) in ids.iter_mut().zip(["#a", "#manual", "#b"]) {
                 *id = dom.query(0, selector, true).unwrap()[0];
             }
-            for sel in ["section[hidden] button", ".gone button", ".invisible", "[disabled]", "[type=hidden]", "[role=tabpanel] button"] {
+            for sel in [
+                "section[hidden] button",
+                ".gone button",
+                ".invisible",
+                "[disabled]",
+                "[type=hidden]",
+                "[role=tabpanel] button",
+            ] {
                 let node = dom.query(0, sel, true).unwrap()[0];
                 assert!(dom.focus(node).is_err(), "{sel}");
             }
@@ -495,13 +638,22 @@ mod tests {
         for target in ["#a", "#b", "#c", "#before"] {
             for replacement in ["new", ""] {
                 for resume in [false, true] {
-                    let mut page = Page::new(1, markup, "memory:/focus.html", Arc::new(Loader::default()), Rc::new(UnboundHost), None);
+                    let mut page = Page::new(
+                        1,
+                        markup,
+                        "memory:/focus.html",
+                        Arc::new(Loader::default()),
+                        Rc::new(UnboundHost),
+                        None,
+                    );
                     page.html.resolve(0.0);
                     let (mut before, mut after) = (0, 0);
                     page.update_dom(|dom| {
                         let focused = dom.query(0, target, true).unwrap()[0];
                         dom.focus(focused).unwrap();
-                        if resume && target != "#before" { dom.remove(focused).unwrap(); }
+                        if resume && target != "#before" {
+                            dom.remove(focused).unwrap();
+                        }
                         let group = dom.query(0, "#group", true).unwrap()[0];
                         dom.set_text(group, replacement).unwrap();
                         assert_eq!(dom.text(group).unwrap(), replacement);
@@ -512,14 +664,26 @@ mod tests {
                     for removed in ["a", "b", "c"] {
                         assert!(page.html.get_element_by_id(removed).is_none());
                     }
-                    let expected = if target == "#before" { blitz_dom::NodeId::from_u64(before) }
-                        else { page.html.try_root_element().unwrap().id };
+                    let expected = if target == "#before" {
+                        blitz_dom::NodeId::from_u64(before)
+                    } else {
+                        page.html.try_root_element().unwrap().id
+                    };
                     assert_eq!(page.html.get_focussed_node_id(), Some(expected));
                     if target != "#before" && replacement.is_empty() {
-                        assert_eq!(page.html.focus_prev_node(), Some(blitz_dom::NodeId::from_u64(before)));
+                        assert_eq!(
+                            page.html.focus_prev_node(),
+                            Some(blitz_dom::NodeId::from_u64(before))
+                        );
                     }
-                    assert_eq!(page.html.focus_next_node(), Some(blitz_dom::NodeId::from_u64(after)));
-                    assert_eq!(page.html.focus_prev_node(), Some(blitz_dom::NodeId::from_u64(before)));
+                    assert_eq!(
+                        page.html.focus_next_node(),
+                        Some(blitz_dom::NodeId::from_u64(after))
+                    );
+                    assert_eq!(
+                        page.html.focus_prev_node(),
+                        Some(blitz_dom::NodeId::from_u64(before))
+                    );
                 }
             }
         }
@@ -530,23 +694,34 @@ mod tests {
         let loader = Arc::new(Loader::default());
         let mut page = Page::new(
             1,
-            "<img>", "https://example.test/", loader.clone(), Rc::new(UnboundHost), None,
+            "<img>",
+            "https://example.test/",
+            loader.clone(),
+            Rc::new(UnboundHost),
+            None,
         );
         let result = catch_unwind(AssertUnwindSafe(|| {
             page.update_dom(|dom| {
                 let image = dom.query(0, "img", true).unwrap()[0];
-                dom.set_attribute(image, "src", Some("picture.png")).unwrap();
+                dom.set_attribute(image, "src", Some("picture.png"))
+                    .unwrap();
                 panic!("application callback");
             });
         }));
-        assert_eq!(result.unwrap_err().downcast_ref::<&str>(), Some(&"application callback"));
+        assert_eq!(
+            result.unwrap_err().downcast_ref::<&str>(),
+            Some(&"application callback")
+        );
         page.update_dom(|dom| {
             let image = dom.query(0, "img", true).unwrap()[0];
             dom.set_attribute(image, "src", Some("next.png")).unwrap();
         });
-        assert_eq!(*loader.0.lock().unwrap(), [
-            "https://example.test/picture.png",
-            "https://example.test/next.png",
-        ]);
+        assert_eq!(
+            *loader.0.lock().unwrap(),
+            [
+                "https://example.test/picture.png",
+                "https://example.test/next.png",
+            ]
+        );
     }
 }

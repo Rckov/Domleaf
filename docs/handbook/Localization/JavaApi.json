@@ -9,6 +9,10 @@
       "contract": "Creates the application on the calling thread, which becomes its UI thread. Create, run and close it on the same Windows platform thread. The resource provider receives decoded application-relative paths.\ndll: Path to the Domleaf native library.\nresources: Provider for the application's pages and assets."
     },
     {
+      "name": "public static Application fromPackage(Application.Resources resources) throws IOException",
+      "contract": "Creates the application using the Windows x64 DLL in the same Maven JAR. Keeps a verified copy under LOCALAPPDATA/Domleaf/native/win-x64. Use the constructor with a DLL path for standalone SDK archives. An unavailable or invalid cache prevents startup."
+    },
+    {
       "name": "public static Application.Resources classpath(ClassLoader loader)",
       "contract": "Read resources from a class loader without extracting files.\nloader: Class loader containing the application resources.\nReturns: Provider that reads application resources from the class loader."
     },
@@ -524,7 +528,7 @@
     },
     {
       "name": "public boolean post(Runnable action)",
-      "contract": "Queues work from any thread. Accepted work still in the queue can be discarded at shutdown.\naction: Work to run on the UI thread.\nReturns: True if the application accepted the callback."
+      "contract": "Queues work from any thread. Accepted work still in the queue can be discarded at shutdown.\naction: Work to run on the UI thread.\nReturns: True if the application accepted the callback, false if it is stopping."
     },
     {
       "name": "public <T> Operation<T> invoke(Supplier<T> action)",

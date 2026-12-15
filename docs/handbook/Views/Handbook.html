@@ -1,5 +1,5 @@
 ﻿<!doctype html>
-<html lang="{Settings.Language}">
+<html lang="{Settings.Language}" on:keydown="HandleKeyDown">
 <head>
     <meta charset="utf-8">
     <title>Domleaf Handbook</title>
@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="Code.css">
     <link rel="component" href="CodePane.html">
 </head>
-<body data-theme="{Settings.Theme}" data-reduced-motion="{Settings.ReducedMotion}" on:pointerdown="HandlePointerDown" on:pointermove="ResizeSidebar" on:pointerup="EndSidebarResize" on:pointercancel="EndSidebarResize" on:keydown="HandleKeyDown" on:focusin="KeepDialogFocus">
+<body data-theme="{Settings.Theme}" data-reduced-motion="{Settings.ReducedMotion}" on:pointerdown="HandlePointerDown" on:pointermove="ResizeSidebar" on:pointerup="EndSidebarResize" on:pointercancel="EndSidebarResize">
     <div class="application-surface" data-obscured="{Model.SettingsOpen}" aria-hidden="{Model.SettingsOpen}">
         <header class="mast">
             <button class="brand" on:click="Model.NavigateCommand('home')" aria-label="{Settings.Ui.Overview}">
@@ -42,7 +42,7 @@
                 <button class="nav-row" data-active="{Model.Page == 'api' || Model.CurrentApi != null}" on:click="Model.NavigateCommand('api')" title="{Settings.Ui.ApiIndex}" aria-label="{Settings.Ui.ApiIndex}"><span class="nav-icon" data-icon="api" aria-hidden="true"></span><span class="nav-label">{Settings.Ui.ApiIndex}</span></button>
                 <button class="nav-row" data-active="{Model.Page == 'markup'}" on:click="Model.NavigateCommand('markup')" title="{Model.Markup.Title}" aria-label="{Model.Markup.Title}"><span class="nav-icon" data-icon="markup" aria-hidden="true"></span><span class="nav-label">{Model.Markup.Title}</span></button>
                 <hr>
-                <button id="settings-trigger" class="nav-row" aria-haspopup="dialog" aria-expanded="{Model.SettingsOpen}" on:click="Model.ShowSettingsCommand" title="{Settings.Ui.Settings}" aria-label="{Settings.Ui.Settings}"><span class="nav-icon" data-icon="settings" aria-hidden="true"></span><span class="nav-label">{Settings.Ui.Settings}</span></button>
+                <button id="settings-trigger" class="nav-row" aria-haspopup="dialog" aria-expanded="{Model.SettingsOpen}" on:click="OpenSettings" title="{Settings.Ui.Settings}" aria-label="{Settings.Ui.Settings}"><span class="nav-icon" data-icon="settings" aria-hidden="true"></span><span class="nav-label">{Settings.Ui.Settings}</span></button>
             </nav>
             <div class="reading-area">
                 <div id="menu-divider" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="sidebar" aria-label="{Settings.Ui.ResizeMenu}" title="{Settings.Ui.ResizeMenu}" on:pointerdown="BeginSidebarResize" on:keydown="AdjustSidebar"></div>
@@ -112,6 +112,18 @@
                                     <template each="section in Model.Sections">
                                         <section class="lesson-section" id="section-{section.Key}">
                                             <h2>{section.Heading}</h2>
+                                            <template if="section.Key == 'question'">
+                                                <div class="example">
+                                                    <button class="secondary" id="show-question" on:click="ShowQuestionCommand">{Settings.Ui.ShowQuestion}</button>
+                                                    <!-- sample: Notice -->
+                                                    <div role="status" aria-live="polite">
+                                                        <template if="Model.NoticeVisible">
+                                                            <span>{Settings.Ui.NoticeText}</span>
+                                                        </template>
+                                                    </div>
+                                                    <!-- end sample -->
+                                                </div>
+                                            </template>
                                             <template if="section.Key == 'selection'">
                                                 <div class="example">
                                                     <strong id="role-label">{Settings.Ui.ProjectRole}</strong>
@@ -220,10 +232,10 @@
     <template if="Model.SettingsOpen">
         <div class="modal-layer">
             <button id="preferences-backdrop" tabindex="-1" aria-hidden="true" on:click="Model.CloseSettingsCommand"></button>
-            <section id="preferences-dialog" role="dialog" aria-modal="true" aria-labelledby="preferences-title">
+            <section id="preferences-dialog" data-focus-scope="trap" role="dialog" aria-modal="true" aria-labelledby="preferences-title">
                 <header class="preferences-head">
                     <h1 id="preferences-title">{Settings.Ui.Settings}</h1>
-                    <button id="settings-close" aria-label="{Settings.Ui.Close}" title="{Settings.Ui.Close}" on:click="Model.CloseSettingsCommand">×</button>
+                    <button id="settings-close" data-initial-focus aria-label="{Settings.Ui.Close}" title="{Settings.Ui.Close}" on:click="Model.CloseSettingsCommand">×</button>
                 </header>
                 <div class="preferences-body">
                     <h2 id="appearance-label">{Settings.Ui.Appearance}</h2>

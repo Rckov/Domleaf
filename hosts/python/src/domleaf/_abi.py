@@ -1,6 +1,9 @@
 ﻿"""Windows x64 declarations from domleaf.h (ABI 8)."""
 import ctypes as c
 from pathlib import Path
+from stat import S_ISREG
+import sys
+import sysconfig
 
 P, U, B, ID, I, D, Size = c.c_void_p, c.c_uint32, c.c_uint8, c.c_uint64, c.c_int64, c.c_double, c.c_size_t
 ptr = c.POINTER
@@ -266,6 +269,45 @@ def text_of(value: StringView) -> str:
     return bytes_of(value).decode("utf-8")
 
 
+def packaged_library() -> Path:
+    """Resolve the native file relative to the installed SDK, never to the caller."""
+    if sys.platform != "win32" or sysconfig.get_platform() != "win-amd64" or c.sizeof(P) != 8:
+        raise OSError("The packaged Domleaf runtime requires a Windows x64 process.")
+    origin = Path(getattr(__spec__, "origin", None) or "")
+    hint = "Install the Domleaf wheel on a local disk or pass an explicit DLL path."
+    if not origin.is_absolute() or origin.drive.startswith("\\\\"):
+        raise FileNotFoundError(hint)
+    try:
+        module = origin.resolve(strict=True)
+    except (FileNotFoundError, NotADirectoryError) as error:
+        raise FileNotFoundError(hint) from error
+    if module.drive.startswith("\\\\") or not S_ISREG(module.stat().st_mode):
+        raise FileNotFoundError(hint)
+    library = module.parent / "native" / "win-x64" / "Domleaf.dll"
+    try:
+        mode = library.stat().st_mode
+    except FileNotFoundError as error:
+        raise FileNotFoundError(f"No bundled runtime at {library}. {hint}") from error
+    if not S_ISREG(mode):
+        raise OSError(f"Expected a regular file at {library}")
+    if library.resolve(strict=True) != library:
+        raise OSError(f"The bundled runtime path is redirected: {library}")
+    with library.open("rb") as stream:
+        header = stream.read(64)
+        if len(header) != 64 or header[:2] != b"MZ":
+            raise OSError(f"Invalid PE header in {library}")
+        offset = int.from_bytes(header[60:64], "little")
+        if offset < 64 or offset > stream.seek(0, 2) - 6:
+            raise OSError(f"Invalid PE offset in {library}")
+        stream.seek(offset)
+        image = stream.read(6)
+        if image[:4] != b"PE\0\0":
+            raise OSError(f"Invalid PE signature in {library}")
+        if image[4:] != b"\x64\x86":
+            raise OSError(f"Expected an AMD64 runtime at {library}")
+    return library
+
+
 class Library:
     def __init__(self, path):
         from .operations import Error, ErrorCode
@@ -340,6 +382,14 @@ class Library:
             fn = getattr(self.dll, "domleaf_" + name)
             fn.argtypes, fn.restype = args, result
             setattr(self, name, fn)
+
+    def try_wake(self, handle):
+        from .operations import ErrorCode
+        status = self.wake(handle)
+        if status == ErrorCode.INVALID_STATE:
+            return False
+        self.check(status)
+        return True
 
     def check(self, status):
         if status:

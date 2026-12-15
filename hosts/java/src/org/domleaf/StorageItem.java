@@ -39,22 +39,22 @@ public final class StorageItem extends NativeResource implements AutoCloseable {
         }
     }
 
-    /** Display name supplied by the storage provider. */
+    /** {@return display name supplied by the storage provider} */
     public String name() {
         return name;
     }
 
-    /** Provider address of the selected item. */
+    /** {@return provider address of the selected item} */
     public String uri() {
         return uri;
     }
 
-    /** Local filesystem path if available. */
+    /** {@return the local filesystem path, or {@code null} when the provider supplies none} */
     public String localPath() {
         return localPath;
     }
 
-    /** Whether this grant identifies a folder. */
+    /** {@return whether this grant identifies a folder} */
     public boolean isFolder() {
         return folder;
     }

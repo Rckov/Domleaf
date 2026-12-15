@@ -17,19 +17,15 @@ pub(super) const BULLET_FONT_FAMILY: &str = "Bullet, monospace, sans-serif";
 
 pub(super) fn collect_list_item_children(
     doc: &mut BaseDocument,
-    index: &mut usize,
+    index: &mut i64,
     reversed: bool,
     node_id: NodeId,
 ) {
-    let mut children = doc.nodes[node_id].children.clone();
-    if reversed {
-        children.reverse();
-    }
-    for child in children.into_iter() {
+    for child in doc.nodes[node_id].children.clone() {
         if let Some(layout) = node_list_item_child(doc, child, *index) {
             let node = &mut doc.nodes[child];
             node.element_data_mut().unwrap().list_item_data = Some(Box::new(layout));
-            *index += 1;
+            *index += if reversed { -1 } else { 1 };
             collect_list_item_children(doc, index, reversed, child);
         } else {
             // Unset marker in case it was previously set
@@ -45,7 +41,7 @@ pub(super) fn collect_list_item_children(
 fn node_list_item_child(
     doc: &mut BaseDocument,
     child_id: NodeId,
-    index: usize,
+    index: i64,
 ) -> Option<ListItemLayout> {
     let node = &doc.nodes[child_id];
 
@@ -118,21 +114,19 @@ fn node_list_item_child(
 }
 
 // Determine the marker to render for a given list style type
-fn marker_for_style(list_style_type: &ListStyleType, index: usize) -> Option<Marker> {
+fn marker_for_style(list_style_type: &ListStyleType, index: i64) -> Option<Marker> {
     Some(match &list_style_type.0 {
         CounterStyle::None => return None,
         CounterStyle::Name(name) => match &*name.0 {
-            "lower-alpha" => {
+            "lower-alpha" | "upper-alpha" if index >= 0 => {
                 let mut marker = String::new();
-                build_alpha_marker(index, &mut marker);
+                build_alpha_marker(index as usize, &mut marker);
+                if &*name.0 == "upper-alpha" {
+                    marker.make_ascii_uppercase();
+                }
                 Marker::String(format!("{marker}. "))
             }
-            "upper-alpha" => {
-                let mut marker = String::new();
-                build_alpha_marker(index, &mut marker);
-                Marker::String(format!("{}. ", marker.to_ascii_uppercase()))
-            }
-            "decimal" => Marker::String(format!("{}. ", index + 1)),
+            "decimal" | "lower-alpha" | "upper-alpha" => Marker::String(format!("{}. ", index + 1)),
             "disc" => Marker::Char('•'),
             "circle" => Marker::Char('◦'),
             "square" => Marker::Char('▪'),
@@ -149,7 +143,7 @@ fn marker_for_style(list_style_type: &ListStyleType, index: usize) -> Option<Mar
                 Marker::Char('•')
             } else {
                 // Cycle through symbols based on index: 1st, 2nd, 1st, 2nd, etc.
-                let idx = if len > 1 { index % len } else { 0 };
+                let idx = index.rem_euclid(len as i64) as usize;
                 // Symbol is String or Ident variant, extract the string value
                 let sym = &syms[idx];
                 let marker_str = match sym {

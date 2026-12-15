@@ -1,10 +1,10 @@
-﻿using Domleaf.Dom;
-using System.Collections;
+﻿using System.Collections;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows.Input;
 using Domleaf.Binding;
 using Domleaf.Binding.Generated;
+using Domleaf.Dom;
 
 namespace Domleaf.Interop;
 
@@ -432,16 +432,18 @@ internal sealed unsafe class HostCallbacks(Application application) : IDisposabl
         string? property = null,
         string? resource = null)
     {
+        string message = exception.GetType().Name;
         try
         {
+            message = exception.Message ?? message;
             _application.Report(new Diagnostics.DomleafDiagnostic(code, Diagnostics.DiagnosticSeverity.Error,
-                exception.Message, ResourceUri: resource, PropertyPath: property, OriginalException: exception));
+                message, ResourceUri: resource, PropertyPath: property, OriginalException: exception));
         }
         catch (Exception diagnosticHandlerError)
         {
             _application.Fail(diagnosticHandlerError);
         }
-        _error = exception.Message;
+        _error = message;
         return Failure;
     }
 

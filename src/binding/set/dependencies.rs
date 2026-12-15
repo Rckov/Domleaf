@@ -23,7 +23,12 @@ impl DependencyIndex {
         }
     }
 
-    pub(super) fn reindex(&mut self, target: Target, previous: &[Dependency], current: &[Dependency]) {
+    pub(super) fn reindex(
+        &mut self,
+        target: Target,
+        previous: &[Dependency],
+        current: &[Dependency],
+    ) {
         if !same_dependencies(previous, current) {
             self.unindex(target, previous);
             self.index(target, current);

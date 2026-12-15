@@ -1,12 +1,12 @@
-﻿
-use std::collections::{HashMap, HashSet};
+﻿use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use blitz_dom::NodeId;
 use blitz_html::HtmlDocument;
 
 use super::blueprint::{
-    Blueprint, Compiler, ComponentInputSpec, EachSpec, EventKind, IfSpec, MENU_TARGET, Problem, SpecKind, node_at,
+    Blueprint, Compiler, ComponentInputSpec, EachSpec, EventKind, IfSpec, MENU_TARGET, Problem,
+    SpecKind, node_at,
 };
 use super::eval::{Context, Dependency, Evaluator, List, ScopeNode, same_dependencies};
 use super::expression::{Expr, Placeholder, Template, parse_placeholder};
@@ -87,9 +87,14 @@ struct Availability {
 
 impl Availability {
     fn apply(&self, document: &mut HtmlDocument, node: NodeId) {
-        let disabled = self.authored_disabled.as_deref().or(self.command_disabled.then_some(""));
+        let disabled = self
+            .authored_disabled
+            .as_deref()
+            .or(self.command_disabled.then_some(""));
         dom::set_attribute(document, node, "disabled", disabled);
-        if document.get_node(node).and_then(|node| node.element_data())
+        if document
+            .get_node(node)
+            .and_then(|node| node.element_data())
             .is_some_and(|element| &*element.name.local == "menu-item")
         {
             dom::set_attribute(document, node, "aria-disabled", disabled.map(|_| "true"));
@@ -130,7 +135,8 @@ impl Block {
             source: source.to_owned(),
             markup: markup.to_string(),
             message,
-        }.in_component(self.context.component_uri.as_deref())
+        }
+        .in_component(self.context.component_uri.as_deref())
     }
 }
 
@@ -140,8 +146,8 @@ enum Content {
     Shown(bool),
 }
 
-mod dependencies;
 mod components;
+mod dependencies;
 mod instances;
 use components::ComponentCatalog;
 use dependencies::DependencyIndex;
@@ -182,7 +188,10 @@ impl BindingRuntime {
             dirty: DirtyQueue::default(),
             components: ComponentCatalog::default(),
             selection: SelectionCoordinator::default(),
-            changes: ControlChanges { all: true, subtrees: HashSet::new() },
+            changes: ControlChanges {
+                all: true,
+                subtrees: HashSet::new(),
+            },
             removed_nodes: false,
             problems,
         };
@@ -193,12 +202,20 @@ impl BindingRuntime {
             problems: &mut set.problems,
         }
         .compile(document, vec![root_node]);
-        let context = Context { root, scope: None, component_uri: None };
-        set.instantiate(document, &blueprint, &[root_node], &context, &mut Vec::new());
+        let context = Context {
+            root,
+            scope: None,
+            component_uri: None,
+            component_path: Rc::default(),
+        };
+        set.instantiate(document, &blueprint, &[root_node], &context);
         set
     }
 
-    pub(crate) fn component_links(document: &HtmlDocument, problems: &mut Vec<Problem>) -> Vec<String> {
+    pub(crate) fn component_links(
+        document: &HtmlDocument,
+        problems: &mut Vec<Problem>,
+    ) -> Vec<String> {
         let mut links = Vec::new();
         for (_, node) in document.tree().iter() {
             let Some(element) = node.element_data() else {
@@ -228,7 +245,8 @@ impl BindingRuntime {
     }
 
     pub(crate) fn invalidate(&mut self, object: u64, property: Option<&str>) {
-        self.dependencies.invalidate(&mut self.dirty, object, property);
+        self.dependencies
+            .invalidate(&mut self.dirty, object, property);
     }
 
     pub(crate) fn has_pending_changes(&self) -> bool {
@@ -251,7 +269,11 @@ impl BindingRuntime {
             let Some(mut block) = self.templates.blocks.get_mut(id).and_then(Option::take) else {
                 continue;
             };
-            if block.virtualized.as_ref().is_some_and(|virtualized| virtualized.missing(document)) {
+            if block
+                .virtualized
+                .as_ref()
+                .is_some_and(|virtualized| virtualized.missing(document))
+            {
                 if let Some(virtualized) = block.virtualized.take() {
                     virtualized.remove(document);
                 }
@@ -265,7 +287,11 @@ impl BindingRuntime {
             }
             let mut entries = Vec::with_capacity(block.entries.len());
             for entry in std::mem::take(&mut block.entries) {
-                if entry.nodes.iter().any(|node| document.get_node(*node).is_none()) {
+                if entry
+                    .nodes
+                    .iter()
+                    .any(|node| document.get_node(*node).is_none())
+                {
                     self.remove_entry(document, entry);
                     self.dirty.push(Target::Block(id));
                 } else {
@@ -275,9 +301,17 @@ impl BindingRuntime {
             block.entries = entries;
             self.templates.blocks[id] = Some(block);
         }
-        let missing: HashSet<_> = self.instances.events.keys().chain(self.templates.items.keys())
-            .chain(self.instances.menus.keys()).chain(self.templates.rows.keys()).chain(self.selection.conflict_nodes()).copied()
-            .filter(|&node| document.get_node(node).is_none()).collect();
+        let missing: HashSet<_> = self
+            .instances
+            .events
+            .keys()
+            .chain(self.templates.items.keys())
+            .chain(self.instances.menus.keys())
+            .chain(self.templates.rows.keys())
+            .chain(self.selection.conflict_nodes())
+            .copied()
+            .filter(|&node| document.get_node(node).is_none())
+            .collect();
         self.detach_nodes(missing);
     }
 
@@ -368,7 +402,10 @@ impl BindingRuntime {
                 .collect();
             if !indices.is_empty() {
                 indices.sort_by_key(|index| {
-                    matches!(self.instances.events[&id][*index].action, EventAction::Command(_))
+                    matches!(
+                        self.instances.events[&id][*index].action,
+                        EventAction::Command(_)
+                    )
                 });
                 event.current_target = id.as_u64();
                 for index in indices {
@@ -377,13 +414,21 @@ impl BindingRuntime {
                     }
                     if let Err(message) = self.run_event(document, id, index, event) {
                         let binding = &self.instances.events[&id][index];
-                        self.problems.push(Problem {
-                            code: crate::DiagnosticCode::CommandFailed,
-                            component: None,
-                            source: format!("event {kind:?}"),
-                            markup: binding.markup.to_string(),
-                            message,
-                        }.in_component(binding.context.component_uri.as_deref()));
+                        self.problems.push(
+                            Problem {
+                                code: match binding.action {
+                                    EventAction::Write(..) => {
+                                        crate::DiagnosticCode::BindingWriteFailed
+                                    }
+                                    EventAction::Command(_) => crate::DiagnosticCode::CommandFailed,
+                                },
+                                component: None,
+                                source: format!("event {kind:?}"),
+                                markup: binding.markup.to_string(),
+                                message,
+                            }
+                            .in_component(binding.context.component_uri.as_deref()),
+                        );
                     }
                 }
                 return;
@@ -396,42 +441,80 @@ impl BindingRuntime {
     }
 
     pub(crate) fn has_input_handler(&self, node: NodeId) -> bool {
-        self.instances.events.get(&node).is_some_and(|events| events.iter().any(|e|
-            e.kind == EventKind::Input && matches!(e.action, EventAction::Command(_))))
+        self.instances.events.get(&node).is_some_and(|events| {
+            events
+                .iter()
+                .any(|e| e.kind == EventKind::Input && matches!(e.action, EventAction::Command(_)))
+        })
     }
 
     fn is_checked_binding(&self, id: usize) -> bool {
-        self.instances.values[id].as_ref().and_then(|value| value.attribute.as_ref())
+        self.instances.values[id]
+            .as_ref()
+            .and_then(|value| value.attribute.as_ref())
             .is_some_and(|(name, _)| name.as_ref() == "checked")
     }
 
     fn checked_bindings(&self) -> HashMap<NodeId, usize> {
-        self.instances.values.entries().filter_map(|(id, binding)| {
-            self.is_checked_binding(id).then_some((binding.node, id))
-        }).collect()
+        self.instances
+            .values
+            .entries()
+            .filter_map(|(id, binding)| self.is_checked_binding(id).then_some((binding.node, id)))
+            .collect()
     }
 
-    fn write_radio_group(&mut self, document: &mut HtmlDocument, target: NodeId, group: &[(NodeId, bool)]) {
+    fn write_radio_group(
+        &mut self,
+        document: &mut HtmlDocument,
+        target: NodeId,
+        group: &[(NodeId, bool)],
+    ) {
         let checked = self.checked_bindings();
-        let peers = group.iter().filter_map(|&(peer, was_checked)| was_checked.then_some(peer));
+        let peers = group
+            .iter()
+            .filter_map(|&(peer, was_checked)| was_checked.then_some(peer));
         for node in peers.chain(std::iter::once(target)) {
-            let Some(binding) = checked.get(&node).and_then(|&id| self.instances.values[id].as_ref()) else { continue };
-            let Some(Placeholder { expr: Expr::Path(path), two_way: true }) = binding.template.single() else { continue };
+            let Some(binding) = checked
+                .get(&node)
+                .and_then(|&id| self.instances.values[id].as_ref())
+            else {
+                continue;
+            };
+            let Some(Placeholder {
+                expr: Expr::Path(path),
+                two_way: true,
+            }) = binding.template.single()
+            else {
+                continue;
+            };
             let mut deps = Vec::new();
-            let mut evaluator = Evaluator { host: &*self.host, dependencies: &mut deps };
-            if let Err(message) = write_path(&mut evaluator, path, &binding.context, &Value::Text((node == target).to_string())) {
-                self.problems.push(Problem {
-                    code: crate::DiagnosticCode::BindingWriteFailed,
-                    component: None,
-                    source: "attribute checked".into(),
-                    markup: binding.markup.to_string(),
-                    message,
-                }.in_component(binding.context.component_uri.as_deref()));
+            let mut evaluator = Evaluator {
+                host: &*self.host,
+                dependencies: &mut deps,
+            };
+            if let Err(message) = write_path(
+                &mut evaluator,
+                path,
+                &binding.context,
+                &Value::Text((node == target).to_string()),
+            ) {
+                self.problems.push(
+                    Problem {
+                        code: crate::DiagnosticCode::BindingWriteFailed,
+                        component: None,
+                        source: "attribute checked".into(),
+                        markup: binding.markup.to_string(),
+                        message,
+                    }
+                    .in_component(binding.context.component_uri.as_deref()),
+                );
                 break;
             }
         }
         for &(node, before) in group {
-            let Some(&id) = checked.get(&node) else { continue };
+            let Some(&id) = checked.get(&node) else {
+                continue;
+            };
             let binding = self.instances.values[id].as_mut().unwrap();
             if binding.template.single().is_some_and(|p| p.two_way) {
                 self.read_value(document, id, Readback::Checked { before });
@@ -453,18 +536,28 @@ impl BindingRuntime {
     fn reconcile_checked(&mut self, document: &mut HtmlDocument, checked: &HashMap<NodeId, usize>) {
         let conflicts = document.reconcile_radio_groups(|node| {
             let id = *checked.get(&node)?;
-            self.instances.values[id].as_ref()?.applied.as_ref().map(Option::is_some)
+            self.instances.values[id]
+                .as_ref()?
+                .applied
+                .as_ref()
+                .map(Option::is_some)
         });
         for node in conflicts {
-            let uri = checked.get(&node).and_then(|&id| self.instances.values[id].as_ref())
+            let uri = checked
+                .get(&node)
+                .and_then(|&id| self.instances.values[id].as_ref())
                 .and_then(|binding| binding.context.component_uri.as_deref());
-            self.problems.push(Problem {
-                code: crate::DiagnosticCode::BindingWriteFailed,
-                component: None,
-                source: "radio group".to_owned(),
-                markup: node.as_u64().to_string(),
-                message: "multiple checked values; the first radio in document order wins".to_owned(),
-            }.in_component(uri));
+            self.problems.push(
+                Problem {
+                    code: crate::DiagnosticCode::BindingWriteFailed,
+                    component: None,
+                    source: "radio group".to_owned(),
+                    markup: node.as_u64().to_string(),
+                    message: "multiple checked values; the first radio in document order wins"
+                        .to_owned(),
+                }
+                .in_component(uri),
+            );
         }
     }
 
@@ -485,21 +578,33 @@ impl BindingRuntime {
             EventAction::Write(path, binding) => {
                 let text = snapshot.value.as_str();
                 let binding = *binding;
-                let result = write_path(&mut evaluator, path, &event.context, &Value::Text(text.to_owned()));
+                let result = write_path(
+                    &mut evaluator,
+                    path,
+                    &event.context,
+                    &Value::Text(text.to_owned()),
+                );
                 let mode = if self.is_checked_binding(binding) {
-                    Readback::Checked { before: text != "true" }
+                    Readback::Checked {
+                        before: text != "true",
+                    }
                 } else {
-                    Readback::EditedText { rejected: result.is_err() }
+                    Readback::EditedText {
+                        rejected: result.is_err(),
+                    }
                 };
                 self.read_value(document, binding, mode);
                 result
             }
             EventAction::Command(placeholder) => {
-                let (command, parameter) = command(&mut evaluator, &placeholder.expr, &event.context)?;
+                let (command, parameter) =
+                    command(&mut evaluator, &placeholder.expr, &event.context)?;
                 let id = command_object(&command)?.id();
                 if self.host.can_execute(id, &parameter)? {
                     let mut access = DomAccess::new(document);
-                    let result = self.host.execute_event(id, &parameter, snapshot, &mut access);
+                    let result = self
+                        .host
+                        .execute_event(id, &parameter, snapshot, &mut access);
                     self.removed_nodes |= access.has_removed_nodes();
                     result?;
                 }
@@ -510,33 +615,50 @@ impl BindingRuntime {
 
     fn refresh_availability(&mut self, document: &mut HtmlDocument, node: NodeId) {
         self.changes.subtrees.insert(node);
-        let Some(mut state) = self.instances.availability.remove(&node) else { return };
+        let Some(mut state) = self.instances.availability.remove(&node) else {
+            return;
+        };
         let mut dependencies = Vec::new();
-        let applies = document.get_node(node).and_then(|node| node.element_data()).is_some_and(|element| {
-            &*element.name.local != "input" || dom::attribute(document, node, "type")
-                .is_some_and(|kind| ["button", "submit", "reset"].iter().any(|name| kind.eq_ignore_ascii_case(name)))
-        });
+        let applies = document
+            .get_node(node)
+            .and_then(|node| node.element_data())
+            .is_some_and(|element| {
+                &*element.name.local != "input"
+                    || dom::attribute(document, node, "type").is_some_and(|kind| {
+                        ["button", "submit", "reset"]
+                            .iter()
+                            .any(|name| kind.eq_ignore_ascii_case(name))
+                    })
+            });
         state.command_disabled = if let Some(index) = state.event_index.filter(|_| applies) {
             let event = &self.instances.events[&node][index];
             let EventAction::Command(placeholder) = &event.action else {
                 unreachable!("availability only tracks click commands");
             };
-            let mut evaluator = Evaluator { host: &*self.host, dependencies: &mut dependencies };
-            let result = command(&mut evaluator, &placeholder.expr, &event.context).and_then(|(action, payload)| {
-                let object = command_object(&action)?;
-                dependencies.push(Dependency::Property(object.clone(), Rc::from("")));
-                self.host.can_execute(object.id(), &payload)
-            });
+            let mut evaluator = Evaluator {
+                host: &*self.host,
+                dependencies: &mut dependencies,
+            };
+            let result = command(&mut evaluator, &placeholder.expr, &event.context).and_then(
+                |(action, payload)| {
+                    let object = command_object(&action)?;
+                    dependencies.push(Dependency::Property(object.clone(), Rc::from("")));
+                    self.host.can_execute(object.id(), &payload)
+                },
+            );
             match result {
                 Ok(enabled) => !enabled,
                 Err(message) => {
-                    self.problems.push(Problem {
-                        code: crate::DiagnosticCode::CommandFailed,
-                        component: None,
-                        source: "event Click".to_owned(),
-                        markup: event.markup.to_string(),
-                        message,
-                    }.in_component(event.context.component_uri.as_deref()));
+                    self.problems.push(
+                        Problem {
+                            code: crate::DiagnosticCode::CommandFailed,
+                            component: None,
+                            source: "event Click".to_owned(),
+                            markup: event.markup.to_string(),
+                            message,
+                        }
+                        .in_component(event.context.component_uri.as_deref()),
+                    );
                     true
                 }
             }
@@ -544,7 +666,11 @@ impl BindingRuntime {
             applies
         };
         state.apply(document, node);
-        self.dependencies.reindex(Target::Availability(node), &state.dependencies, &dependencies);
+        self.dependencies.reindex(
+            Target::Availability(node),
+            &state.dependencies,
+            &dependencies,
+        );
         state.dependencies = dependencies;
         self.instances.availability.insert(node, state);
     }
@@ -579,40 +705,52 @@ impl BindingRuntime {
         let result = write_path(&mut evaluator, path, &binding.context, &value);
         let accepted = result.is_ok();
         if let Err(message) = result {
-            self.problems.push(Problem {
-                code: crate::DiagnosticCode::BindingWriteFailed,
-                component: None,
-                source: "attribute value".to_owned(),
-                markup: binding.markup.to_string(),
-                message,
-            }.in_component(binding.context.component_uri.as_deref()));
+            self.problems.push(
+                Problem {
+                    code: crate::DiagnosticCode::BindingWriteFailed,
+                    component: None,
+                    source: "attribute value".to_owned(),
+                    markup: binding.markup.to_string(),
+                    message,
+                }
+                .in_component(binding.context.component_uri.as_deref()),
+            );
         }
         self.refresh_property(id) && accepted
     }
 
+    fn row_scopes<'a>(
+        &'a self,
+        document: &'a blitz_dom::BaseDocument,
+        node: NodeId,
+    ) -> impl Iterator<Item = &'a ScopeNode> + 'a {
+        std::iter::successors(Some(node), |&id| document.get_node(id)?.parent)
+            .filter_map(|id| {
+                self.templates
+                    .items
+                    .get(&id)
+                    .or_else(|| self.templates.inherited.get(&id))
+            })
+            .map(Rc::as_ref)
+    }
+
     pub(crate) fn item_value(&self, document: &HtmlDocument, item: NodeId, until: NodeId) -> Value {
-        let mut node = Some(item);
-        while let Some(id) = node {
-            if let Some(scope) = self.templates.items.get(&id) {
-                return scope.value.borrow().clone();
-            }
-            if id == until {
-                break;
-            }
-            node = document.get_node(id).and_then(|node| node.parent);
+        // A conditional item can inherit the row containing the list itself.
+        if let Some(row) = self.row_scopes(document, item).next()
+            && self
+                .row_scopes(document, until)
+                .next()
+                .is_none_or(|outer| outer.id != row.id)
+        {
+            return row.value.borrow().clone();
         }
         dom::value(document, item)
     }
 
     pub(crate) fn entry_value(&self, document: &HtmlDocument, node: NodeId) -> Value {
-        let mut current = Some(node);
-        while let Some(id) = current {
-            if let Some(scope) = self.templates.items.get(&id) {
-                return scope.value.borrow().clone();
-            }
-            current = document.get_node(id).and_then(|node| node.parent);
-        }
-        Value::Null
+        self.row_scopes(document, node)
+            .next()
+            .map_or(Value::Null, |row| row.value.borrow().clone())
     }
 
     pub(crate) fn set_menu_target(&mut self, menu: NodeId, target: Value) {
@@ -634,7 +772,6 @@ impl BindingRuntime {
         blueprint: &Blueprint,
         roots: &[NodeId],
         context: &Context,
-        component_path: &mut Vec<String>,
     ) -> Vec<Target> {
         let mut targets = Vec::new();
         let nodes: Vec<Option<NodeId>> = blueprint
@@ -675,12 +812,16 @@ impl BindingRuntime {
                     }) = template.single()
                         && let Target::Value(id) = target
                     {
-                        self.instances.events.entry(node).or_default().push(EventBinding {
-                            kind: EventKind::Input,
-                            action: EventAction::Write(path.clone(), id),
-                            markup: Rc::clone(markup),
-                            context: context.clone(),
-                        });
+                        self.instances
+                            .events
+                            .entry(node)
+                            .or_default()
+                            .push(EventBinding {
+                                kind: EventKind::Input,
+                                action: EventAction::Write(path.clone(), id),
+                                markup: Rc::clone(markup),
+                                context: context.clone(),
+                            });
                     }
                 }
                 SpecKind::Event {
@@ -699,16 +840,24 @@ impl BindingRuntime {
                         });
                         index
                     });
-                    if *kind == EventKind::Click && document.get_node(node)
-                        .and_then(|node| node.element_data())
-                        .is_some_and(|element| matches!(&*element.name.local, "button" | "input" | "menu-item"))
+                    if *kind == EventKind::Click
+                        && document
+                            .get_node(node)
+                            .and_then(|node| node.element_data())
+                            .is_some_and(|element| {
+                                matches!(&*element.name.local, "button" | "input" | "menu-item")
+                            })
                     {
-                        self.instances.availability.insert(node, Availability {
-                            event_index,
-                            authored_disabled: dom::attribute(document, node, "disabled").map(str::to_owned),
-                            command_disabled: false,
-                            dependencies: Vec::new(),
-                        });
+                        self.instances.availability.insert(
+                            node,
+                            Availability {
+                                event_index,
+                                authored_disabled: dom::attribute(document, node, "disabled")
+                                    .map(str::to_owned),
+                                command_disabled: false,
+                                dependencies: Vec::new(),
+                            },
+                        );
                         targets.push(Target::Availability(node));
                         self.dirty.push(Target::Availability(node));
                     }
@@ -726,10 +875,10 @@ impl BindingRuntime {
                     targets.push(self.add_block(document, node, kind, context));
                 }
                 SpecKind::Component { tag, inputs } => {
-                    targets.extend(self.add_component(document, node, tag, inputs, context, component_path));
+                    targets.extend(self.add_component(document, node, tag, inputs, context));
                 }
                 SpecKind::Menu(blueprint) => {
-                    targets.extend(self.add_menu(document, node, blueprint, context, component_path));
+                    targets.extend(self.add_menu(document, node, blueprint, context));
                 }
             }
         }
@@ -740,14 +889,31 @@ impl BindingRuntime {
         &mut self,
         document: &mut HtmlDocument,
         node: NodeId,
-        tag: &str,
+        tag: &Rc<str>,
         inputs: &[ComponentInputSpec],
         parent: &Context,
-        component_path: &mut Vec<String>,
     ) -> Vec<Target> {
-        let Some((uri, blueprint)) = self.components.entries.get(tag).cloned() else {
+        let Some((uri, blueprint)) = self.components.entries.get(tag.as_ref()).cloned() else {
             return Vec::new();
         };
+        if let Some(start) = parent
+            .component_path
+            .iter()
+            .position(|ancestor| ancestor == tag)
+        {
+            let cycle = parent.component_path[start..].join(" → ");
+            self.problems.push(
+                Problem {
+                    code: crate::DiagnosticCode::InvalidMarkup,
+                    component: None,
+                    source: "component".to_owned(),
+                    markup: tag.to_string(),
+                    message: format!("Component cycle: {cycle} → {tag}"),
+                }
+                .in_component(parent.component_uri.as_deref()),
+            );
+            return Vec::new();
+        }
         let attributes: Vec<(String, String)> = document
             .get_node(node)
             .and_then(|node| node.element_data())
@@ -762,50 +928,48 @@ impl BindingRuntime {
         let model = match self.host.create_component(tag, &attributes) {
             Ok(Some(model)) => model,
             Ok(None) => {
-                self.problems.push(Problem {
-                    code: crate::DiagnosticCode::InvalidMarkup,
-                    component: None,
-                    source: "component".to_owned(),
-                    markup: tag.to_owned(),
-                    message: "no component model is registered for this element".to_owned(),
-                }.in_component(parent.component_uri.as_deref()));
+                self.problems.push(
+                    Problem {
+                        code: crate::DiagnosticCode::InvalidMarkup,
+                        component: None,
+                        source: "component".to_owned(),
+                        markup: tag.to_string(),
+                        message: "no component model is registered for this element".to_owned(),
+                    }
+                    .in_component(parent.component_uri.as_deref()),
+                );
                 return Vec::new();
             }
             Err(message) => {
-                self.problems.push(Problem {
-                    code: crate::DiagnosticCode::BindingReadFailed,
-                    component: None,
-                    source: "component".to_owned(),
-                    markup: tag.to_owned(),
-                    message,
-                }.in_component(parent.component_uri.as_deref()));
+                self.problems.push(
+                    Problem {
+                        code: crate::DiagnosticCode::BindingReadFailed,
+                        component: None,
+                        source: "component".to_owned(),
+                        markup: tag.to_string(),
+                        message,
+                    }
+                    .in_component(parent.component_uri.as_deref()),
+                );
                 return Vec::new();
             }
         };
-        if let Some(start) = component_path.iter().position(|ancestor| ancestor == tag) {
-            let cycle = component_path[start..].join(" → ");
-            self.problems.push(Problem {
-                code: crate::DiagnosticCode::InvalidMarkup,
-                component: None,
-                source: "component".to_owned(),
-                markup: tag.to_owned(),
-                message: format!("Component cycle: {cycle} → {tag}"),
-            }.in_component(parent.component_uri.as_deref()));
-            return Vec::new();
-        }
         let mut targets = Vec::new();
         if let Value::Object(object) = &model {
             for input in inputs {
                 targets.push(self.add_input(node, object, input, parent));
             }
         } else if !inputs.is_empty() {
-            self.problems.push(Problem {
-                code: crate::DiagnosticCode::InvalidMarkup,
-                component: None,
-                source: "component".to_owned(),
-                markup: tag.to_owned(),
-                message: "component parameters require an object model".to_owned(),
-            }.in_component(parent.component_uri.as_deref()));
+            self.problems.push(
+                Problem {
+                    code: crate::DiagnosticCode::InvalidMarkup,
+                    component: None,
+                    source: "component".to_owned(),
+                    markup: tag.to_string(),
+                    message: "component parameters require an object model".to_owned(),
+                }
+                .in_component(parent.component_uri.as_deref()),
+            );
         }
         let mut mutator = document.mutate();
         let clones: Vec<NodeId> = blueprint
@@ -817,12 +981,16 @@ impl BindingRuntime {
         drop(mutator);
         let context = Context {
             component_uri: Some(uri),
+            component_path: parent
+                .component_path
+                .iter()
+                .cloned()
+                .chain([Rc::clone(tag)])
+                .collect(),
             root: model,
             scope: None,
         };
-        component_path.push(tag.to_owned());
-        targets.extend(self.instantiate(document, &blueprint, &clones, &context, component_path));
-        component_path.pop();
+        targets.extend(self.instantiate(document, &blueprint, &clones, &context));
         targets
     }
 
@@ -832,23 +1000,29 @@ impl BindingRuntime {
         node: NodeId,
         blueprint: &Blueprint,
         context: &Context,
-        component_path: &mut Vec<String>,
     ) -> Vec<Target> {
         let roots = document
             .get_node(node)
             .map(|node| node.children.to_vec())
             .unwrap_or_default();
-        let scope = self.templates.scope(Rc::from(MENU_TARGET), Value::Null, context.scope.clone());
+        let scope = self
+            .templates
+            .scope(Rc::from(MENU_TARGET), Value::Null, context.scope.clone());
         self.instances.menus.insert(node, Rc::clone(&scope));
         let context = Context {
-            component_uri: context.component_uri.clone(),
-            root: context.root.clone(),
             scope: Some(scope),
+            ..context.clone()
         };
-        self.instantiate(document, blueprint, &roots, &context, component_path)
+        self.instantiate(document, blueprint, &roots, &context)
     }
 
-    fn add_input(&mut self, node: NodeId, model: &ObjectRef, input: &ComponentInputSpec, context: &Context) -> Target {
+    fn add_input(
+        &mut self,
+        node: NodeId,
+        model: &ObjectRef,
+        input: &ComponentInputSpec,
+        context: &Context,
+    ) -> Target {
         let binding = ComponentInput {
             node,
             model: model.clone(),
@@ -876,13 +1050,21 @@ impl BindingRuntime {
         };
         let result = match binding.template.single() {
             Some(placeholder) => evaluator.evaluate(&placeholder.expr, &binding.context),
-            None => evaluator.render(&binding.template, &binding.context).map(Value::Text),
+            None => evaluator
+                .render(&binding.template, &binding.context)
+                .map(Value::Text),
         };
-        self.dependencies.reindex(Target::ComponentInput(id), &previous, &binding.dependencies);
+        self.dependencies
+            .reindex(Target::ComponentInput(id), &previous, &binding.dependencies);
         drop(previous);
         let result = result.and_then(|value| {
-            if !binding.applied.as_ref().is_some_and(|applied| applied.is_identical(&value)) {
-                self.host.set_property(binding.model.id(), &binding.name, &value)?;
+            if !binding
+                .applied
+                .as_ref()
+                .is_some_and(|applied| applied.is_identical(&value))
+            {
+                self.host
+                    .set_property(binding.model.id(), &binding.name, &value)?;
                 self.invalidate(binding.model.id(), Some(&binding.name));
                 binding.applied = Some(value);
                 self.changes.subtrees.insert(binding.node);
@@ -890,13 +1072,16 @@ impl BindingRuntime {
             Ok(())
         });
         if let Err(message) = result {
-            self.problems.push(Problem {
-                code: crate::DiagnosticCode::BindingWriteFailed,
-                component: None,
-                source: format!("component parameter {}", binding.name),
-                markup: binding.markup.to_string(),
-                message,
-            }.in_component(binding.context.component_uri.as_deref()));
+            self.problems.push(
+                Problem {
+                    code: crate::DiagnosticCode::BindingWriteFailed,
+                    component: None,
+                    source: format!("component parameter {}", binding.name),
+                    markup: binding.markup.to_string(),
+                    message,
+                }
+                .in_component(binding.context.component_uri.as_deref()),
+            );
         }
         self.instances.inputs[id] = Some(binding);
     }
@@ -993,11 +1178,14 @@ impl BindingRuntime {
                 .render(&binding.template, &binding.context)
                 .map(Some),
         };
-        self.dependencies.reindex(Target::Value(id), &previous, &binding.dependencies);
+        self.dependencies
+            .reindex(Target::Value(id), &previous, &binding.dependencies);
         drop(previous);
         let name = binding.attribute.as_ref().map(|(name, _)| name.as_ref());
         let native_input = matches!(name, Some("value" | "checked"))
-            && document.get_node(binding.node).and_then(|node| node.element_data())
+            && document
+                .get_node(binding.node)
+                .and_then(|node| node.element_data())
                 .is_some_and(|el| matches!(&*el.name.local, "input" | "textarea"));
         match result {
             Ok(_) if matches!(mode, Readback::EditedText { rejected: true }) => {
@@ -1012,7 +1200,9 @@ impl BindingRuntime {
                 } else {
                     apply(document, &binding, value.as_deref());
                     self.changes.subtrees.insert(binding.node);
-                    if name == Some("type") && self.instances.availability.contains_key(&binding.node) {
+                    if name == Some("type")
+                        && self.instances.availability.contains_key(&binding.node)
+                    {
                         self.dirty.push(Target::Availability(binding.node));
                     }
                 }
@@ -1026,25 +1216,33 @@ impl BindingRuntime {
                         apply(document, &binding, checked.then_some(""));
                     }
                     Readback::EditedText { .. } => binding.applied = None,
-                    Readback::Model if binding.row_changed && (name.is_none() || name == Some("value")
-                        && document.get_node(binding.node).and_then(|node| node.element_data())
-                            .is_some_and(|element| element.is_text_input())) =>
+                    Readback::Model
+                        if binding.row_changed
+                            && (name.is_none()
+                                || name == Some("value")
+                                    && document
+                                        .get_node(binding.node)
+                                        .and_then(|node| node.element_data())
+                                        .is_some_and(|element| element.is_text_input())) =>
                     {
                         apply(document, &binding, Some(""));
                         binding.applied = None;
                     }
                     Readback::Model => {}
                 }
-                self.problems.push(Problem {
-                    code: crate::DiagnosticCode::BindingReadFailed,
-                    component: None,
-                    source: match &binding.attribute {
-                        Some((name, _)) => format!("attribute {name}"),
-                        None => "text".to_owned(),
-                    },
-                    markup: binding.markup.to_string(),
-                    message,
-                }.in_component(binding.context.component_uri.as_deref()));
+                self.problems.push(
+                    Problem {
+                        code: crate::DiagnosticCode::BindingReadFailed,
+                        component: None,
+                        source: match &binding.attribute {
+                            Some((name, _)) => format!("attribute {name}"),
+                            None => "text".to_owned(),
+                        },
+                        markup: binding.markup.to_string(),
+                        message,
+                    }
+                    .in_component(binding.context.component_uri.as_deref()),
+                );
             }
         }
         binding.row_changed = false;
@@ -1053,28 +1251,51 @@ impl BindingRuntime {
 
     fn invalidate_selection(&mut self, id: usize) {
         if self.selection.defer(id) {
-            if let Some(binding) = &self.instances.properties[id] { self.changes.subtrees.insert(binding.node); }
+            if let Some(binding) = &self.instances.properties[id] {
+                self.changes.subtrees.insert(binding.node);
+            }
         } else {
             self.refresh_property(id);
         }
     }
 
-    pub(crate) fn selection_owners(combo: NodeId, list: NodeId, outer: [bool; 2], inner: [bool; 2]) -> [NodeId; 2] {
+    pub(crate) fn selection_owners(
+        combo: NodeId,
+        list: NodeId,
+        outer: [bool; 2],
+        inner: [bool; 2],
+    ) -> [NodeId; 2] {
         SelectionCoordinator::owners(combo, list, outer, inner)
     }
 
-    pub(crate) fn sync_combo(&mut self, combo: NodeId, markup: &str, outer: [bool; 2], inner: [bool; 2]) {
+    pub(crate) fn sync_combo(
+        &mut self,
+        combo: NodeId,
+        markup: &str,
+        outer: [bool; 2],
+        inner: [bool; 2],
+    ) {
         let conflicts = self.selection.conflicts(combo, outer, inner);
         for (name, report) in ["value", "input"].into_iter().zip(conflicts) {
             if report {
-                self.problems.push(Problem { code: crate::DiagnosticCode::InvalidMarkup, component: None,
-                    source: format!("combo-box {name}"), markup: markup.to_owned(),
-                    message: format!("the inner list-box also declares {name}; its declaration takes precedence") });
+                self.problems.push(Problem {
+                    code: crate::DiagnosticCode::InvalidMarkup,
+                    component: None,
+                    source: format!("combo-box {name}"),
+                    markup: markup.to_owned(),
+                    message: format!(
+                        "the inner list-box also declares {name}; its declaration takes precedence"
+                    ),
+                });
             }
         }
         let shadowed = inner[0];
-        let Some(&id) = self.selection.selections.get(&combo) else { return };
-        let Some(binding) = self.instances.properties[id].as_mut() else { return };
+        let Some(&id) = self.selection.selections.get(&combo) else {
+            return;
+        };
+        let Some(binding) = self.instances.properties[id].as_mut() else {
+            return;
+        };
         if shadowed {
             binding.value = Value::Null;
             self.selection.defer(id);
@@ -1096,7 +1317,8 @@ impl BindingRuntime {
             dependencies: &mut binding.dependencies,
         };
         let result = evaluator.evaluate(&binding.placeholder.expr, &binding.context);
-        self.dependencies.reindex(Target::Property(id), &previous, &binding.dependencies);
+        self.dependencies
+            .reindex(Target::Property(id), &previous, &binding.dependencies);
         drop(previous);
         let read = result.is_ok();
         match result {
@@ -1106,13 +1328,16 @@ impl BindingRuntime {
                     self.changes.subtrees.insert(binding.node);
                 }
             }
-            Err(message) => self.problems.push(Problem {
-                code: crate::DiagnosticCode::BindingReadFailed,
-                component: None,
-                source: "attribute value".to_owned(),
-                markup: binding.markup.to_string(),
-                message,
-            }.in_component(binding.context.component_uri.as_deref())),
+            Err(message) => self.problems.push(
+                Problem {
+                    code: crate::DiagnosticCode::BindingReadFailed,
+                    component: None,
+                    source: "attribute value".to_owned(),
+                    markup: binding.markup.to_string(),
+                    message,
+                }
+                .in_component(binding.context.component_uri.as_deref()),
+            ),
         }
         self.instances.properties[id] = Some(binding);
         read
@@ -1142,7 +1367,8 @@ impl BindingRuntime {
                 .evaluate(&spec.condition, &block.context)
                 .map(|condition| Content::Shown(condition.is_true())),
         };
-        self.dependencies.reindex(Target::Block(id), &previous, &block.dependencies);
+        self.dependencies
+            .reindex(Target::Block(id), &previous, &block.dependencies);
         drop(previous);
         let result = match content {
             Ok(Content::Shown(shown)) => {
@@ -1201,7 +1427,7 @@ impl BindingRuntime {
         }
         let mut items = items.into_iter();
         for (entry, item) in block.entries.iter().zip(items.by_ref()) {
-            self.rebind(entry, item);
+            self.rebind(document, entry, item);
         }
         for item in items {
             let entry = self.create_item_entry(document, spec, &block.context, item, block.anchor);
@@ -1210,13 +1436,43 @@ impl BindingRuntime {
         Ok(())
     }
 
-    fn rebind(&mut self, entry: &Entry, item: Value) {
+    // Both chains matter: components start a fresh lexical scope and nested
+    // templates can put a row's children next to its anchor instead of under it.
+    pub(crate) fn focus_context<'a>(
+        &'a self,
+        document: &'a blitz_dom::BaseDocument,
+        node: NodeId,
+    ) -> impl Iterator<Item = (u64, u64)> + 'a {
+        self.row_scopes(document, node)
+            .flat_map(|scope| std::iter::successors(Some(scope), |s| s.parent.as_deref()))
+            .map(|scope| (scope.id, scope.revision.get()))
+    }
+
+    fn rebind(&mut self, document: &mut HtmlDocument, entry: &Entry, item: Value) {
         let Some(scope) = &entry.scope else {
             return;
         };
         if scope.value.borrow().is_identical(&item) {
             return;
         }
+        let belongs = |doc: &blitz_dom::BaseDocument, node| {
+            self.focus_context(doc, node).any(|(id, _)| id == scope.id)
+        };
+        if document
+            .focused_node()
+            .is_some_and(|node| belongs(document, node))
+        {
+            document.clear_focus();
+            if let Some(root) = document.focus_boundary()
+                && !belongs(document, root)
+            {
+                document.set_focus_to(root);
+            }
+        }
+        if document.has_pending_focus_events() {
+            document.discard_focus_events(belongs);
+        }
+        scope.revision.set(scope.revision.get() + 1);
         *scope.value.borrow_mut() = item;
         self.changes.subtrees.extend(entry.nodes.iter().copied());
         if let Some(targets) = self.dependencies.scopes.get(&scope.id) {
@@ -1233,9 +1489,12 @@ impl BindingRuntime {
 
     fn item_scope(&mut self, spec: &EachSpec, parent: &Context, item: Value) -> Context {
         Context {
-            component_uri: parent.component_uri.clone(),
-            root: parent.root.clone(),
-            scope: Some(self.templates.scope(Rc::clone(&spec.variable), item, parent.scope.clone())),
+            scope: Some(self.templates.scope(
+                Rc::clone(&spec.variable),
+                item,
+                parent.scope.clone(),
+            )),
+            ..parent.clone()
         }
     }
 
@@ -1260,8 +1519,17 @@ impl BindingRuntime {
         scope: Option<Rc<ScopeNode>>,
         before: NodeId,
     ) -> Entry {
-        let nodes = self.templates.create_nodes(document, blueprint, scope.as_ref(), before);
-        let targets = self.instantiate(document, blueprint, &nodes, &context, &mut Vec::new());
+        let nodes = self
+            .templates
+            .create_nodes(document, blueprint, scope.as_ref(), before);
+        if scope.is_none()
+            && let Some(parent) = &context.scope
+        {
+            for &node in &nodes {
+                self.templates.inherited.insert(node, Rc::clone(parent));
+            }
+        }
+        let targets = self.instantiate(document, blueprint, &nodes, &context);
         self.changes.subtrees.extend(nodes.iter().copied());
         Entry {
             scope,
@@ -1271,7 +1539,12 @@ impl BindingRuntime {
     }
 
     fn remove_entry(&mut self, document: &mut HtmlDocument, entry: Entry) {
-        self.changes.subtrees.extend(entry.nodes.iter().filter_map(|&node| document.get_node(node)?.parent));
+        self.changes.subtrees.extend(
+            entry
+                .nodes
+                .iter()
+                .filter_map(|&node| document.get_node(node)?.parent),
+        );
         for target in entry.targets {
             self.remove_target(document, target);
         }
@@ -1291,22 +1564,33 @@ impl BindingRuntime {
         if let Target::Block(id) = target {
             if let Some(block) = self.templates.blocks.detach(id) {
                 self.dependencies.unindex(target, &block.dependencies);
-                for entry in block.entries { self.remove_entry(document, entry); }
-                if let Some(virtualized) = block.virtualized { virtualized.remove(document); }
+                for entry in block.entries {
+                    self.remove_entry(document, entry);
+                }
+                if let Some(virtualized) = block.virtualized {
+                    virtualized.remove(document);
+                }
             }
         } else {
             let dependencies = self.instances.detach(target, &mut self.selection);
             self.dependencies.unindex(target, &dependencies);
         }
     }
-
-
 }
 
-fn write_path(evaluator: &mut Evaluator<'_>, path: &[Rc<str>], context: &Context, value: &Value) -> Result<(), String> {
+fn write_path(
+    evaluator: &mut Evaluator<'_>,
+    path: &[Rc<str>],
+    context: &Context,
+    value: &Value,
+) -> Result<(), String> {
     let owner = evaluator.path(path, path.len() - 1, context)?;
-    let object = owner.object_id().ok_or("the property owner is not an object")?;
-    evaluator.host.set_property(object, &path[path.len() - 1], value)
+    let object = owner
+        .object_id()
+        .ok_or("the property owner is not an object")?;
+    evaluator
+        .host
+        .set_property(object, &path[path.len() - 1], value)
 }
 
 fn command(
@@ -1332,7 +1616,8 @@ fn command(
         }
         Expr::Convert { value, converter } => {
             let (value, parameter) = command(evaluator, value, context)?;
-            let converted = evaluator.host
+            let converted = evaluator
+                .host
                 .convert(converter, &value)
                 .map_err(|reason| format!("converter '{converter}' failed: {reason}"))?;
             (converted, parameter)
@@ -1392,7 +1677,9 @@ fn component_definitions(
                     .flatten()
             });
             if let Some(contents) = contents.and_then(|contents| document.get_node(contents)) {
-                let declaration = element.attr(blitz_dom::LocalName::from("parameters")).unwrap_or_default();
+                let declaration = element
+                    .attr(blitz_dom::LocalName::from("parameters"))
+                    .unwrap_or_default();
                 let mut parameters = Vec::new();
                 let mut names = HashSet::new();
                 let mut valid = true;
@@ -1406,7 +1693,9 @@ fn component_definitions(
                             component: None,
                             source: format!("component {name} parameters"),
                             markup: declaration.to_owned(),
-                            message: format!("'{parameter}' must be a unique property name (ignoring case)"),
+                            message: format!(
+                                "'{parameter}' must be a unique property name (ignoring case)"
+                            ),
                         });
                         valid = false;
                         break;
@@ -1414,7 +1703,11 @@ fn component_definitions(
                     parameters.push(Rc::from(parameter));
                 }
                 if valid {
-                    definitions.push((name.to_ascii_lowercase(), parameters, contents.children.to_vec()));
+                    definitions.push((
+                        name.to_ascii_lowercase(),
+                        parameters,
+                        contents.children.to_vec(),
+                    ));
                 }
             }
             continue;

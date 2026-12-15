@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.NoSuchElementException;
 
 final class Abi {
     static final AddressLayout P = ValueLayout.ADDRESS;
@@ -259,9 +260,10 @@ final class Abi {
                 result == null
                         ? FunctionDescriptor.ofVoid(args)
                         : FunctionDescriptor.of(result, args);
-        functions.put(
-                name,
-                LINK.downcallHandle(symbols.find("domleaf_" + name).orElseThrow(), descriptor));
+        String symbol = "domleaf_" + name;
+        var address = symbols.find(symbol)
+                .orElseThrow(() -> new NoSuchElementException("Missing native export: " + symbol));
+        functions.put(name, LINK.downcallHandle(address, descriptor));
     }
 
     static Object invoke(MethodHandle handle, Object... args) {
@@ -278,8 +280,18 @@ final class Abi {
         return invoke(functions.get(name), args);
     }
 
+    boolean tryWake(MemorySegment engine) {
+        int status = (int) call("wake", engine);
+        if (status != 0 && ErrorCode.of(status) == ErrorCode.INVALID_STATE) return false;
+        check(status);
+        return true;
+    }
+
     void checked(String name, Object... args) {
-        int status = (int) call(name, args);
+        check((int) call(name, args));
+    }
+
+    private void check(int status) {
         if (status == 0) return;
         try (var arena = Arena.ofConfined()) {
             var message = (MemorySegment) call("last_error_message", arena);

@@ -53,192 +53,306 @@ public sealed class DomEvent
     /// <summary>
     /// Document available for the duration of the handler.
     /// </summary>
-    public Document Document { get; }
+    public Document Document
+    {
+        get;
+    }
 
     /// <summary>
     /// Original event target, if present.
     /// </summary>
-    public Node? Target { get; }
+    public Node? Target
+    {
+        get;
+    }
 
     /// <summary>
     /// Node whose handler is running, if present.
     /// </summary>
-    public Node? CurrentTarget { get; }
+    public Node? CurrentTarget
+    {
+        get;
+    }
 
     /// <summary>
     /// Argument supplied by the command binding.
     /// </summary>
-    public object? Parameter { get; }
+    public object? Parameter
+    {
+        get;
+    }
 
     /// <summary>
     /// DOM event name.
     /// </summary>
-    public string Type { get; }
+    public string Type
+    {
+        get;
+    }
 
     /// <summary>
     /// Logical key value.
     /// </summary>
-    public string Key { get; }
+    public string Key
+    {
+        get;
+    }
 
     /// <summary>
     /// Physical key code.
     /// </summary>
-    public string Code { get; }
+    public string Code
+    {
+        get;
+    }
 
     /// <summary>
     /// Text supplied by the input event.
     /// </summary>
-    public string Text { get; }
+    public string Text
+    {
+        get;
+    }
 
     /// <summary>
     /// Value reported by the event.
     /// </summary>
-    public string Value { get; }
+    public string Value
+    {
+        get;
+    }
 
     /// <summary>
     /// Identifier of the pointer that produced the event.
     /// </summary>
-    public ulong PointerId { get; }
+    public ulong PointerId
+    {
+        get;
+    }
 
     /// <summary>
     /// Modifier and lock states at dispatch.
     /// </summary>
-    public EventModifiers Modifiers { get; }
+    public EventModifiers Modifiers
+    {
+        get;
+    }
 
     /// <summary>
     /// Keyboard location, distinguishing left, right and keypad keys where available.
     /// </summary>
-    public uint Location { get; }
+    public uint Location
+    {
+        get;
+    }
 
     /// <summary>
     /// Device category reported for a pointer event.
     /// </summary>
-    public PointerType PointerType { get; }
+    public PointerType PointerType
+    {
+        get;
+    }
 
     /// <summary>
     /// Bit mask of pressed pointer buttons.
     /// </summary>
-    public uint Buttons { get; }
+    public uint Buttons
+    {
+        get;
+    }
 
     /// <summary>
     /// Units used for wheel deltas.
     /// </summary>
-    public ScrollDeltaMode DeltaMode { get; }
+    public ScrollDeltaMode DeltaMode
+    {
+        get;
+    }
 
     /// <summary>
     /// Button associated with this event.
     /// </summary>
-    public int Button { get; }
+    public int Button
+    {
+        get;
+    }
 
     /// <summary>
     /// Horizontal pointer coordinate in CSS pixels relative to the viewport.
     /// </summary>
-    public double ClientX { get; }
+    public double ClientX
+    {
+        get;
+    }
 
     /// <summary>
     /// Vertical pointer coordinate in CSS pixels relative to the viewport.
     /// </summary>
-    public double ClientY { get; }
+    public double ClientY
+    {
+        get;
+    }
 
     /// <summary>
     /// Horizontal pointer coordinate in CSS pixels relative to the page.
     /// </summary>
-    public double PageX { get; }
+    public double PageX
+    {
+        get;
+    }
 
     /// <summary>
     /// Vertical pointer coordinate in CSS pixels relative to the page.
     /// </summary>
-    public double PageY { get; }
+    public double PageY
+    {
+        get;
+    }
 
     /// <summary>
     /// Horizontal pointer coordinate in CSS pixels relative to the screen.
     /// </summary>
-    public double ScreenX { get; }
+    public double ScreenX
+    {
+        get;
+    }
 
     /// <summary>
     /// Vertical pointer coordinate in CSS pixels relative to the screen.
     /// </summary>
-    public double ScreenY { get; }
+    public double ScreenY
+    {
+        get;
+    }
 
     /// <summary>
     /// Horizontal pointer coordinate in CSS pixels relative to the target.
     /// </summary>
-    public double OffsetX { get; }
+    public double OffsetX
+    {
+        get;
+    }
 
     /// <summary>
     /// Vertical pointer coordinate in CSS pixels relative to the target.
     /// </summary>
-    public double OffsetY { get; }
+    public double OffsetY
+    {
+        get;
+    }
 
     /// <summary>
     /// Horizontal wheel movement in the units given by DeltaMode.
     /// </summary>
-    public double DeltaX { get; }
+    public double DeltaX
+    {
+        get;
+    }
 
     /// <summary>
     /// Vertical wheel movement in the units given by DeltaMode.
     /// </summary>
-    public double DeltaY { get; }
+    public double DeltaY
+    {
+        get;
+    }
 
     /// <summary>
     /// Normalized pointer pressure.
     /// </summary>
-    public double Pressure { get; }
+    public double Pressure
+    {
+        get;
+    }
 
     /// <summary>
     /// Normalized tangential pointer pressure.
     /// </summary>
-    public double TangentialPressure { get; }
+    public double TangentialPressure
+    {
+        get;
+    }
 
     /// <summary>
     /// Pen tilt about the horizontal axis in degrees.
     /// </summary>
-    public double TiltX { get; }
+    public double TiltX
+    {
+        get;
+    }
 
     /// <summary>
     /// Pen tilt about the vertical axis in degrees.
     /// </summary>
-    public double TiltY { get; }
+    public double TiltY
+    {
+        get;
+    }
 
     /// <summary>
     /// Rotation about the pen axis in degrees.
     /// </summary>
-    public double Twist { get; }
+    public double Twist
+    {
+        get;
+    }
 
     /// <summary>
     /// Pen altitude angle in radians.
     /// </summary>
-    public double Altitude { get; }
+    public double Altitude
+    {
+        get;
+    }
 
     /// <summary>
     /// Pen azimuth angle in radians.
     /// </summary>
-    public double Azimuth { get; }
+    public double Azimuth
+    {
+        get;
+    }
 
     /// <summary>
     /// Whether a handler can suppress the default action.
     /// </summary>
-    public bool Cancelable { get; }
+    public bool Cancelable
+    {
+        get;
+    }
 
     /// <summary>
     /// Whether this key event is a repeat.
     /// </summary>
-    public bool Repeat { get; }
+    public bool Repeat
+    {
+        get;
+    }
 
     /// <summary>
     /// Whether the event occurred during text composition.
     /// </summary>
-    public bool IsComposing { get; }
+    public bool IsComposing
+    {
+        get;
+    }
 
     /// <summary>
     /// Whether this is the primary pointer for its device type.
     /// </summary>
-    public bool IsPrimary { get; }
+    public bool IsPrimary
+    {
+        get;
+    }
 
     /// <summary>
     /// Whether the default action has been suppressed.
     /// </summary>
-    public bool DefaultPrevented { get; private set; }
+    public bool DefaultPrevented
+    {
+        get; private set;
+    }
 
     /// <summary>
     /// Prevents a cancelable event's default action. Has no effect for noncancelable events.

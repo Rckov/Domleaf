@@ -2,7 +2,9 @@ package org.domleaf;
 
 /** The engine refused or failed a call. */
 public final class DomleafException extends RuntimeException {
+    /** SDK failure category. */
     private final ErrorCode code;
+    /** Native error number when available. */
     private final Long nativeError;
 
     /**
@@ -28,12 +30,12 @@ public final class DomleafException extends RuntimeException {
         this.nativeError = nativeError;
     }
 
-    /** SDK category for the failure. */
+    /** {@return the SDK category for this failure} */
     public ErrorCode code() {
         return code;
     }
 
-    /** The backend's original error number, when supplied by the platform. */
+    /** {@return the native error number, or {@code null} if the platform provided none} */
     public Long nativeError() {
         return nativeError;
     }

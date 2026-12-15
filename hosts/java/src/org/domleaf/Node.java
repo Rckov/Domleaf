@@ -50,12 +50,12 @@ public final class Node {
         }
     }
 
-    /** The element tag, or an empty string for a text node. */
+    /** {@return the element tag, or an empty string for a text node} */
     public String tag() {
         return read("tag", null);
     }
 
-    /** Text content of this node. */
+    /** {@return text content of this node} */
     public String text() {
         return read("get_text", null);
     }
@@ -104,7 +104,7 @@ public final class Node {
         }
     }
 
-    /** Parent node, or null if the node has no parent. */
+    /** {@return parent node, or null if the node has no parent} */
     public Node parent() {
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(J);
@@ -113,7 +113,7 @@ public final class Node {
         }
     }
 
-    /** Snapshot of the node's children in document order. */
+    /** {@return snapshot of the node's children in document order} */
     public List<Node> children() {
         return doc.nodes("children", id);
     }
@@ -160,7 +160,7 @@ public final class Node {
         doc.call("focus", id);
     }
 
-    /** Geometry in CSS pixels from the most recent layout. */
+    /** {@return geometry in CSS pixels from the most recent layout} */
     public Document.Rect bounds() {
         try (var a = Arena.ofConfined()) {
             var out = a.allocate(RECT);
@@ -169,7 +169,7 @@ public final class Node {
         }
     }
 
-    /** Current scroll offset in CSS pixels. */
+    /** {@return current scroll offset in CSS pixels} */
     public Document.Point scrollPosition() {
         return doc.scroll(id);
     }

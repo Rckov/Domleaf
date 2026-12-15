@@ -10,7 +10,10 @@ public sealed class FileTypeFilter
     /// <summary>
     /// Label displayed for this file type.
     /// </summary>
-    public required string DisplayName { get; init; }
+    public required string DisplayName
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Filename extensions offered by this filter.
@@ -31,17 +34,26 @@ public sealed class FileOpenOptions
     /// <summary>
     /// Caption displayed by the platform.
     /// </summary>
-    public string? Title { get; init; }
+    public string? Title
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Whether the user may select more than one item.
     /// </summary>
-    public bool AllowMultiple { get; init; }
+    public bool AllowMultiple
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Advisory location from this application. Windows may choose a different folder.
     /// </summary>
-    public IStorageFolder? SuggestedStartFolder { get; init; }
+    public IStorageFolder? SuggestedStartFolder
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Filters offered in the picker. The caller still validates the selected file.
@@ -57,17 +69,26 @@ public sealed class FolderOpenOptions
     /// <summary>
     /// Caption displayed by the platform.
     /// </summary>
-    public string? Title { get; init; }
+    public string? Title
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Whether the user may select more than one item.
     /// </summary>
-    public bool AllowMultiple { get; init; }
+    public bool AllowMultiple
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Preferred initial folder. The platform may choose another location.
     /// </summary>
-    public IStorageFolder? SuggestedStartFolder { get; init; }
+    public IStorageFolder? SuggestedStartFolder
+    {
+        get; init;
+    }
 }
 
 /// <summary>
@@ -78,17 +99,26 @@ public sealed class FileSaveOptions
     /// <summary>
     /// Caption displayed by the platform.
     /// </summary>
-    public string? Title { get; init; }
+    public string? Title
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Preferred initial folder. The platform may choose another location.
     /// </summary>
-    public IStorageFolder? SuggestedStartFolder { get; init; }
+    public IStorageFolder? SuggestedStartFolder
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Initial filename offered for editing.
     /// </summary>
-    public string? SuggestedFileName { get; init; }
+    public string? SuggestedFileName
+    {
+        get; init;
+    }
 
     /// <summary>
     /// File types offered in the save dialog.
@@ -98,7 +128,10 @@ public sealed class FileSaveOptions
     /// <summary>
     /// Preferred extension for the proposed filename.
     /// </summary>
-    public string? DefaultExtension { get; init; }
+    public string? DefaultExtension
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Whether to ask before choosing an existing destination.

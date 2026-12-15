@@ -8,6 +8,7 @@ pub(crate) const ITEMS: &str = "";
 
 pub(crate) struct ScopeNode {
     pub(crate) id: u64,
+    pub(crate) revision: std::cell::Cell<u64>,
     pub(crate) name: Rc<str>,
     pub(crate) value: RefCell<Value>,
     pub(crate) parent: Option<Rc<ScopeNode>>,
@@ -16,6 +17,7 @@ pub(crate) struct ScopeNode {
 #[derive(Clone)]
 pub(crate) struct Context {
     pub(crate) component_uri: Option<Rc<str>>,
+    pub(crate) component_path: Rc<[Rc<str>]>,
     pub(crate) root: Value,
     pub(crate) scope: Option<Rc<ScopeNode>>,
 }

@@ -4,8 +4,8 @@
 use std::cell::{Cell, RefCell};
 use std::ptr;
 use std::rc::Rc;
-use std::sync::mpsc::Receiver;
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use std::thread::{self, ThreadId};
 
 use blitz_shell::{BlitzShellEvent, BlitzShellProxy, ControlFlow, EventLoop};
@@ -17,15 +17,15 @@ mod app;
 mod clipboard;
 #[cfg(windows)]
 mod desktop;
+mod dom;
+mod ffi;
+mod model;
+mod picker;
+mod platform;
 #[cfg(windows)]
 mod preferences;
-mod picker;
-mod storage;
-mod dom;
-mod model;
-mod ffi;
-mod platform;
 mod runtime;
+mod storage;
 
 pub use ffi::*;
 use runtime::{PendingRequests, Request, Shared};
@@ -33,8 +33,8 @@ use runtime::{PendingRequests, Request, Shared};
 #[cfg(test)]
 mod abi_tests;
 
-pub use model::*;
 pub use dom::{EngineDocument, EngineEvent, EngineNodes, EnginePoint, EngineRect};
+pub use model::*;
 
 use app::{App, WindowOptions};
 
@@ -55,7 +55,9 @@ impl Engine {
         self.preferences.stop();
         self.shared.stop();
         self.shared.cancel_pending();
-        drop(PendingRequests::new(self.shared.take(), &|root| self.host.release(root)));
+        drop(PendingRequests::new(self.shared.take(), &|root| {
+            self.host.release(root)
+        }));
     }
 }
 
@@ -68,13 +70,24 @@ struct RunCleanup<'a>(&'a Engine);
 /// `output` must be writable. On acceptance, keep the callbacks and their context valid
 /// through the release callback. Callbacks must not unwind across the ABI.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_window_wait_open(engine: *mut Engine, window: u64,
-    callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
+pub unsafe extern "C" fn domleaf_window_wait_open(
+    engine: *mut Engine,
+    window: u64,
+    callbacks: runtime::operation::Completion,
+    output: *mut u64,
+) -> u32 {
     call(|| {
-        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
-        unsafe { output.write(0); }
-        let id = unsafe { shared(engine) }?.submit_operation(callbacks, runtime::operation::Work::WaitOpen(window))?;
-        unsafe { output.write(id); }
+        if output.is_null() {
+            return Err(CallError::invalid("Missing operation output."));
+        }
+        unsafe {
+            output.write(0);
+        }
+        let id = unsafe { shared(engine) }?
+            .submit_operation(callbacks, runtime::operation::Work::WaitOpen(window))?;
+        unsafe {
+            output.write(id);
+        }
         Ok(())
     })
 }
@@ -99,7 +112,8 @@ unsafe fn owned<'engine>(engine: *mut Engine) -> Result<&'engine Engine, CallErr
     }
     if unsafe { ptr::addr_of!((*engine).thread).read() } != thread::current().id() {
         return Err(CallError {
-            native_code: None, status: DOMLEAF_STATUS_WRONG_THREAD,
+            native_code: None,
+            status: DOMLEAF_STATUS_WRONG_THREAD,
             message: "the call must come from the thread that created the engine".to_owned(),
         });
     }
@@ -155,7 +169,11 @@ pub unsafe extern "C" fn domleaf_free(engine: *mut Engine) -> u32 {
             return Ok(());
         }
         if unsafe { owned(engine) }?.busy.replace(true) {
-            return Err(CallError { native_code: None, status: DOMLEAF_STATUS_INVALID_STATE, message: "The engine is running or releasing callbacks.".into() });
+            return Err(CallError {
+                native_code: None,
+                status: DOMLEAF_STATUS_INVALID_STATE,
+                message: "The engine is running or releasing callbacks.".into(),
+            });
         }
         let engine = unsafe { Box::from_raw(engine) };
         engine.finish();
@@ -186,7 +204,9 @@ pub unsafe extern "C" fn domleaf_window_open(
         shared.ensure_active()?;
         let options = unsafe { WindowOptions::read(options.read()) }?;
         let uri = unsafe { read_text(uri) }?;
-        if uri.trim().is_empty() { return Err(CallError::invalid("A window needs a resource URI.")); }
+        if uri.trim().is_empty() {
+            return Err(CallError::invalid("A window needs a resource URI."));
+        }
         let id = shared.open(uri, root, options)?;
         unsafe { output.write(id) };
         Ok(())
@@ -201,8 +221,20 @@ pub unsafe extern "C" fn domleaf_window_open(
 /// `output` must be writable. On acceptance, keep the callbacks and their context valid
 /// through the release callback. Callbacks must not unwind across the ABI.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_window_request_close(engine: *mut Engine, window: u64, callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
-    unsafe { submit_close(engine, runtime::operation::Work::Close(window), callbacks, output) }
+pub unsafe extern "C" fn domleaf_window_request_close(
+    engine: *mut Engine,
+    window: u64,
+    callbacks: runtime::operation::Completion,
+    output: *mut u64,
+) -> u32 {
+    unsafe {
+        submit_close(
+            engine,
+            runtime::operation::Work::Close(window),
+            callbacks,
+            output,
+        )
+    }
 }
 
 /// Requests an orderly application exit. A window can veto the attempt.
@@ -212,15 +244,28 @@ pub unsafe extern "C" fn domleaf_window_request_close(engine: *mut Engine, windo
 /// `output` must be writable. On acceptance, keep the callbacks and their context valid
 /// through the release callback. Callbacks must not unwind across the ABI.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_request_exit(engine: *mut Engine, callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
+pub unsafe extern "C" fn domleaf_request_exit(
+    engine: *mut Engine,
+    callbacks: runtime::operation::Completion,
+    output: *mut u64,
+) -> u32 {
     unsafe { submit_close(engine, runtime::operation::Work::Exit, callbacks, output) }
 }
 
-unsafe fn submit_close(engine: *mut Engine, work: runtime::operation::Work, callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
+unsafe fn submit_close(
+    engine: *mut Engine,
+    work: runtime::operation::Work,
+    callbacks: runtime::operation::Completion,
+    output: *mut u64,
+) -> u32 {
     call(|| {
-        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        if output.is_null() {
+            return Err(CallError::invalid("Missing operation output."));
+        }
         unsafe { output.write(0) };
-        let id = unsafe { owned(engine) }?.shared.submit_operation(callbacks, work)?;
+        let id = unsafe { owned(engine) }?
+            .shared
+            .submit_operation(callbacks, work)?;
         unsafe { output.write(id) };
         Ok(())
     })
@@ -231,8 +276,19 @@ unsafe fn submit_close(engine: *mut Engine, work: runtime::operation::Work, call
 /// # Safety
 /// Submit the decision ticket on its engine thread. Stale votes never affect later decisions.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_window_vote(engine: *mut Engine, window: u64, ticket: u64, allow: u8) -> u32 {
-    call(|| unsafe { owned(engine) }?.shared.send(Request::Vote { window, ticket, allow: allow != 0 }))
+pub unsafe extern "C" fn domleaf_window_vote(
+    engine: *mut Engine,
+    window: u64,
+    ticket: u64,
+    allow: u8,
+) -> u32 {
+    call(|| {
+        unsafe { owned(engine) }?.shared.send(Request::Vote {
+            window,
+            ticket,
+            allow: allow != 0,
+        })
+    })
 }
 
 /// Changes the window caption.
@@ -240,8 +296,16 @@ pub unsafe extern "C" fn domleaf_window_vote(engine: *mut Engine, window: u64, t
 /// # Safety
 /// The engine belongs to the calling UI thread. The title is copied before return.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_window_set_title(engine: *mut Engine, id: u64, title: EngineStringView) -> u32 {
-    call(|| unsafe { owned(engine) }?.shared.configure(id, app::WindowChange::Title(unsafe { read_text(title) }?)))
+pub unsafe extern "C" fn domleaf_window_set_title(
+    engine: *mut Engine,
+    id: u64,
+    title: EngineStringView,
+) -> u32 {
+    call(|| {
+        unsafe { owned(engine) }?
+            .shared
+            .configure(id, app::WindowChange::Title(unsafe { read_text(title) }?))
+    })
 }
 
 /// Requests a new client size in CSS pixels.
@@ -249,13 +313,21 @@ pub unsafe extern "C" fn domleaf_window_set_title(engine: *mut Engine, id: u64, 
 /// # Safety
 /// Use the owning engine on the UI thread. Dimensions are logical CSS pixels.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_window_resize(engine: *mut Engine, id: u64, width: f64, height: f64) -> u32 {
+pub unsafe extern "C" fn domleaf_window_resize(
+    engine: *mut Engine,
+    id: u64,
+    width: f64,
+    height: f64,
+) -> u32 {
     call(|| {
         let shared = &unsafe { owned(engine) }?.shared;
         if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
             return Err(CallError::invalid("Invalid window size."));
         }
-        shared.configure(id, app::WindowChange::Size(winit::dpi::LogicalSize::new(width, height)))
+        shared.configure(
+            id,
+            app::WindowChange::Size(winit::dpi::LogicalSize::new(width, height)),
+        )
     })
 }
 
@@ -267,7 +339,9 @@ pub unsafe extern "C" fn domleaf_window_resize(engine: *mut Engine, id: u64, wid
 pub unsafe extern "C" fn domleaf_window_set_state(engine: *mut Engine, id: u64, state: u32) -> u32 {
     call(|| {
         let shared = &unsafe { owned(engine) }?.shared;
-        if state > 2 { return Err(CallError::invalid("Unknown window state.")); }
+        if state > 2 {
+            return Err(CallError::invalid("Unknown window state."));
+        }
         shared.configure(id, app::WindowChange::State(state as u8))
     })
 }
@@ -296,22 +370,41 @@ pub struct EngineMessageOptions {
 /// `output` must be writable. On acceptance, keep the callbacks and their context valid
 /// through the release callback. Callbacks must not unwind across the ABI.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_show_message(engine: *mut Engine, owner: u64, options: *const EngineMessageOptions,
-    callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
+pub unsafe extern "C" fn domleaf_show_message(
+    engine: *mut Engine,
+    owner: u64,
+    options: *const EngineMessageOptions,
+    callbacks: runtime::operation::Completion,
+    output: *mut u64,
+) -> u32 {
     call(|| {
-        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        if output.is_null() {
+            return Err(CallError::invalid("Missing operation output."));
+        }
         unsafe { output.write(0) };
         let shared = &unsafe { owned(engine) }?.shared;
         shared.ensure_active()?;
-        let input = unsafe { options.as_ref() }.ok_or_else(|| CallError::invalid("Missing message options."))?;
+        let input = unsafe { options.as_ref() }
+            .ok_or_else(|| CallError::invalid("Missing message options."))?;
         let options = app::message::MessageOptions {
             title: unsafe { read_text(input.title) }?,
             text: unsafe { read_text(input.text) }?,
             buttons: input.buttons,
-            default: match input.default_button { 0 if input.buttons <= 2 => 1, 0 => 4, other => other },
+            default: match input.default_button {
+                0 if input.buttons <= 2 => 1,
+                0 => 4,
+                other => other,
+            },
         };
-        if !options.choices().contains(&options.default) { return Err(CallError::invalid("Invalid message buttons or default selection.")); }
-        let id = shared.submit_operation(callbacks, runtime::operation::Work::Message { owner, options })?;
+        if !options.choices().contains(&options.default) {
+            return Err(CallError::invalid(
+                "Invalid message buttons or default selection.",
+            ));
+        }
+        let id = shared.submit_operation(
+            callbacks,
+            runtime::operation::Work::Message { owner, options },
+        )?;
         unsafe { output.write(id) };
         Ok(())
     })
@@ -325,12 +418,21 @@ pub unsafe extern "C" fn domleaf_show_message(engine: *mut Engine, owner: u64, o
 /// `output` must be writable. On acceptance, keep the callbacks and their context valid
 /// through the release callback. Callbacks must not unwind across the ABI.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_window_update_dom(engine: *mut Engine, window: u64, callbacks: runtime::operation::Completion, output: *mut u64) -> u32 {
+pub unsafe extern "C" fn domleaf_window_update_dom(
+    engine: *mut Engine,
+    window: u64,
+    callbacks: runtime::operation::Completion,
+    output: *mut u64,
+) -> u32 {
     call(|| {
-        if output.is_null() { return Err(CallError::invalid("Missing operation output.")); }
+        if output.is_null() {
+            return Err(CallError::invalid("Missing operation output."));
+        }
         unsafe { output.write(0) };
         let engine = unsafe { owned(engine) }?;
-        let id = engine.shared.submit_operation(callbacks, runtime::operation::Work::Dom { owner: window })?;
+        let id = engine
+            .shared
+            .submit_operation(callbacks, runtime::operation::Work::Dom { owner: window })?;
         unsafe { output.write(id) };
         Ok(())
     })
@@ -398,16 +500,28 @@ pub unsafe extern "C" fn domleaf_quit(engine: *mut Engine) -> u32 {
 pub unsafe extern "C" fn domleaf_run(engine: *mut Engine) -> u32 {
     call(|| {
         let engine = unsafe { owned(engine) }?;
-        if engine.busy.get() { return Err(CallError { native_code: None, status: DOMLEAF_STATUS_INVALID_STATE,
-            message: "The engine is running or releasing callbacks.".into() }); }
-        let (event_loop, events) = engine
-            .event_loop
-            .borrow_mut()
-            .take()
-            .ok_or_else(|| CallError { native_code: None, status: DOMLEAF_STATUS_INVALID_STATE, message: "The engine has already run.".into() })?;
+        if engine.busy.get() {
+            return Err(CallError {
+                native_code: None,
+                status: DOMLEAF_STATUS_INVALID_STATE,
+                message: "The engine is running or releasing callbacks.".into(),
+            });
+        }
+        let (event_loop, events) =
+            engine
+                .event_loop
+                .borrow_mut()
+                .take()
+                .ok_or_else(|| CallError {
+                    native_code: None,
+                    status: DOMLEAF_STATUS_INVALID_STATE,
+                    message: "The engine has already run.".into(),
+                })?;
         engine.busy.set(true);
         let _cleanup = RunCleanup(engine);
-        if engine.shared.stopping() { return Ok(()); }
+        if engine.shared.stopping() {
+            return Ok(());
+        }
         let app = App::new(
             #[cfg(windows)]
             engine.preferences.clone(),

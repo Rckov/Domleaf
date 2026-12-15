@@ -15,7 +15,10 @@ public sealed class Dispatcher
 
     internal Dispatcher() => Context = new DispatcherContext(this);
 
-    internal SynchronizationContext Context { get; }
+    internal SynchronizationContext Context
+    {
+        get;
+    }
 
     /// <summary>
     /// Checks whether the caller is on the application's UI thread.

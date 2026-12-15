@@ -9,6 +9,9 @@ pub(crate) fn handle_ime_event<F: FnMut(DomEvent)>(
 ) {
     if let Some(node_id) = doc.focus_node_id {
         let node = &mut doc.nodes[node_id];
+        if node.data.has_attr(markup5ever::local_name!("readonly")) && !matches!(event, BlitzImeEvent::Disabled) {
+            return;
+        }
         let text_input_data = node
             .data
             .downcast_element_mut()

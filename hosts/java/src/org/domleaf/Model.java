@@ -2,6 +2,9 @@ package org.domleaf;
 
 /** A model exposes named properties to markup and notifies bound views after mutations. */
 public abstract class Model {
+    /** Creates a model that can be bound to a page. */
+    protected Model() {}
+
     volatile Application application;
 
     private static String trimAsciiWhitespace(String text) {

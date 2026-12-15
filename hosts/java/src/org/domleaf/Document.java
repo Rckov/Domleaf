@@ -139,7 +139,7 @@ public final class Document {
         }
     }
 
-    /** Current scroll offset in CSS pixels. */
+    /** {@return current scroll offset in CSS pixels} */
     public Point scrollPosition() {
         return scroll(0);
     }

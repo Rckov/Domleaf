@@ -4,6 +4,21 @@
     "Domleaf Handbook",
     "Domleaf Handbook"
   ],
+  "ShowQuestion": [
+    "Открыть диалог",
+    "Open dialog",
+    "打开对话框"
+  ],
+  "NoticeQuestion": [
+    "Показать уведомление на странице?",
+    "Show a notice on this page?",
+    "在此页显示通知吗？"
+  ],
+  "NoticeText": [
+    "Вы выбрали Yes. Это сообщение исчезнет через три секунды.",
+    "You chose Yes. This message will disappear in three seconds.",
+    "你选择了 Yes。这条消息将在三秒后消失。"
+  ],
   "ApiIndex": [
     "Справочник API",
     "API reference",
@@ -118,11 +133,6 @@
     "Не удалось сохранить настройки. Изменения действуют до закрытия приложения.",
     "Couldn’t save settings. Your changes apply until you close the app.",
     "无法保存设置。更改在本次运行期间仍然有效。"
-  ],
-  "SettingsFocusUnavailable": [
-    "Не удалось переместить фокус клавиатуры.",
-    "Couldn’t move keyboard focus.",
-    "无法移动键盘焦点。"
   ],
   "SectionUnavailable": [
     "Не удалось прокрутить страницу.",

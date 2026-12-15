@@ -15,11 +15,23 @@ pub(crate) fn attribute_name(name: &str) -> QualName {
     QualName::new(None, Namespace::from(""), LocalName::from(name))
 }
 
-pub(crate) fn attribute<'a>(document: &'a HtmlDocument, node: NodeId, name: &str) -> Option<&'a str> {
-    document.get_node(node)?.element_data()?.attr(LocalName::from(name))
+pub(crate) fn attribute<'a>(
+    document: &'a blitz_dom::BaseDocument,
+    node: NodeId,
+    name: &str,
+) -> Option<&'a str> {
+    document
+        .get_node(node)?
+        .element_data()?
+        .attr(LocalName::from(name))
 }
 
-pub(crate) fn set_attribute(document: &mut HtmlDocument, node: NodeId, name: &str, value: Option<&str>) -> bool {
+pub(crate) fn set_attribute(
+    document: &mut HtmlDocument,
+    node: NodeId,
+    name: &str,
+    value: Option<&str>,
+) -> bool {
     if document.get_node(node).is_none() || attribute(document, node, name) == value {
         return false;
     }

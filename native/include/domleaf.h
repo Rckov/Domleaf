@@ -443,10 +443,12 @@ typedef struct DomleafWindowOptions {
     uint8_t resizable;
 
     /// Initial presentation: 0 normal, 1 minimized, 2 maximized.
-    uint8_t initial_state; /* 0 normal, 1 minimized, 2 maximized
-     * Owning window identifier, or zero for an independent window. */
-    uint64_t owner; /* 0 for an independent window
-     * Local icon path, or an empty view for the default icon. */
+    uint8_t initial_state;
+
+    /// Owning window identifier, or zero for an independent window.
+    uint64_t owner;
+
+    /// Local icon path, or an empty view for the default icon.
     DomleafStringView icon_path;
 } DomleafWindowOptions;
 

@@ -30,12 +30,18 @@ public sealed class WindowOptions
     /// <summary>
     /// Resource address of the window's initial document.
     /// </summary>
-    public required string Page { get; init; }
+    public required string Page
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Root model used by bindings in the page.
     /// </summary>
-    public object? DataContext { get; init; }
+    public object? DataContext
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Caption displayed by the platform.
@@ -50,7 +56,10 @@ public sealed class WindowOptions
     /// <summary>
     /// Smallest permitted client area in CSS pixels.
     /// </summary>
-    public Size MinClientSize { get; init; }
+    public Size MinClientSize
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Window frame and title bar style.
@@ -65,15 +74,24 @@ public sealed class WindowOptions
     /// <summary>
     /// Presentation requested when the window opens.
     /// </summary>
-    public WindowState InitialState { get; init; }
+    public WindowState InitialState
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Owning window, or null for an independent window.
     /// </summary>
-    public Window? Owner { get; init; }
+    public Window? Owner
+    {
+        get; init;
+    }
 
     /// <summary>
     /// Local Windows .ico path, or null for the application default.
     /// </summary>
-    public string? IconPath { get; init; }
+    public string? IconPath
+    {
+        get; init;
+    }
 }

@@ -72,16 +72,24 @@ pub struct TableCell {
     style: taffy::Style<Atom>,
 }
 
+// Taffy clamps positive grid lines to this many tracks, including implicit columns.
+const MAX_COLUMNS: usize = 10_000;
+
+fn column_span(value: Option<&str>) -> u16 {
+    value
+        .and_then(|v| v.trim().parse::<u64>().ok())
+        .unwrap_or(1)
+        .clamp(1, 1000) as u16
+}
+
 /// Tracks the current column position while walking the table's cells, so that
 /// cells are assigned the same columns Taffy's dense auto-placement will give them
 /// (skipping columns still occupied by rowspan cells from earlier rows).
 #[derive(Debug, Default)]
 struct ColumnCursor {
-    /// The column the next cell in the current row will be placed in
-    col: u16,
-    /// The total number of columns seen so far
-    num_columns: u16,
-    /// For each column, the number of further rows it is occupied by a rowspan cell
+    /// Earliest column that might still fit a cell.
+    col: usize,
+    /// Rows still occupied in each column, including the current row.
     rowspans: Vec<u16>,
 }
 
@@ -93,24 +101,23 @@ impl ColumnCursor {
         }
     }
 
-    /// Advance past occupied columns, returning the column of the next cell
-    fn next_free(&mut self) -> u16 {
-        while self.rowspans.get(self.col as usize).is_some_and(|r| *r > 0) {
+    fn place(&mut self, colspan: u16, rowspan: u16) -> u16 {
+        while self.rowspans.get(self.col).is_some_and(|r| *r > 0) {
             self.col += 1;
         }
-        self.col
-    }
-
-    fn place(&mut self, colspan: u16, rowspan: u16) {
-        let end = self.col + colspan;
-        if self.rowspans.len() < end as usize {
-            self.rowspans.resize(end as usize, 0);
+        // A wide cell needs a contiguous run. Leave smaller gaps for later cells.
+        let width = usize::from(colspan);
+        let mut start = self.col;
+        while let Some(offset) = self.rowspans[start..].iter().take(width).position(|&n| n > 0) {
+            start += offset + 1;
         }
-        for remaining in &mut self.rowspans[self.col as usize..end as usize] {
-            *remaining = rowspan - 1;
+        let start = start.min(MAX_COLUMNS - 1);
+        let end = (start + width).min(MAX_COLUMNS);
+        if self.rowspans.len() < end {
+            self.rowspans.resize(end, 0);
         }
-        self.col = end;
-        self.num_columns = self.num_columns.max(end);
+        self.rowspans[start..end].fill(rowspan);
+        start as u16
     }
 }
 
@@ -298,7 +305,7 @@ pub(crate) fn build_table_context(
     };
     // Trailing `<col>` columns which contain no cells and have no definite width
     // (i.e. would be zero-width) are dropped, so they don't add border-spacing.
-    while column_sizes.len() > cursor.num_columns as usize
+    while column_sizes.len() > cursor.rowspans.len()
         && column_sizes
             .last()
             .is_some_and(|c| c.min.into_raw().tag() == taffy::CompactLength::AUTO_TAG)
@@ -306,8 +313,8 @@ pub(crate) fn build_table_context(
         column_sizes.pop();
         columns.pop();
     }
-    let num_columns = cursor.num_columns.max(column_sizes.len() as u16);
-    column_sizes.resize(num_columns as usize, remaining_column);
+    let num_columns = cursor.rowspans.len().max(column_sizes.len());
+    column_sizes.resize(num_columns, remaining_column);
     if is_fixed {
         // In the fixed table layout algorithm, percentage column widths resolve against
         // the table's content width minus the horizontal border-spacing between columns,
@@ -467,11 +474,7 @@ fn collect_columns(
         }
         DisplayInside::TableColumn => {
             let style = table_taffy_style(&node.primary_styles().unwrap(), wm);
-            let span: u16 = node
-                .attr(local_name!("span"))
-                .and_then(|val| val.parse::<u16>().ok())
-                .map(|v| v.max(1))
-                .unwrap_or(1);
+            let span = usize::from(column_span(node.attr(local_name!("span"))));
             let column: TrackSizingFunction = match style.size.width.tag() {
                 taffy::CompactLength::LENGTH_TAG => {
                     // A definite `max-width` clamps the column width; a zero width is treated as auto
@@ -499,7 +502,7 @@ fn collect_columns(
                 ),
                 _ => column,
             };
-            for _ in 0..span {
+            for _ in 0..span.min(MAX_COLUMNS - columns.len()) {
                 columns.push(TableColumn {
                     node_id,
                     group: None,
@@ -624,17 +627,14 @@ fn collect_table_cells(
         DisplayInside::TableCell => {
             // node.remove_damage(CONSTRUCT_DESCENDENT | CONSTRUCT_FC | CONSTRUCT_BOX);
             let stylo_style = &node.primary_styles().unwrap();
-            let colspan: u16 = node
-                .attr(local_name!("colspan"))
-                .and_then(|val| val.parse().ok())
-                .unwrap_or(1);
+            let colspan = column_span(node.attr(local_name!("colspan")));
             let rowspan: u16 = node
                 .attr(local_name!("rowspan"))
                 .and_then(|val| val.parse::<u16>().ok())
                 .map(|v| v.clamp(1, 65534))
                 .unwrap_or(1);
             let mut style = table_taffy_style(stylo_style, wm);
-            let col = cursor.next_free();
+            let col = cursor.place(colspan, rowspan);
 
             // In the collapsed borders model the borders are laid out as gutters between
             // the cells (see the table's `gap`) rather than as part of the cells
@@ -733,8 +733,6 @@ fn collect_table_cells(
                 column: col,
                 style,
             });
-
-            cursor.place(colspan, rowspan);
         }
         DisplayInside::Flow
         | DisplayInside::FlowRoot

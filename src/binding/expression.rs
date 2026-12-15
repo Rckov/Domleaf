@@ -33,9 +33,15 @@ impl Expr {
     pub(crate) fn can_resolve_to_action(&self) -> bool {
         match self {
             Self::Path(_) | Self::Call { .. } | Self::Convert { .. } => true,
-            Self::Conditional(_, yes, no) => yes.can_resolve_to_action() || no.can_resolve_to_action(),
-            Self::Literal(_) | Self::Not(_) | Self::And(_, _) | Self::Or(_, _)
-            | Self::Equal(_, _) | Self::NotEqual(_, _) => false,
+            Self::Conditional(_, yes, no) => {
+                yes.can_resolve_to_action() || no.can_resolve_to_action()
+            }
+            Self::Literal(_)
+            | Self::Not(_)
+            | Self::And(_, _)
+            | Self::Or(_, _)
+            | Self::Equal(_, _)
+            | Self::NotEqual(_, _) => false,
         }
     }
 }
@@ -92,8 +98,8 @@ fn parse_template_with(
         };
         literal.push_str(&rest[..open]);
         let body = &rest[open + 1..open + 1 + close];
-        let placeholder = parse(body)
-            .map_err(|reason| format!("invalid placeholder {{{body}}}: {reason}"))?;
+        let placeholder =
+            parse(body).map_err(|reason| format!("invalid placeholder {{{body}}}: {reason}"))?;
         if !literal.is_empty() {
             parts.push(Part::Literal(std::mem::take(&mut literal)));
         }
@@ -174,7 +180,9 @@ pub(crate) fn parse_expression(mut text: &str, action: bool) -> Result<Expr, Str
         None => expr,
     };
     if !valid_calls(&expr, action) {
-        return Err("an action call is only allowed as an event handler or its selected branch".to_owned());
+        return Err(
+            "an action call is only allowed as an event handler or its selected branch".to_owned(),
+        );
     }
     Ok(expr)
 }

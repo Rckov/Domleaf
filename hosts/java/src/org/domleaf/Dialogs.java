@@ -55,6 +55,9 @@ public final class Dialogs {
 
     /** File and folder picker settings. The runtime copies values at submission. */
     public static final class Options {
+        /** Creates options with a single selection and overwrite confirmation enabled. */
+        public Options() {}
+
         /** Caption displayed by the picker. */
         public String title = "";
 
@@ -156,7 +159,7 @@ public final class Dialogs {
             copy(o, 8, view(a, options.title));
             copy(o, 24, view(a, options.filename));
             copy(o, 40, view(a, options.extension));
-            var filters = options.filters;
+            var filters = List.copyOf(options.filters);
             if (!filters.isEmpty()) {
                 var array = a.allocate(FILEFILTER, filters.size());
                 for (int i = 0; i < filters.size(); i++) {

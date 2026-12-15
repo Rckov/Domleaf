@@ -1,7 +1,7 @@
-﻿using Domleaf.Dom;
+﻿using Domleaf.Clipboard;
 using Domleaf.Dialogs;
+using Domleaf.Dom;
 using Domleaf.Interop;
-using Domleaf.Clipboard;
 namespace Domleaf.Windowing;
 
 /// <summary>
@@ -31,7 +31,10 @@ public sealed class Window
     /// </summary>
     public IClipboard Clipboard => _clipboard ??= new WindowClipboard(this);
 
-    internal Application OpenApplication { get; }
+    internal Application OpenApplication
+    {
+        get;
+    }
 
 
     internal NativeCore LiveCore(bool allowOpening = false)
@@ -53,17 +56,26 @@ public sealed class Window
     /// <summary>
     /// Resource address of the window's initial document.
     /// </summary>
-    public string Page { get; }
+    public string Page
+    {
+        get;
+    }
 
     /// <summary>
     /// Root model used by bindings in the page.
     /// </summary>
-    public object? DataContext { get; }
+    public object? DataContext
+    {
+        get;
+    }
 
     /// <summary>
     /// Owning window, or null for an independent window.
     /// </summary>
-    public Window? Owner { get; }
+    public Window? Owner
+    {
+        get;
+    }
 
     private string _title;
     /// <summary>
@@ -259,7 +271,13 @@ public sealed class Window
 
     internal void OnClosing(ulong ticket)
     {
-        var args = new ClosingEventArgs(OpenApplication.Dispatcher, allow => { if (!OpenApplication.Stopping) { OpenApplication.GetActiveCore().Vote(Id, ticket, allow); } });
+        var args = new ClosingEventArgs(OpenApplication.Dispatcher, allow =>
+        {
+            if (!OpenApplication.Stopping)
+            {
+                OpenApplication.GetActiveCore().Vote(Id, ticket, allow);
+            }
+        });
         _decision = args;
         try
         {

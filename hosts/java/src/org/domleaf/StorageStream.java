@@ -91,7 +91,7 @@ public final class StorageStream extends NativeResource implements AutoCloseable
                                                                 out),
                                                 decode,
                                                 null,
-                                                true);
+                                                this);
                                     }
                                 }));
     }
@@ -145,7 +145,7 @@ public final class StorageStream extends NativeResource implements AutoCloseable
                                                                             "stream_close", h, cb),
                                                             p -> null,
                                                             null,
-                                                            false));
+                                                            null));
                             drop();
                         }
                         return closing;

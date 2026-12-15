@@ -13,6 +13,27 @@ pub(super) enum KeyboardOrTextInputEvent {
     AppleStandardKeyBinding(SmolStr),
 }
 
+impl KeyboardOrTextInputEvent {
+    fn allowed_in_text_field(&self, readonly: bool, password: bool) -> bool {
+        match self {
+            Self::KeyPress(event) => match &event.key {
+                Key::Character(c) if event.modifiers.contains(ACTION_MOD) => match c.as_str() {
+                    "c" | "C" => !password,
+                    "x" | "X" => !password && !readonly,
+                    "v" | "V" => !readonly,
+                    _ => true,
+                },
+                Key::Character(_) | Key::Named(NamedKey::Backspace | NamedKey::Delete | NamedKey::Enter) => !readonly,
+                _ => true,
+            },
+            Self::AppleStandardKeyBinding(cmd) => {
+                !(readonly && (cmd.starts_with("insert") || cmd.starts_with("delete"))
+                    || (password || readonly) && cmd == "yank:")
+            }
+        }
+    }
+}
+
 pub(crate) fn handle_key_or_input_event<F: FnMut(DomEvent)>(
     doc: &mut BaseDocument,
     target: NodeId,
@@ -31,7 +52,7 @@ pub(crate) fn handle_key_or_input_event<F: FnMut(DomEvent)>(
             && element.attr(local_name!("disabled")).is_none()
         {
             let space = matches!(&event.key, Key::Character(key) if key.as_str() == " ");
-            let button = element.name.local == local_name!("button")
+            let button = matches!(element.name.local, local_name!("button") | local_name!("summary"))
                 || (element.name.local == local_name!("input")
                     && element.attr(local_name!("type")).is_some_and(|kind| {
                         ["button", "submit", "reset"]
@@ -99,6 +120,11 @@ pub(crate) fn handle_key_or_input_event<F: FnMut(DomEvent)>(
             return;
         };
 
+        let password = element_data.is_password();
+        if !event.allowed_in_text_field(element_data.has_attr(local_name!("readonly")), password) {
+            return;
+        }
+
         if let Some(input_data) = element_data.text_input_data_mut() {
             let generated_event = match event {
                 KeyboardOrTextInputEvent::KeyPress(blitz_key_event) => input_data
@@ -141,7 +167,7 @@ impl BaseDocument {
 
         match event {
             GeneratedTextInputEvent::Input => {
-                let value = input_data.editor.raw_text().to_string();
+                let value = input_data.finish_edit();
                 dispatch_event(DomEvent::new(
                     node_id,
                     DomEventData::Input(BlitzInputEvent { value }),

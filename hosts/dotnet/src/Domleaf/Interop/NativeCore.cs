@@ -1,5 +1,5 @@
-﻿using Domleaf.Windowing;
-using System.Text;
+﻿using System.Text;
+using Domleaf.Windowing;
 
 namespace Domleaf.Interop;
 

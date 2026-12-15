@@ -27,11 +27,17 @@ internal partial class HandbookViewModel : ObservableObject
     }
 
     internal event Action? PageChanged;
-    internal SettingsViewModel Settings { get; }
+    internal SettingsViewModel Settings
+    {
+        get;
+    }
 
     public string Page { get; private set; } = "home";
     #region Files
-    public HandbookFile[] Files { get; } =
+    public HandbookFile[] Files
+    {
+        get;
+    } =
     [
         new("Views", new HandbookFile("Handbook.html"), new HandbookFile("Handbook.css")),
         new("Localization", new HandbookFile("Articles.json"), new HandbookFile("Ui.json")),
@@ -67,14 +73,20 @@ internal partial class HandbookViewModel : ObservableObject
                 || group.Members.Any(member => member.Name.Contains(term, StringComparison.OrdinalIgnoreCase))))];
         }
     }
-    public Topic? CurrentTopic { get; private set; }
+    public Topic? CurrentTopic
+    {
+        get; private set;
+    }
     public ArticleSection[] Sections { get; private set; } = [];
     public string Problem { get; internal set => SetProperty(ref field, value); } = "";
 
     #region ProjectTitle
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ResetTitleCommand))]
-    public partial string ProjectTitle { get; set; }
+    public partial string ProjectTitle
+    {
+        get; set;
+    }
     #endregion
 
     #region SelectedSample
@@ -83,7 +95,16 @@ internal partial class HandbookViewModel : ObservableObject
     #endregion
 
     [ObservableProperty]
-    public partial bool SettingsOpen { get; private set; }
+    public partial bool SettingsOpen
+    {
+        get; private set;
+    }
+
+    [ObservableProperty]
+    public partial bool NoticeVisible
+    {
+        get; internal set;
+    }
 
     [RelayCommand]
     private void ShowSettings()

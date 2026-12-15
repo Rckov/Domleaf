@@ -181,7 +181,8 @@ impl Value {
 
     pub(crate) fn equals(&self, other: &Self) -> Result<bool, String> {
         Ok(match (self, other) {
-            (Self::Int(integer), Self::Float(number)) | (Self::Float(number), Self::Int(integer)) => {
+            (Self::Int(integer), Self::Float(number))
+            | (Self::Float(number), Self::Int(integer)) => {
                 number.fract() == 0.0 && *number as i128 == i128::from(*integer)
             }
             (Self::Float(left), Self::Float(right)) => left == right,

@@ -37,7 +37,10 @@ public interface IPlatformPreferences
     /// <summary>
     /// Most recently observed platform preferences.
     /// </summary>
-    PlatformPreferencesSnapshot Current { get; }
+    PlatformPreferencesSnapshot Current
+    {
+        get;
+    }
 
     /// <summary>
     /// Raised on the application thread when a preference changes.

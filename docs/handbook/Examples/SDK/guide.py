@@ -1,5 +1,5 @@
 ﻿from dataclasses import dataclass
-from domleaf import Command, Model
+from domleaf import Application, Command, Model, package_resources
 
 
 # sample: SelectedSample
@@ -50,8 +50,20 @@ def open_view(app, view):
     return window
 
 
+# sample: Question
+from domleaf import Buttons, Choice
+
+
+def ask(window, question):
+    return window.dialogs.show_message(
+        question, title="Domleaf Handbook",
+        buttons=Buttons.YES_NO_CANCEL, default=Choice.NO)
+# end sample
+
+
 # sample: Startup
-def run_handbook(app, view):
-    open_view(app, view)
-    app.run()
+def run_handbook(package, view):
+    with Application.from_package(package_resources(package)) as app:
+        open_view(app, view)
+        app.run()
 # end sample

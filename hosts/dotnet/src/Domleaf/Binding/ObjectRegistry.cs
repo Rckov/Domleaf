@@ -1,7 +1,7 @@
-﻿using Domleaf.Threading;
-using System.Collections.Specialized;
+﻿using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Windows.Input;
+using Domleaf.Threading;
 
 namespace Domleaf.Binding;
 
@@ -169,10 +169,19 @@ internal sealed class ObjectRegistry
     {
         public object Target { get; } = target;
 
-        public int References { get; set; }
+        public int References
+        {
+            get; set;
+        }
 
-        public INotifyCollectionChanged? CollectionNotifications { get; set; }
+        public INotifyCollectionChanged? CollectionNotifications
+        {
+            get; set;
+        }
 
-        public EventHandler? CommandChanged { get; set; }
+        public EventHandler? CommandChanged
+        {
+            get; set;
+        }
     }
 }

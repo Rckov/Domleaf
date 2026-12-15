@@ -1,7 +1,8 @@
-﻿# Rust 2024 formatting for the rendering core.
+# Rust 2024 formatting for the rendering core.
 # Uses stable rustfmt options only.
 edition = "2024"
 style_edition = "2024"
+newline_style = "Auto"
 
 max_width = 100
 hard_tabs = false

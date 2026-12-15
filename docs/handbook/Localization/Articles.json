@@ -39,6 +39,36 @@
     "Window options set the page, window title and initial client size. The page can have its own heading. If it fails to load, check the path against the resource name.",
     "窗口选项指定页面、窗口标题和客户区的初始大小。页面可以有自己的标题。如果页面加载失败，请核对路径与资源名称。"
   ],
+  "first.question.Heading": [
+    "Диалог с владельцем",
+    "Window-owned dialogs",
+    "带所有者的对话框"
+  ],
+  "first.question.Text": [
+    "Чтобы выбрать Yes с клавиатуры, дважды нажмите Tab, затем пробел. В этом примере Enter выбирает No, а Escape возвращает ответ Cancel. Закрытие владельца отменяет саму операцию. Вызывайте диалог в потоке открытого окна и обрабатывайте результат асинхронно. Подписи стандартных кнопок английские. Для своих подписей и полей используйте панель с data-focus-scope в разделе разметки.",
+    "To choose Yes from the keyboard, press Tab twice, then Space. Here Enter selects No and Escape returns the Cancel choice. Closing the owner cancels the operation. Submit the request on the open window’s UI thread and handle the result asynchronously. Standard button labels are in English. For custom labels and fields, see the data-focus-scope panel in the markup guide.",
+    "要使用键盘选择 Yes，请按两次 Tab，然后按空格键。此示例中，按 Enter 选择 No，按 Escape 返回 Cancel。关闭所有者窗口会取消操作。请在已打开窗口的 UI 线程上发起请求并异步处理结果。标准按钮使用英语标签。如需自定义标签和输入框，请参阅标记章节中的 data-focus-scope 面板。"
+  ],
+  "first.notice.Heading": [
+    "Временное уведомление в окне",
+    "Temporary in-window notices",
+    "窗口内的临时通知"
+  ],
+  "first.notice.Text": [
+    "После Yes модель включает NoticeVisible на три секунды. При уходе со страницы или закрытии окна приложение отменяет ожидание. Если таймер работает в другом потоке, меняйте модель через диспетчер и проверяйте, что сообщение ещё актуально. Такое уведомление видно только внутри окна.",
+    "After Yes, the model sets NoticeVisible for three seconds. Leaving the page or closing the window cancels the wait. If a timer runs on another thread, use the dispatcher to update the model and check that the notice is still current. The notice appears only inside the window.",
+    "选择 Yes 后，模型将 NoticeVisible 设为真，持续三秒。离开页面或关闭窗口时，应用会取消等待。如果计时器在其他线程上运行，请通过调度器更新模型，并确认通知仍然有效。这类通知只在窗口内显示。"
+  ],
+  "first.folder.Heading": [
+    "Выбор и открытие папки",
+    "Choosing and opening a folder",
+    "选择并打开文件夹"
+  ],
+  "first.folder.Text": [
+    "Запросите выбор папки через службу диалогов окна. При отказе пользователя список пуст. Выбранный объект можно передать службе рабочего стола приложения. Если доступен локальный путь, перечисляйте файлы средствами своего языка. После перезапуска проверьте, что по сохранённому пути всё ещё находится папка. Отмена ожидания открытия не гарантирует, что система не выполнит действие.",
+    "Request a folder through the window’s dialog service. Dismissing the picker returns an empty list. Pass the selected item to the application’s desktop service to open it. If a local path is available, use your language’s file APIs to list its contents. After a restart, check that the saved path still names a folder. Canceling the wait for an open request may not stop the system action.",
+    "通过窗口的对话框服务选择文件夹。用户取消选择时会返回空列表。将所选项传给应用的桌面服务即可打开。如果有本地路径，可用当前语言的文件 API 枚举内容。重启后，请检查保存的路径是否仍指向文件夹。取消等待打开请求并不保证系统会停止执行操作。"
+  ],
   "binding.Title": [
     "Привязка данных",
     "Data binding",
@@ -125,9 +155,9 @@
     "将输入写回模型"
   ],
   "markup.input.Text": [
-    "Для двусторонней привязки укажите в bind:value путь к свойству, доступному для записи, без фигурных скобок. Для флажка используйте bind:checked.",
-    "Set bind:value to a writable property path without braces. Edits are written back to that property. For a checkbox, use bind:checked.",
-    "将 bind:value 设为可写属性路径，不加花括号。用户输入的值会写回该属性。复选框使用 bind:checked。"
+    "Для двусторонней привязки укажите в bind:value путь к свойству, доступному для записи, без фигурных скобок. Для флажка используйте bind:checked. Поле type=password скрывает введённые символы на экране. Обработчики ввода и привязанная модель получают исходный текст.",
+    "Set bind:value to a writable property path without braces. For a checkbox, use bind:checked. A type=password field masks the text on screen. Input handlers and the bound model receive the original text.",
+    "将 bind:value 设为可写属性路径，不加花括号。复选框使用 bind:checked。type=password 会遮盖屏幕上显示的字符。输入事件处理程序和绑定的模型仍会收到原始文本。"
   ],
   "markup.events.Heading": [
     "События и команды",
@@ -138,6 +168,16 @@
     "После on: укажите имя события, в значении атрибута — команду. Аргумент можно передать в круглых скобках.",
     "Write the event name after on: and the command in the attribute value. To pass an argument, enclose it in parentheses.",
     "在 on: 后写事件名，属性值填写命令。需要传入参数时，将参数放在圆括号中。"
+  ],
+  "markup.focus.Heading": [
+    "Фокус внутри панели",
+    "Keeping focus inside a panel",
+    "将焦点限制在面板内"
+  ],
+  "markup.focus.Text": [
+    "Атрибут data-focus-scope=\"trap\" удерживает фокус внутри видимой панели. Tab и Shift+Tab обходят её элементы по кругу. Если при открытии фокус ещё вне панели, его получает первый доступный элемент с data-initial-focus. При закрытии фокус возвращается к прежней цели, если она ещё доступна. Закрытие по Escape задаёт приложение.",
+    "Use data-focus-scope=\"trap\" to keep focus in a visible panel. Tab and Shift+Tab cycle through its controls. If focus starts outside the panel, the first available element with data-initial-focus receives it on opening. Closing the panel restores the previous focus target if still available. Your application handles Escape.",
+    "使用 data-focus-scope=\"trap\" 将焦点限制在可见面板内。按 Tab 和 Shift+Tab 可在控件之间循环切换。打开面板时，如果焦点仍在面板外，第一个带有 data-initial-focus 的可用元素会获得焦点。关闭面板时，如果原来的元素仍然可用，焦点会返回该元素。由应用处理 Escape 键。"
   ],
   "markup.condition.Heading": [
     "Условие · template if",
@@ -195,8 +235,8 @@
     "组件与参数"
   ],
   "markup.component.Text": [
-    "В файле компонента объявите имя, параметры и template. На странице подключите файл через link и передайте значения параметров атрибутами.",
-    "Declare the component name, parameters and template in its own file. On the page, link the file and pass parameter values as attributes.",
-    "在单独的文件中声明组件名称、参数和 template。在页面中通过 link 引入文件，并用属性传入参数值。"
+    "В файле компонента объявите имя, параметры и template. Подключите файл через link и передайте параметры атрибутами. До открытия страницы зарегистрируйте для code-pane фабрику модели с доступными для записи свойствами File и Ui. Используйте AddComponent в C#, add_component в C++, registerComponent в Java или register_component в Python.",
+    "Declare the component name, parameters and template in its own file. Link the file and pass parameters as attributes. Before opening the page, register a model factory for code-pane with writable File and Ui properties. Use AddComponent in C#, add_component in C++, registerComponent in Java or register_component in Python.",
+    "在单独的文件中声明组件名称、参数和 template。在页面中通过 link 引入文件，并用属性传入参数值。打开页面前，为 code-pane 注册模型工厂，模型应有可写的 File 和 Ui 属性。C# 使用 AddComponent，C++ 使用 add_component，Java 使用 registerComponent，Python 使用 register_component。"
   ]
 }

@@ -60,11 +60,15 @@ impl<'a> DomAccess<'a> {
             self.node(root)?.0
         };
         if first_only {
-            self.mutator.doc.query_selector_in(root, selector)
+            self.mutator
+                .doc
+                .query_selector_in(root, selector)
                 .map(|node| node.into_iter().map(NodeId::as_u64).collect())
                 .map_err(|error| format!("invalid selector '{selector}': {error:?}"))
         } else {
-            self.mutator.doc.query_selector_all_in(root, selector)
+            self.mutator
+                .doc
+                .query_selector_all_in(root, selector)
                 .map(|nodes| nodes.into_iter().map(NodeId::as_u64).collect())
                 .map_err(|error| format!("invalid selector '{selector}': {error:?}"))
         }
@@ -94,7 +98,10 @@ impl<'a> DomAccess<'a> {
     /// The node no longer exists.
     pub fn tag(&self, node: u64) -> Result<String, String> {
         let (_, node) = self.node(node)?;
-        Ok(node.element_data().map(|element| element.name.local.to_string()).unwrap_or_default())
+        Ok(node
+            .element_data()
+            .map(|element| element.name.local.to_string())
+            .unwrap_or_default())
     }
 
     /// Returns the node's text content.
@@ -154,15 +161,23 @@ impl<'a> DomAccess<'a> {
     pub fn attribute(&self, node: u64, name: &str) -> Result<Option<String>, String> {
         let (_, node) = self.element(node)?;
         let name = name.to_ascii_lowercase();
-        Ok(node.element_data().unwrap()
-            .attr(LocalName::from(name)).map(str::to_owned))
+        Ok(node
+            .element_data()
+            .unwrap()
+            .attr(LocalName::from(name))
+            .map(str::to_owned))
     }
 
     /// Sets an attribute, or removes it when `value` is `None`.
     ///
     /// # Errors
     /// The name is invalid or the node is not a live element.
-    pub fn set_attribute(&mut self, node: u64, name: &str, value: Option<&str>) -> Result<(), String> {
+    pub fn set_attribute(
+        &mut self,
+        node: u64,
+        name: &str,
+        value: Option<&str>,
+    ) -> Result<(), String> {
         let (node, _) = self.element(node)?;
         valid_name(name)?;
         let name = attribute_name(&name.to_ascii_lowercase());
@@ -183,7 +198,8 @@ impl<'a> DomAccess<'a> {
         if !name.starts_with(|c: char| c.is_ascii_alphabetic()) {
             return Err("an HTML tag name must start with an ASCII letter".to_owned());
         }
-        let node = self.mutator
+        let node = self
+            .mutator
             .create_element(html_name(&name.to_ascii_lowercase()), Vec::new());
         self.created.push(node);
         Ok(node.as_u64())
@@ -227,6 +243,9 @@ impl<'a> DomAccess<'a> {
             Some(before) => mutator.insert_nodes_before(before, &[child]),
             None => mutator.append_children(parent, &[child]),
         }
+        if mutator.doc.focus_boundary().is_some() {
+            mutator.doc.validate_focus();
+        }
         Ok(())
     }
 
@@ -250,10 +269,14 @@ impl<'a> DomAccess<'a> {
             self.mutator.doc.clear_focus();
         } else {
             let (node, _) = self.element(node)?;
-            if !self.mutator.doc.can_receive_focus(node) {
+            let doc = &mut self.mutator.doc;
+            if !doc.can_receive_focus(node)
+                || !doc.inside_focus_boundary(node)
+                || doc.focus_boundary().is_some() && crate::controls::blocks(doc, node)
+            {
                 return Err("The element cannot receive focus.".into());
             }
-            self.mutator.doc.set_focus_to(node);
+            doc.set_focus_to(node);
         }
         Ok(())
     }
@@ -264,8 +287,16 @@ impl<'a> DomAccess<'a> {
     /// The node no longer exists.
     pub fn rect(&self, node: u64) -> Result<DomRect, String> {
         let (node, _) = self.node(node)?;
-        Ok(self.mutator.doc.get_client_bounding_rect(node)
-            .map(|rect| DomRect { x: rect.x, y: rect.y, width: rect.width, height: rect.height })
+        Ok(self
+            .mutator
+            .doc
+            .get_client_bounding_rect(node)
+            .map(|rect| DomRect {
+                x: rect.x,
+                y: rect.y,
+                width: rect.width,
+                height: rect.height,
+            })
             .unwrap_or_default())
     }
 
@@ -280,7 +311,10 @@ impl<'a> DomAccess<'a> {
             let (_, node) = self.element(node)?;
             *node.scroll_offset()
         };
-        Ok(DomPoint { x: point.x, y: point.y })
+        Ok(DomPoint {
+            x: point.x,
+            y: point.y,
+        })
     }
 
     /// Sets scroll offsets in CSS pixels. Zero selects the viewport.
@@ -292,11 +326,17 @@ impl<'a> DomAccess<'a> {
             return Err("scroll coordinates must be finite".to_owned());
         }
         let node = if node == 0 {
-            self.mutator.doc.try_root_element().ok_or("the document has no root element")?.id
+            self.mutator
+                .doc
+                .try_root_element()
+                .ok_or("the document has no root element")?
+                .id
         } else {
             self.element(node)?.0
         };
-        self.mutator.doc.scroll_to(node, x, y, ScrollBehavior::Instant);
+        self.mutator
+            .doc
+            .scroll_to(node, x, y, ScrollBehavior::Instant);
         Ok(())
     }
 
@@ -317,27 +357,39 @@ impl<'a> DomAccess<'a> {
 
     /// Reports whether nodes were removed or newly created nodes remain detached.
     pub fn has_removed_nodes(&self) -> bool {
-        self.removed_nodes || self.created.iter().any(|id| {
-            self.mutator.doc.get_node(*id).is_some_and(|node| node.parent.is_none())
-        })
+        self.removed_nodes
+            || self.created.iter().any(|id| {
+                self.mutator
+                    .doc
+                    .get_node(*id)
+                    .is_some_and(|node| node.parent.is_none())
+            })
     }
 
     fn node(&self, node: u64) -> Result<(NodeId, &Node), String> {
         let id = NodeId::from_u64(node);
-        self.mutator.doc.get_node(id).map(|node| (id, node))
+        self.mutator
+            .doc
+            .get_node(id)
+            .map(|node| (id, node))
             .ok_or_else(|| "the DOM node no longer exists".to_owned())
     }
 
     fn element(&self, node: u64) -> Result<(NodeId, &Node), String> {
         let (id, node) = self.node(node)?;
-        node.element_data().map(|_| (id, node))
+        node.element_data()
+            .map(|_| (id, node))
             .ok_or_else(|| "this operation requires an element".to_owned())
     }
 
     fn removable(&self, node: u64) -> Result<NodeId, String> {
         let (node, _) = self.node(node)?;
         if node == self.mutator.doc.root_node().id
-            || self.mutator.doc.try_root_element().is_some_and(|root| root.id == node)
+            || self
+                .mutator
+                .doc
+                .try_root_element()
+                .is_some_and(|root| root.id == node)
         {
             return Err("the document root cannot be removed or moved".to_owned());
         }
@@ -355,9 +407,11 @@ impl Drop for DomAccess<'_> {
 }
 
 fn valid_name(name: &str) -> Result<(), String> {
-    if name.is_empty() || name.chars().any(|c| {
-        c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '/' | '=' | '\'' | '"')
-    }) {
+    if name.is_empty()
+        || name.chars().any(|c| {
+            c.is_whitespace() || c.is_control() || matches!(c, '<' | '>' | '/' | '=' | '\'' | '"')
+        })
+    {
         return Err("an HTML name cannot be empty or contain whitespace, controls, quotes, '<', '>', '/' or '='".to_owned());
     }
     Ok(())

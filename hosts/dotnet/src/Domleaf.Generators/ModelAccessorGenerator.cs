@@ -35,10 +35,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         DiagnosticSeverity.Error,
         true);
 
-    /// <summary>
-    /// Configures the compiler to generate accessors for bindable models.
-    /// </summary>
-    /// <param name="context">Context supplied by the C# compiler.</param>
+    /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         IncrementalValuesProvider<ModelInfo> models = context.SyntaxProvider.ForAttributeWithMetadataName(
@@ -56,7 +53,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             || type.IsStatic || type.IsFileLocal)
         {
             Location location = ((TypeDeclarationSyntax)syntax.TargetNode).Identifier.GetLocation();
-            return new ModelInfo(string.Empty, string.Empty, displayName, default, LocationInfo.From(location));
+            return new ModelInfo(displayName, default, LocationInfo.From(location));
         }
 
         Compilation compilation = syntax.SemanticModel.Compilation;
@@ -68,17 +65,18 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             current is not null && current.SpecialType != SpecialType.System_Object;
             current = current.BaseType)
         {
+            // The generated cast to the declaring type must also be valid in safe code.
+            if (ContainsPointer(current))
+            {
+                continue;
+            }
+
             foreach (ISymbol member in current.GetMembers())
             {
                 if (member is IPropertySymbol property && IsBindable(property) && names.Add(property.Name)
                     && !IsObsoleteError(property, obsoleteAttribute) && !IsObsoleteError(property.GetMethod!, obsoleteAttribute))
                 {
-                    bool canWrite = property.SetMethod is { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false } setter
-                        && !IsObsoleteError(setter, obsoleteAttribute);
-                    properties.Add(new DiscoveredProperty(
-                        property.Name,
-                        property.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                        canWrite ? property.Type.ToDisplayString(PropertyTypeFormat) : null));
+                    properties.Add(DescribeProperty(property, obsoleteAttribute));
                 }
                 else if (member is IFieldSymbol or IMethodSymbol && member.DeclaringSyntaxReferences.Length != 0)
                 {
@@ -94,10 +92,22 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
         }
 
         properties.Sort((left, right) => StringComparer.Ordinal.Compare(left.Name, right.Name));
-        string namespaceName = type.ContainingNamespace.IsGlobalNamespace
-            ? string.Empty
-            : type.ContainingNamespace.ToDisplayString();
-        return new ModelInfo(namespaceName, type.Name, displayName, new EquatableArray<DiscoveredProperty>([.. properties]), null);
+        return new ModelInfo(displayName, new EquatableArray<DiscoveredProperty>([.. properties]), null);
+    }
+
+    private static DiscoveredProperty DescribeProperty(IPropertySymbol property, INamedTypeSymbol? obsoleteAttribute)
+    {
+        string declaringType = property.ContainingType.ToDisplayString(PropertyTypeFormat);
+        if (property.SetMethod is not { DeclaredAccessibility: Accessibility.Public, IsInitOnly: false } setter
+            || IsObsoleteError(setter, obsoleteAttribute))
+        {
+            return new DiscoveredProperty(property.Name, declaringType);
+        }
+
+        bool? rejectNull = property.GetAttributes().Concat(setter.Parameters[0].GetAttributes())
+            .Select(attribute => DiscoveredProperty.NullConstraint(attribute.AttributeClass))
+            .FirstOrDefault(constraint => constraint.HasValue);
+        return DiscoveredProperty.Writable(property.Name, declaringType, property.Type, rejectNull);
     }
 
     private static bool IsObsoleteError(ISymbol symbol, INamedTypeSymbol? obsoleteAttribute)
@@ -117,11 +127,27 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
     private static bool IsBindable(IPropertySymbol property)
     {
         return !property.IsStatic
-        && !property.IsIndexer
-        && property.DeclaredAccessibility == Accessibility.Public
-        && property.GetMethod is { DeclaredAccessibility: Accessibility.Public }
-        && !property.Type.IsRefLikeType
-        && property.Type.TypeKind is not (TypeKind.Pointer or TypeKind.FunctionPointer);
+            && !property.IsIndexer
+            && property.DeclaredAccessibility == Accessibility.Public
+            && property.GetMethod is { DeclaredAccessibility: Accessibility.Public }
+            && IsBindableType(property.Type);
+    }
+
+    internal static bool IsBindableType(ITypeSymbol type)
+    {
+        return !type.IsRefLikeType && !ContainsPointer(type);
+    }
+
+    private static bool ContainsPointer(ITypeSymbol type)
+    {
+        return type switch
+        {
+            IPointerTypeSymbol or IFunctionPointerTypeSymbol => true,
+            IArrayTypeSymbol array => ContainsPointer(array.ElementType),
+            INamedTypeSymbol named => named.TypeArguments.Any(ContainsPointer)
+                || (named.ContainingType is not null && ContainsPointer(named.ContainingType)),
+            _ => false
+        };
     }
 
     private static void Emit(SourceProductionContext context, ModelInfo model)
@@ -147,10 +173,11 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
 
             if (property.WritableType is { } writableType)
             {
+                string nullCheck = property.RejectNull ? " || converted is null" : string.Empty;
                 writeCases.AppendLine($$"""
                                 case {{name}}:
                                 {
-                                    if (!global::Domleaf.Binding.Generated.ModelConvert.TryConvert<{{writableType}}>(value, out var converted))
+                                    if (!global::Domleaf.Binding.Generated.ModelConvert.TryConvert<{{writableType}}>(value, out var converted){{nullCheck}})
                                     {
                                         return false;
                                     }
@@ -162,12 +189,7 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             }
         }
 
-        string namespaceDeclaration = model.NamespaceName.Length == 0
-            ? string.Empty
-            : $"namespace {model.NamespaceName};\n\n";
         string source = s_accessorTemplate.Value
-            .Replace("{{Namespace}}\n", namespaceDeclaration)
-            .Replace("{{Accessor}}", model.TypeName + "Accessor")
             .Replace("{{ModelType}}", model.TypeDisplayName)
             .Replace("            {{ReadCases}}\n", readCases.ToString())
             .Replace("            {{WriteCases}}\n", writeCases.ToString())
@@ -181,8 +203,6 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
     }
 
     private sealed record ModelInfo(
-        string NamespaceName,
-        string TypeName,
         string TypeDisplayName,
         EquatableArray<DiscoveredProperty> Properties,
         LocationInfo? UnsupportedAt)
@@ -197,7 +217,6 @@ public sealed class ModelAccessorGenerator : IIncrementalGenerator
             }
         }
     }
-
 
     private sealed record LocationInfo(string FilePath, TextSpan Span, LinePositionSpan LineSpan)
     {

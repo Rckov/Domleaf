@@ -1,6 +1,7 @@
 ﻿#include <domleaf/application.hpp>
 #include <domleaf/list_model.hpp>
 #include <domleaf/observable_model.hpp>
+#include <utility>
 
 using namespace domleaf;
 
@@ -68,6 +69,17 @@ Window open_view(Application& app, ModelPtr view) {
     // end sample
     return window;
 }
+
+// sample: Question
+Operation ask(const Window& window, std::string question, Completion<MessageResult> complete) {
+    return window.dialogs().show_message({
+        .title = "Domleaf Handbook",
+        .text = std::move(question),
+        .buttons = MessageButtons::yes_no_cancel,
+        .default_button = MessageResult::no
+    }, std::move(complete));
+}
+// end sample
 
 // sample: Startup
 void run_handbook(Application& app, ModelPtr view) {

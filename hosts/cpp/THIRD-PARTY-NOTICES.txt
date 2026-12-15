@@ -11,11 +11,13 @@ Obtaining the corresponding source
 The MPL-2.0 covered source is available under the Mozilla Public License 2.0.
 Download the exact source from the URLs in the inventory. The Stylo source is
 https://github.com/servo/stylo/tree/2dca34592ced37c6aa01733e94206a767194cf9d
-Local modifications and embedded resources, including the Mozilla stylesheet
-and bullet font in vendor/blitz-dom/assets, are available in this source tree:
-https://github.com/Rckov/Domleaf/tree/d1151d205b24461b3587e2f2e5a058f9a202de86
-To retrieve the locked dependency sources, check out that revision of Domleaf
-and run: cargo fetch --locked --target x86_64-pc-windows-msvc
+For a released SDK, check out the matching tag (v followed by the SDK
+version) at https://github.com/Rckov/Domleaf/releases. For a local build,
+use the source tree that produced the DLL. The vendor/ paths below are
+relative to that tree and include the local changes, Mozilla stylesheet
+and bullet font in vendor/blitz-dom/assets.
+To retrieve the locked dependency sources, run:
+cargo fetch --locked --target x86_64-pc-windows-msvc
 
 This software is based in part on the work of the Independent JPEG Group.
 The final section reproduces the Rust 1.91.0 standard library's upstream
@@ -56,13 +58,13 @@ bit-vec 0.9.1 | Apache-2.0 OR MIT
 bitflags 2.13.2 | MIT OR Apache-2.0
     https://crates.io/api/v1/crates/bitflags/2.13.2/download
 blitz-dom 0.3.0-beta.4 | MIT OR Apache-2.0
-    https://github.com/Rckov/Domleaf/tree/d1151d205b24461b3587e2f2e5a058f9a202de86/vendor/blitz-dom
+    vendor/blitz-dom
 blitz-html 0.3.0-beta.4 | MIT OR Apache-2.0
     https://github.com/DioxusLabs/blitz/tree/3a5fdb3874ff52acac6f2eecedfbb13886f77194
 blitz-paint 0.3.0-beta.4 | MIT OR Apache-2.0
     https://github.com/DioxusLabs/blitz/tree/3a5fdb3874ff52acac6f2eecedfbb13886f77194
 blitz-shell 0.3.0-beta.4 | MIT OR Apache-2.0
-    https://github.com/Rckov/Domleaf/tree/d1151d205b24461b3587e2f2e5a058f9a202de86/vendor/blitz-shell
+    vendor/blitz-shell
 blitz-traits 0.3.0-beta.4 | MIT OR Apache-2.0
     https://github.com/DioxusLabs/blitz/tree/3a5fdb3874ff52acac6f2eecedfbb13886f77194
 brotli-decompressor 5.0.3 | BSD-3-Clause/MIT
@@ -462,7 +464,7 @@ wgpu-naga-bridge 30.0.1 | MIT OR Apache-2.0
 wgpu-types 30.0.1 | MIT OR Apache-2.0
     https://crates.io/api/v1/crates/wgpu-types/30.0.1/download
 wgpu_context 0.10.0 | MIT OR Apache-2.0
-    https://github.com/Rckov/Domleaf/tree/d1151d205b24461b3587e2f2e5a058f9a202de86/vendor/wgpu_context
+    vendor/wgpu_context
 windows 0.62.2 | MIT OR Apache-2.0
     https://crates.io/api/v1/crates/windows/0.62.2/download
 windows-collections 0.3.2 | MIT OR Apache-2.0

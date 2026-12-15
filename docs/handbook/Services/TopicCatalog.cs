@@ -38,9 +38,18 @@ internal class TopicCatalog
         OverviewGroups = [Topics, [Markup, new Topic("api", ui["ApiIndex"], ui["ApiDescription"])]];
     }
 
-    internal Topic Markup { get; }
-    internal Topic[] Topics { get; }
-    internal Topic[][] OverviewGroups { get; }
+    internal Topic Markup
+    {
+        get;
+    }
+    internal Topic[] Topics
+    {
+        get;
+    }
+    internal Topic[][] OverviewGroups
+    {
+        get;
+    }
 
     internal Topic[] Search(string query)
     {

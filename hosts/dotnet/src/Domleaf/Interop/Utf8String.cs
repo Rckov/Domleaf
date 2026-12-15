@@ -18,7 +18,10 @@ internal sealed unsafe class Utf8String : IDisposable
         _pointer = Marshal.StringToCoTaskMemUTF8(value);
     }
 
-    public int Length { get; }
+    public int Length
+    {
+        get;
+    }
 
     public NativeStringView View => new()
     {

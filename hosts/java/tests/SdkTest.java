@@ -2,16 +2,36 @@ package org.domleaf;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.IOException;
 import java.lang.foreign.MemoryLayout;
 import java.lang.foreign.StructLayout;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
 
 class SdkTest {
+    @Test
+    void cachedRuntimeIsReusedAndNeverOverwritesUnexpectedContent(@TempDir Path temp) throws Exception {
+        var dll = Path.of(System.getenv().getOrDefault("DOMLEAF_TEST_DLL", "target/release/Domleaf.dll"));
+        var source = temp.resolve("sdk.jar");
+        try (var jar = new JarOutputStream(Files.newOutputStream(source))) {
+            jar.putNextEntry(new JarEntry(BundledRuntime.ENTRY));
+            Files.copy(dll, jar);
+        }
+        var target = BundledRuntime.extract(source, temp);
+        assertEquals(-1L, Files.mismatch(dll, target));
+        assertEquals(target, BundledRuntime.extract(source, temp));
+        Files.writeString(target, "unexpected");
+        assertThrows(IOException.class, () -> BundledRuntime.extract(source, temp));
+        assertEquals("unexpected", Files.readString(target));
+    }
+
     @Test
     void x64LayoutsMatchTheAbi() throws Exception {
         var names = new HashSet<String>();
@@ -48,6 +68,8 @@ class SdkTest {
             var theme = app.preferences().theme();
             assertFalse(result.isDone());
             app.run();
+            // The native loop may already be stopped before the dispatcher observes it.
+            assertFalse(app.lib.tryWake(app.engine));
             var available = result.getNow(null).available();
             assertTrue(available.contains(Desktop.Capability.MESSAGE_DIALOG));
             assertEquals(theme != Desktop.Theme.UNSPECIFIED, available.contains(Desktop.Capability.THEME));

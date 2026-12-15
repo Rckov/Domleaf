@@ -1555,6 +1555,10 @@
       "contract": "Cancels pending I/O and requests closure without waiting."
     },
     {
+      "name": "void close_async(Completion<void> complete) const",
+      "contract": "Requests closure. The callback runs once on the stream completion thread after the file is released, possibly before this call returns. Wait for successful write and flush results first if needed. An empty callback leaves the stream open. A closed or moved stream rejects the request."
+    },
+    {
       "name": "Operation read_async(std::size_t count, Completion<std::vector<std::uint8_t>> complete) const",
       "contract": "Queues a read. Completion receives owned bytes, empty at EOF.\ncomplete: Receives the result, cancellation reason or error of the accepted request.\ncount: Maximum number of bytes to read.\nThrows Error: If submission is rejected. Failures after acceptance reach the completion callback.\nReturns: A handle for canceling the accepted operation."
     },

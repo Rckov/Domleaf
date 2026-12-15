@@ -9,7 +9,7 @@ description = "Python bindings for the Domleaf Windows desktop runtime"
 readme = {text = "Install on Windows x64 to use the Python SDK and its bundled Domleaf runtime.", content-type = "text/plain"}
 requires-python = ">=3.10"
 license = "MIT"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES.txt"]
 authors = [{name = "Rckov"}]
 
 [project.urls]

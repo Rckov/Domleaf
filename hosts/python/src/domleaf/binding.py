@@ -1,6 +1,7 @@
 ﻿"""Python objects, commands and sequences used by bound views."""
+import sys
 from typing import Callable, Union, get_args, get_origin
-from inspect import getattr_static, isawaitable, iscoroutine, signature
+from inspect import get_annotations, getattr_static, isawaitable, iscoroutine, signature
 from math import isfinite, isnan
 from string import whitespace
 from re import fullmatch
@@ -11,6 +12,17 @@ from types import MethodType, UnionType
 from urllib.parse import urlsplit, unquote
 from . import _abi as a
 from .dom import Document, Node
+
+if sys.version_info >= (3, 14):
+    from annotationlib import Format
+    from functools import partial
+
+    # Deferred annotations may refer to other models unavailable at runtime.
+    _annotations = partial(get_annotations, format=Format.FORWARDREF)
+    _signature = partial(signature, annotation_format=Format.FORWARDREF)
+else:
+    _annotations = get_annotations
+    _signature = signature
 
 
 class Model:
@@ -284,24 +296,29 @@ def _synchronous(value):
     return value
 
 
-def _property_value(obj, name, value):
+def _property_type(obj, name):
     field = getattr_static(obj, name)
-    target = type(field)
     if isinstance(field, property):
         if field.fset is None:
             raise AttributeError(f"{name} is read-only.")
-        parameter = tuple(signature(field.fset).parameters.values())[1]
-        target = parameter.annotation
-        if target is parameter.empty and field.fget is not None:
-            target = signature(field.fget).return_annotation
-    else:
-        for cls in type(obj).__mro__:
-            annotations = cls.__dict__.get("__annotations__", {})
-            if name in annotations:
-                target = annotations[name]
-                break
+        parameter = tuple(_signature(field.fset).parameters.values())[1]
+        if parameter.annotation is parameter.empty and field.fget is not None:
+            return _signature(field.fget).return_annotation
+        return parameter.annotation
+    for cls in type(obj).__mro__:
+        annotations = _annotations(cls)
+        if name in annotations:
+            return annotations[name]
+    return type(field)
+
+
+def _property_value(obj, name, value):
+    target = _property_type(obj, name)
     if isinstance(target, str):
-        annotation = "".join(target.split()).removeprefix("typing.")
+        annotation = "".join(target.split())
+        if len(annotation) >= 2 and annotation[0] in "'\"" and annotation[0] == annotation[-1]:
+            annotation = annotation[1:-1]
+        annotation = annotation.removeprefix("typing.")
         for kind in (bool, int, float, str):
             scalar = kind.__name__
             if annotation == scalar:

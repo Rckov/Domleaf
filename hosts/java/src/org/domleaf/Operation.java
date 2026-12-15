@@ -26,6 +26,7 @@ public final class Operation<T> {
 
     /** Reports why an SDK operation was canceled. */
     public static final class Canceled extends CancellationException {
+        /** Cancellation reason reported by the runtime. */
         private final Reason reason;
 
         Canceled(int code) {
@@ -33,7 +34,7 @@ public final class Operation<T> {
             reason = Reason.values()[code - 1];
         }
 
-        /** Cause of cancellation. */
+        /** {@return cause of cancellation} */
         public Reason reason() {
             return reason;
         }
@@ -46,7 +47,7 @@ public final class Operation<T> {
 
     private Operation() {}
 
-    /** Identifier reported by the engine or stream. A stream-close notification has no ID. */
+    /** {@return the engine or stream operation ID, or zero for a stream-close notification} */
     public long id() {
         return id;
     }
@@ -95,7 +96,9 @@ public final class Operation<T> {
         void submit(MemorySegment callbacks, MemorySegment out);
     }
 
-    private record Pending<T>(Operation<T> operation, Function<MemorySegment, T> decode) {
+    // Keep the stream alive until release so its cleaner cannot cancel accepted I/O.
+    private record Pending<T>(
+            Operation<T> operation, Function<MemorySegment, T> decode, StorageStream stream) {
         void complete(MemorySegment p) {
             try {
                 var r = p.reinterpret(OPERATIONRESULT.byteSize());
@@ -172,7 +175,7 @@ public final class Operation<T> {
             Start submission,
             Function<MemorySegment, T> decode,
             LongConsumer cancel,
-            boolean stream) {
+            StorageStream stream) {
         var op = new Operation<T>();
         try (var arena = Arena.ofConfined()) {
             var cb = arena.allocate(COMPLETION);
@@ -181,14 +184,14 @@ public final class Operation<T> {
             cb.set(P, 0, MemorySegment.ofAddress(key));
             cb.set(P, 8, COMPLETE);
             cb.set(P, 16, RELEASE);
-            PENDING.put(key, new Pending<>(op, decode));
+            PENDING.put(key, new Pending<>(op, decode, stream));
             try {
                 submission.submit(cb, out);
             } catch (Throwable error) {
                 PENDING.remove(key);
                 throw error;
             }
-            if (stream) {
+            if (stream != null) {
                 var handle = out.get(P, 0);
                 op.attach(
                         (long) lib.call("stream_operation_id", handle),

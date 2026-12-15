@@ -83,7 +83,13 @@ pub struct EngineHostCallbacks {
     pub can_execute: unsafe extern "C" fn(UserData, u64, *const EngineValue, *mut u8) -> u8,
 
     /// Invokes the command. Event and document are null for an invocation without a DOM event.
-    pub execute: unsafe extern "C" fn(UserData, u64, *const EngineValue, *mut EngineEvent, *mut EngineDocument) -> u8,
+    pub execute: unsafe extern "C" fn(
+        UserData,
+        u64,
+        *const EngineValue,
+        *mut EngineEvent,
+        *mut EngineDocument,
+    ) -> u8,
 
     /// Converts a binding value using the named converter.
     pub convert: unsafe extern "C" fn(
@@ -133,7 +139,8 @@ pub struct EngineHostCallbacks {
     pub dispatch_posted: unsafe extern "C" fn(UserData),
 
     /// Reports a lifecycle transition, state update or close decision on the engine thread.
-    pub window_event: unsafe extern "C" fn(UserData, u64, u32, EngineStringView, f64, f64, u32, u64),
+    pub window_event:
+        unsafe extern "C" fn(UserData, u64, u32, EngineStringView, f64, f64, u32, u64),
 }
 
 const EMPTY: EngineStringView = EngineStringView {
@@ -295,8 +302,9 @@ impl ModelHost for NativeModelHost {
     fn set_property(&self, object: u64, name: &str, value: &Value) -> Result<(), String> {
         let callbacks = &self.callbacks;
         let value = Self::input(value);
-        let status =
-            unsafe { (callbacks.set_property)(callbacks.user_data, object, string_view(name), &value) };
+        let status = unsafe {
+            (callbacks.set_property)(callbacks.user_data, object, string_view(name), &value)
+        };
         check(callbacks, status)
     }
 
@@ -315,17 +323,35 @@ impl ModelHost for NativeModelHost {
         let callbacks = &self.callbacks;
         let parameter = Self::input(parameter);
         let status = unsafe {
-            (callbacks.execute)(callbacks.user_data, command, &parameter, ptr::null_mut(), ptr::null_mut())
+            (callbacks.execute)(
+                callbacks.user_data,
+                command,
+                &parameter,
+                ptr::null_mut(),
+                ptr::null_mut(),
+            )
         };
         check(callbacks, status)
     }
 
-    fn execute_event(&self, command: u64, parameter: &Value, event: &mut Event, document: &mut DomAccess<'_>) -> Result<(), String> {
+    fn execute_event(
+        &self,
+        command: u64,
+        parameter: &Value,
+        event: &mut Event,
+        document: &mut DomAccess<'_>,
+    ) -> Result<(), String> {
         let callbacks = &self.callbacks;
         let parameter = Self::input(parameter);
         let mut native_event = EngineEvent::new(event);
         let status = crate::dom::with_document(document, |document| unsafe {
-            (callbacks.execute)(callbacks.user_data, command, &parameter, &mut native_event, document)
+            (callbacks.execute)(
+                callbacks.user_data,
+                command,
+                &parameter,
+                &mut native_event,
+                document,
+            )
         });
         if event.cancelable && native_event.default_prevented != 0 {
             event.default_prevented = true;
@@ -338,7 +364,12 @@ impl ModelHost for NativeModelHost {
         let value = Self::input(value);
         let mut result = NULL;
         let status = unsafe {
-            (callbacks.convert)(callbacks.user_data, string_view(converter), &value, &mut result)
+            (callbacks.convert)(
+                callbacks.user_data,
+                string_view(converter),
+                &value,
+                &mut result,
+            )
         };
         check(callbacks, status)?;
         self.output(result)
@@ -419,11 +450,17 @@ impl ModelHost for NativeModelHost {
     fn report(&self, problem: &domleaf_core::Diagnostic) {
         let view = |value: &Option<String>| string_view(value.as_deref().unwrap_or(""));
         let diagnostic = NativeDiagnostic {
-            code: problem.code as u32, severity: 3, message: string_view(&problem.message),
-            resource_uri: view(&problem.resource), component_uri: view(&problem.component),
-            binding_expression: view(&problem.expression), property_path: view(&problem.property),
-            window_id: problem.window.unwrap_or(0), operation_id: problem.operation.unwrap_or(0),
-            native_error_code: problem.native_error.unwrap_or(0), has_native_error: u8::from(problem.native_error.is_some()),
+            code: problem.code as u32,
+            severity: 3,
+            message: string_view(&problem.message),
+            resource_uri: view(&problem.resource),
+            component_uri: view(&problem.component),
+            binding_expression: view(&problem.expression),
+            property_path: view(&problem.property),
+            window_id: problem.window.unwrap_or(0),
+            operation_id: problem.operation.unwrap_or(0),
+            native_error_code: problem.native_error.unwrap_or(0),
+            has_native_error: u8::from(problem.native_error.is_some()),
         };
         unsafe { (self.callbacks.report)(self.callbacks.user_data, &diagnostic) };
     }
@@ -450,9 +487,7 @@ impl ResourceLoader for NativeLoader {
         }
         let mut bytes = EMPTY;
         let mut found = 0;
-        let status = unsafe {
-            (self.load)(self.context, string_view(uri), &mut bytes, &mut found)
-        };
+        let status = unsafe { (self.load)(self.context, string_view(uri), &mut bytes, &mut found) };
         if status != 1 {
             return Err(callback_error(self.context, self.error_message));
         }
@@ -472,7 +507,12 @@ mod tests {
 
     #[test]
     fn resource_callbacks_require_a_live_host_on_its_owner_thread() {
-        unsafe extern "C" fn load(context: UserData, _: EngineStringView, _: *mut EngineStringView, _: *mut u8) -> u8 {
+        unsafe extern "C" fn load(
+            context: UserData,
+            _: EngineStringView,
+            _: *mut EngineStringView,
+            _: *mut u8,
+        ) -> u8 {
             unsafe { &*context.cast::<AtomicUsize>() }.fetch_add(1, Ordering::Relaxed);
             1
         }
@@ -489,7 +529,13 @@ mod tests {
         };
         assert_eq!(loader.load("memory:/test"), Ok(None));
         thread::scope(|scope| {
-            assert!(scope.spawn(|| loader.load("memory:/test")).join().unwrap().is_err());
+            assert!(
+                scope
+                    .spawn(|| loader.load("memory:/test"))
+                    .join()
+                    .unwrap()
+                    .is_err()
+            );
         });
         drop(lifetime);
         assert!(loader.load("memory:/test").is_err());

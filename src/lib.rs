@@ -1,9 +1,9 @@
 ﻿//! HTML pages, callback-scoped DOM access and bindings to application models.
 mod binding;
 mod controls;
-mod dom;
-mod document;
 mod diagnostics;
+mod document;
+mod dom;
 pub use diagnostics::{Diagnostic, DiagnosticCode};
 mod events;
 mod page;

@@ -3,7 +3,27 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 
 namespace Domleaf.Generators;
 
-internal readonly record struct DiscoveredProperty(string Name, string DeclaringTypeDisplayName, string? WritableType = null);
+internal readonly record struct DiscoveredProperty(
+    string Name,
+    string DeclaringTypeDisplayName,
+    string? WritableType = null,
+    bool RejectNull = false)
+{
+    internal static DiscoveredProperty Writable(string name, string declaringType, ITypeSymbol type, bool? rejectNull)
+    {
+        bool needsNullCheck = type.IsReferenceType
+            ? rejectNull ?? type.NullableAnnotation == NullableAnnotation.NotAnnotated
+            : rejectNull == true && type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T;
+        return new(name, declaringType, type.ToDisplayString(ModelAccessorGenerator.PropertyTypeFormat), needsNullCheck);
+    }
+
+    internal static bool? NullConstraint(INamedTypeSymbol? attribute) => attribute?.ToDisplayString() switch
+    {
+        "System.Diagnostics.CodeAnalysis.DisallowNullAttribute" => true,
+        "System.Diagnostics.CodeAnalysis.AllowNullAttribute" => false,
+        _ => null
+    };
+}
 
 internal sealed class ToolkitModelDiscovery(Compilation compilation)
 {
@@ -24,11 +44,12 @@ internal sealed class ToolkitModelDiscovery(Compilation compilation)
             {
                 string name = field.Name.StartsWith("m_", StringComparison.Ordinal)
                     ? field.Name.Substring(2) : field.Name.TrimStart('_');
-                if (name.Length != 0 && !ForwardsObsoleteError(member))
+                (bool obsoleteError, bool? rejectNull) = ForwardedAttributes(member);
+                if (name.Length != 0 && !obsoleteError && ModelAccessorGenerator.IsBindableType(field.Type))
                 {
                     name = char.ToUpperInvariant(name[0]) + name.Substring(1);
-                    yield return new DiscoveredProperty(name, field.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
-                        field.Type.ToDisplayString(ModelAccessorGenerator.PropertyTypeFormat));
+                    string declaringType = field.ContainingType.ToDisplayString(ModelAccessorGenerator.PropertyTypeFormat);
+                    yield return DiscoveredProperty.Writable(name, declaringType, field.Type, rejectNull);
                 }
             }
             else if (member is IMethodSymbol method && SymbolEqualityComparer.Default.Equals(attributeType, relay))
@@ -43,8 +64,8 @@ internal sealed class ToolkitModelDiscovery(Compilation compilation)
                     name = name.Substring(0, name.Length - "Async".Length);
                 }
 
-                string declaringType = method.ContainingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                if (!ForwardsObsoleteError(member))
+                string declaringType = method.ContainingType.ToDisplayString(ModelAccessorGenerator.PropertyTypeFormat);
+                if (!ForwardedAttributes(member).ObsoleteError)
                 {
                     yield return new DiscoveredProperty(name + "Command", declaringType);
                 }
@@ -69,40 +90,38 @@ internal sealed class ToolkitModelDiscovery(Compilation compilation)
         return false;
     }
 
-    private bool ForwardsObsoleteError(ISymbol member)
+    private (bool ObsoleteError, bool? RejectNull) ForwardedAttributes(ISymbol member)
     {
+        bool? rejectNull = null;
         foreach (SyntaxReference reference in member.DeclaringSyntaxReferences)
         {
-            var declaration = reference.GetSyntax().FirstAncestorOrSelf<MemberDeclarationSyntax>();
+            MemberDeclarationSyntax? declaration = reference.GetSyntax().FirstAncestorOrSelf<MemberDeclarationSyntax>();
             if (declaration is null)
             {
                 continue;
             }
 
-            foreach (AttributeListSyntax list in declaration.AttributeLists)
+            IEnumerable<AttributeSyntax> attributes = declaration.AttributeLists
+                .Where(list => list.Target?.Identifier.ValueText == "property")
+                .SelectMany(list => list.Attributes);
+            SemanticModel? model = null;
+            foreach (AttributeSyntax attribute in attributes)
             {
-                if (list.Target?.Identifier.ValueText != "property")
+                model ??= compilation.GetSemanticModel(reference.SyntaxTree);
+                SymbolInfo info = model.GetSymbolInfo(attribute);
+                ISymbol? symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
+                INamedTypeSymbol? type = symbol as INamedTypeSymbol ?? symbol?.ContainingType;
+                if (type?.ToDisplayString() == "System.ObsoleteAttribute"
+                    && attribute.ArgumentList?.Arguments.Any(argument =>
+                        model.GetConstantValue(argument.Expression) is { HasValue: true, Value: true }) == true)
                 {
-                    continue;
+                    return (true, null);
                 }
 
-                SemanticModel model = compilation.GetSemanticModel(reference.SyntaxTree);
-                if (list.Attributes.Any(attribute => IsObsoleteError(model, attribute)))
-                {
-                    return true;
-                }
+                rejectNull ??= DiscoveredProperty.NullConstraint(type);
             }
         }
-        return false;
-    }
 
-    private static bool IsObsoleteError(SemanticModel model, AttributeSyntax attribute)
-    {
-        SymbolInfo info = model.GetSymbolInfo(attribute);
-        ISymbol? symbol = info.Symbol ?? info.CandidateSymbols.FirstOrDefault();
-        INamedTypeSymbol? type = symbol as INamedTypeSymbol ?? symbol?.ContainingType;
-        return type?.ToDisplayString() == "System.ObsoleteAttribute"
-            && attribute.ArgumentList?.Arguments.Any(argument =>
-                model.GetConstantValue(argument.Expression) is { HasValue: true, Value: true }) == true;
+        return (false, rejectNull);
     }
 }

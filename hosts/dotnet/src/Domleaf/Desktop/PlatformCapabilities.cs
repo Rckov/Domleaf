@@ -92,7 +92,10 @@ public sealed class PlatformCapabilities
     /// <summary>
     /// Whether the save picker can omit its overwrite prompt.
     /// </summary>
-    public bool CanDisableOverwriteConfirmation { get; }
+    public bool CanDisableOverwriteConfirmation
+    {
+        get;
+    }
 
     /// <summary>
     /// Checks the availability recorded in this snapshot.

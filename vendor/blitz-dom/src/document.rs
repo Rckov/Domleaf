@@ -277,6 +277,11 @@ pub enum DocumentEvent {
     },
 }
 
+struct PendingStylesheet {
+    request_id: usize,
+    blocks_rendering: bool,
+}
+
 pub struct BaseDocument {
     /// ID of the document
     id: usize,
@@ -350,6 +355,9 @@ pub struct BaseDocument {
     pub(crate) last_client_pointer_position: Option<taffy::Point<f32>>,
     /// The node which is currently focussed (if any)
     pub(crate) focus_node_id: Option<NodeId>,
+    pub(crate) focus_boundary: Option<NodeId>,
+    pub(crate) styles_resolved: bool,
+    focus_invalidated: bool,
     focus_resume: [Option<NodeId>; 2],
     pub(crate) deferred_focus_events: Option<VecDeque<DomEvent>>,
     /// The node which is currently active (if any)
@@ -426,9 +434,8 @@ pub struct BaseDocument {
     /// the style traversal and by pseudo-element box construction).
     pub(crate) pending_style_image_nodes: Vec<NodeId>,
 
-    // Tracks in-flight "critical" resources (e.g. stylesheets linked from the `<head>`),
-    // keyed by request id
-    pub(crate) pending_critical_resources: HashSet<usize>,
+    /// Only the latest request for a link may install a sheet or block rendering.
+    pending_stylesheets: HashMap<NodeId, PendingStylesheet>,
 
     // Service providers
     /// Network provider. Can be used to fetch assets.
@@ -542,6 +549,9 @@ impl BaseDocument {
             hover_node_is_text: false,
             last_client_pointer_position: None,
             focus_node_id: None,
+            focus_boundary: None,
+            styles_resolved: false,
+            focus_invalidated: false,
             focus_resume: [None; 2],
             deferred_focus_events: None,
             active_node_id: None,
@@ -562,7 +572,7 @@ impl BaseDocument {
             image_cache: HashMap::new(),
             pending_images: HashMap::new(),
             pending_style_image_nodes: Vec::new(),
-            pending_critical_resources: HashSet::new(),
+            pending_stylesheets: HashMap::new(),
             radio_groups_dirty: true,
             radio_activation: None,
             net_provider,
@@ -683,6 +693,47 @@ impl BaseDocument {
             .or(self.try_root_element().map(|el| el.id))
     }
 
+    /// Actual keyboard focus, without the fallback event target.
+    pub fn focused_node(&self) -> Option<NodeId> {
+        self.focus_node_id
+    }
+
+    /// A host can restrict focus transfers without changing hit testing.
+    pub fn set_focus_boundary(&mut self, root: Option<NodeId>) {
+        self.focus_boundary = root;
+    }
+
+    pub fn focus_boundary(&self) -> Option<NodeId> {
+        self.focus_boundary
+    }
+
+    pub fn inside_focus_boundary(&self, id: NodeId) -> bool {
+        let Some(root) = self.focus_boundary else { return true };
+        std::iter::successors(Some(id), |&id| self.get_node(id)?.parent).any(|id| id == root)
+    }
+
+    /// Distinguish invalidation by layout/removal from an explicit clear.
+    pub fn focus_invalidated(&self) -> bool {
+        self.focus_invalidated
+    }
+
+    pub fn take_focus_invalidation(&mut self) -> bool {
+        std::mem::take(&mut self.focus_invalidated)
+    }
+
+    /// Consume a completed style pass, excluding frames blocked by resources.
+    pub fn take_resolved_styles(&mut self) -> bool {
+        std::mem::take(&mut self.styles_resolved)
+    }
+
+    /// Do not deliver a deferred focus event to a replacement binding.
+    pub fn discard_focus_events(&mut self, mut stale: impl FnMut(&Self, NodeId) -> bool) {
+        if let Some(mut queue) = self.deferred_focus_events.take() {
+            queue.retain(|event| !stale(self, event.target));
+            self.deferred_focus_events = Some(queue);
+        }
+    }
+
     /// Collect every focus transition, including DOM mutations, for delivery by the host.
     /// The host drains these events after its current callback has returned.
     pub fn defer_focus_events(&mut self) {
@@ -699,6 +750,9 @@ impl BaseDocument {
 
     fn commit_focus(&mut self, next: Option<NodeId>) {
         let previous = std::mem::replace(&mut self.focus_node_id, next);
+        if let Some(id) = previous {
+            self.cancel_composition(id);
+        }
         if let Some(queue) = self.deferred_focus_events.as_mut() {
             crate::events::dispatch_focus_change(previous, next, &mut |event| queue.push_back(event));
         }
@@ -720,43 +774,25 @@ impl BaseDocument {
         self
     }
 
-    /// Find the label's bound input elements:
-    /// the element id referenced by the "for" attribute of a given label element
-    /// or the first input element which is nested in the label
-    /// Note that although there should only be one bound element,
-    /// we return all possibilities instead of just the first
-    /// in order to allow the caller to decide which one is correct
+    /// Find the explicitly named control or the first labelable descendant.
     pub fn label_bound_input_element(&self, label_node_id: NodeId) -> Option<&Node> {
-        let label_element = self.nodes[label_node_id].element_data()?;
-        if let Some(target_element_dom_id) = label_element.attr(local_name!("for")) {
+        let target = self.get_node(label_node_id)?.attr(local_name!("for"));
+        let nodes = if target.is_some() {
             TreeTraverser::new(self)
-                .filter_map(|id| {
-                    let node = self.get_node(id)?;
-                    let element_data = node.element_data()?;
-                    if element_data.name.local != local_name!("input") {
-                        return None;
-                    }
-                    let id = element_data.id.as_ref()?;
-                    if *id == *target_element_dom_id {
-                        Some(node)
-                    } else {
-                        None
-                    }
-                })
-                .next()
         } else {
             TreeTraverser::new_with_root(self, label_node_id)
-                .filter_map(|child_id| {
-                    let node = self.get_node(child_id)?;
-                    let element_data = node.element_data()?;
-                    if element_data.name.local == local_name!("input") {
-                        Some(node)
-                    } else {
-                        None
-                    }
-                })
-                .next()
-        }
+        };
+        nodes.filter_map(|id| self.get_node(id)).find(|node| {
+            let Some(el) = node.element_data() else { return false };
+            if target.is_some() && el.attr(local_name!("id")) != target {
+                return false;
+            }
+            match el.name.local {
+                local_name!("input") => !el.attr(local_name!("type")).is_some_and(|ty| ty.eq_ignore_ascii_case("hidden")),
+                local_name!("textarea") | local_name!("button") => true,
+                _ => false,
+            }
+        })
     }
 
     pub fn toggle_checkbox(el: &mut ElementData) -> bool {
@@ -1094,6 +1130,7 @@ impl BaseDocument {
                 }
             }
             self.commit_focus(None);
+            self.focus_invalidated = true;
         }
         if self.mousedown_node_id == Some(node_id) {
             self.mousedown_node_id = None;
@@ -1246,6 +1283,11 @@ impl BaseDocument {
         self.url.resolve_relative(raw)
     }
 
+    pub(crate) fn image_src(&self, id: NodeId) -> Option<Url> {
+        let src = self.get_node(id)?.attr(local_name!("src")).filter(|src| !src.is_empty())?;
+        self.resolve_url(src)
+    }
+
     pub fn print_tree(&self) {
         crate::util::walk_tree(0, self.root_node());
     }
@@ -1255,38 +1297,39 @@ impl BaseDocument {
     }
 
     pub fn reload_resource_by_href(&mut self, href_to_reload: &str) {
-        for &node_id in self.nodes_to_stylesheet.keys() {
-            let node = &self.nodes[node_id];
-            let Some(element) = node.element_data() else {
-                continue;
-            };
-
-            if element.name.local == local_name!("link") {
-                if let Some(href) = element.attr(local_name!("href")) {
-                    // println!("Node {node_id} {href} {href_to_reload} {} {}", resolved_href.as_str(), resolved_href.as_str() == url_to_reload);
-                    if href == href_to_reload
-                        && let Some(resolved_href) = self.resolve_url(href)
-                    {
-                        self.net_provider.fetch(
-                            self.id(),
-                            self.build_request(resolved_href.clone()),
-                            ResourceHandler::boxed(
-                                self.tx.clone(),
-                                self.id,
-                                Some(node_id),
-                                self.shell_provider.clone(),
-                                StylesheetHandler {
-                                    source_url: resolved_href,
-                                    guard: self.guard.clone(),
-                                    net_provider: self.net_provider.clone(),
-                                    abort_signal: self.abort_signal.clone(),
-                                },
-                            ),
-                        );
-                    }
-                }
-            }
+        let Some(url) = self.resolve_url(href_to_reload) else { return };
+        let links: Vec<_> = self.nodes_to_stylesheet.keys().copied().filter(|&id| {
+            let node = &self.nodes[id];
+            node.data.is_element_with_tag_name(&local_name!("link"))
+                && node.attr(local_name!("href")) == Some(href_to_reload)
+        }).collect();
+        for id in links {
+            self.request_stylesheet(id, url.clone(), false);
         }
+    }
+
+    pub(crate) fn request_stylesheet(&mut self, node_id: NodeId, url: Url, blocks_rendering: bool) {
+        let handler = ResourceHandler::new(
+            self.tx.clone(),
+            self.id(),
+            Some(node_id),
+            self.shell_provider.clone(),
+            StylesheetHandler {
+                source_url: url.clone(),
+                guard: self.guard.clone(),
+                net_provider: self.net_provider.clone(),
+                abort_signal: self.abort_signal.clone(),
+            },
+        );
+        self.pending_stylesheets.insert(node_id, PendingStylesheet {
+            request_id: handler.request_id(),
+            blocks_rendering: blocks_rendering && !self.net_provider.is_noop(),
+        });
+        self.net_provider.fetch(self.id(), self.build_request(url), Box::new(handler));
+    }
+
+    pub(crate) fn cancel_stylesheet_request(&mut self, node_id: NodeId) {
+        self.pending_stylesheets.remove(&node_id);
     }
 
     pub fn process_style_element(&mut self, target_id: NodeId) {
@@ -1422,17 +1465,26 @@ impl BaseDocument {
 
     /// Whether the Document has pending requests for "critical" resources (that should block rendering)
     pub fn has_pending_critical_resources(&self) -> bool {
-        !self.pending_critical_resources.is_empty()
+        self.pending_stylesheets.values().any(|sheet| sheet.blocks_rendering)
     }
 
     pub fn load_resource(&mut self, res: ResourceLoadResponse) {
-        self.pending_critical_resources.remove(&res.request_id);
+        let current_link = res.node_id.filter(|id| {
+            self.pending_stylesheets.get(id).is_some_and(|sheet| sheet.request_id == res.request_id)
+        });
+        if let Some(id) = current_link {
+            self.pending_stylesheets.remove(&id);
+        }
 
         let resource = match res.result {
             Ok(resource) => resource,
             Err(err) => {
                 if let Some(url) = res.resolved_url.as_ref() {
-                    let waiting_nodes = self.pending_images.remove(url).unwrap_or_default();
+                    let waiting_nodes = if res.node_id.is_none() {
+                        self.pending_images.remove(url).unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
                     #[cfg(feature = "tracing")]
                     tracing::warn!(
                         url = url.as_str(),
@@ -1454,8 +1506,11 @@ impl BaseDocument {
 
         match resource {
             Resource::Css(css) => {
-                let node_id = res.node_id.unwrap();
-                self.add_stylesheet_for_node(css, node_id);
+                if let Some(id) = current_link
+                    && self.get_node(id).is_some_and(|node| node.flags.is_in_document())
+                {
+                    self.add_stylesheet_for_node(css, id);
+                }
             }
             Resource::ImportedCss(import_rule, sheet) => {
                 let mut guard = self.guard.write();
@@ -1554,6 +1609,12 @@ impl BaseDocument {
 
         // Apply to all waiting nodes
         for (node_id, image_type) in waiting_nodes {
+            // The attribute can change while a shared fetch is in flight.
+            if matches!(image_type, ImageType::Image)
+                && self.image_src(node_id).as_ref().map(Url::as_str) != Some(url)
+            {
+                continue;
+            }
             let Some(node) = self.get_node_mut(node_id) else {
                 continue;
             };
@@ -1880,14 +1941,24 @@ impl BaseDocument {
         true
     }
     pub fn validate_focus(&mut self) {
-        if let Some(id) = self.focus_node_id && !self.can_receive_focus(id) {
+        if let Some(id) = self.focus_node_id && (!self.inside_focus_boundary(id) || !self.can_receive_focus(id)) {
             self.clear_focus();
+            self.focus_invalidated = true;
             self.focus_resume = [Some(id); 2];
+        }
+    }
+
+    pub(crate) fn cancel_composition(&mut self, id: NodeId) {
+        if let Some(input) = self.nodes.get_mut(id).and_then(|n| n.element_data_mut()).and_then(ElementData::text_input_data_mut)
+            && input.editor.raw_compose().is_some()
+        {
+            input.cancel_composition(&mut self.font_ctx.lock().unwrap(), &mut self.layout_ctx);
         }
     }
 
     /// Clear the focussed node
     pub fn clear_focus(&mut self) {
+        self.focus_invalidated = false;
         self.focus_resume = [None; 2];
         if let Some(id) = self.focus_node_id {
             let shell_provider = self.shell_provider.clone();
@@ -1911,9 +1982,12 @@ impl BaseDocument {
         let Some(focus_node_id) = self.nearest_non_anonymous_ancestor(focus_node_id) else {
             return false;
         };
-        if !self.can_receive_focus(focus_node_id) || Some(focus_node_id) == self.focus_node_id {
+        if !self.inside_focus_boundary(focus_node_id)
+            || !self.can_receive_focus(focus_node_id)
+            || Some(focus_node_id) == self.focus_node_id {
             return false;
         }
+        self.focus_invalidated = false;
         self.focus_resume = [None; 2];
         // A node that is not in the document cannot be focused
         if !self.nodes[focus_node_id].flags.is_in_document() {
@@ -2546,7 +2620,9 @@ impl BaseDocument {
             return rects.reduce(BoundingRect::union);
         }
 
-        self.get_node(node_id)?;
+        if matches!(self.get_node(node_id)?.data, NodeData::Text(_) | NodeData::Comment { .. }) {
+            return None;
+        }
         let (pos, layout) = self.physical_unrounded_geometry(node_id);
         let size = layout.size;
 
@@ -2703,8 +2779,10 @@ impl BaseDocument {
             return;
         };
 
+        // A raw editor callback cannot keep a masked value in sync.
         if let Some(text_input) = node
             .element_data_mut()
+            .filter(|el| !el.is_password())
             .and_then(|el| el.text_input_data_mut())
         {
             let mut font_ctx = self.font_ctx.lock().unwrap();
@@ -3340,7 +3418,9 @@ mod hover_invalidation_tests {
         doc.resolve(0.0);
         let initial_color = text_color(&doc, span);
 
-        doc.set_hover_to(10.0, 10.0);
+        // The paragraph's top margin may collapse through the anchor.
+        let bounds = doc.get_client_bounding_rect(a).unwrap();
+        doc.set_hover_to((bounds.x + 10.0) as f32, (bounds.y + 10.0) as f32);
         assert!(doc.nodes[a].is_hovered());
         doc.resolve(0.0);
         let hovered_color = text_color(&doc, span);

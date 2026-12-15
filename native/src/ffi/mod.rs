@@ -72,7 +72,10 @@ pub struct EngineBytes {
 
 pub(crate) fn owned_bytes(value: String) -> EngineBytes {
     let bytes = value.into_bytes().into_boxed_slice();
-    EngineBytes { length: bytes.len(), data: Box::into_raw(bytes).cast() }
+    EngineBytes {
+        length: bytes.len(),
+        data: Box::into_raw(bytes).cast(),
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -87,7 +90,10 @@ pub struct EngineStringView {
 }
 
 pub(crate) fn string_view(text: &str) -> EngineStringView {
-    EngineStringView { data: text.as_ptr(), length: text.len() }
+    EngineStringView {
+        data: text.as_ptr(),
+        length: text.len(),
+    }
 }
 
 /// Initial window settings. Sizes are client dimensions in CSS pixels.
@@ -182,7 +188,9 @@ pub(crate) unsafe fn read_slice<'input>(
         return Err(CallError::invalid("a null pointer has a nonzero length"));
     }
     if length > isize::MAX as usize {
-        return Err(CallError::invalid("byte length exceeds the addressable range"));
+        return Err(CallError::invalid(
+            "byte length exceeds the addressable range",
+        ));
     }
     Ok(unsafe { from_raw_parts(data, length) })
 }
@@ -215,8 +223,12 @@ pub extern "C" fn domleaf_last_error_message() -> EngineBytes {
 /// A non-null output must be writable. Returns one when the last failure on this thread provided a native code.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_last_native_error(output: *mut i64) -> u8 {
-    if let Some(code) = LAST_NATIVE_CODE.get() && !output.is_null() {
-        unsafe { output.write(code); }
+    if let Some(code) = LAST_NATIVE_CODE.get()
+        && !output.is_null()
+    {
+        unsafe {
+            output.write(code);
+        }
         return 1;
     }
     0

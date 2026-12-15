@@ -1,6 +1,8 @@
 ﻿use blitz_dom::{BoundingRect, NodeId};
 use blitz_html::HtmlDocument;
 
+use crate::dom::{attribute, set_attribute};
+
 #[derive(Clone, Copy)]
 pub(super) enum Placement {
     Below { anchor: NodeId, fit: bool },
@@ -13,23 +15,63 @@ pub(super) struct Popup {
     pub(super) element: NodeId,
     pub(super) measure_after: Option<u64>,
     placement: Placement,
+    authored_style: Option<String>,
+    applied_style: Option<String>,
 }
 
 impl Popup {
-    pub(super) fn new(owner: NodeId, element: NodeId, placement: Placement, generation: u64) -> Self {
+    pub(super) fn new(owner: NodeId, element: NodeId, placement: Placement) -> Self {
         Self {
             owner,
             element,
-            measure_after: Some(generation),
+            measure_after: None,
             placement,
+            authored_style: None,
+            applied_style: None,
         }
     }
 
-    pub(super) fn hidden_style(&self, document: &HtmlDocument) -> String {
-        format!(
-            "visibility:hidden;left:0px;top:0px{}",
-            self.width(document)
-        )
+    pub(super) fn style_changed(&self, document: &HtmlDocument) -> bool {
+        attribute(document, self.element, "style") != self.applied_style.as_deref()
+    }
+
+    pub(super) fn measure(&mut self, document: &mut HtmlDocument) {
+        if self.style_changed(document) {
+            self.authored_style = attribute(document, self.element, "style").map(str::to_owned);
+        }
+        self.measure_after = Some(document.tree().geometry_generation());
+        let hidden = format!("visibility:hidden;left:0px;top:0px{}", self.width(document));
+        self.apply_style(document, hidden);
+    }
+
+    fn apply_style(&mut self, document: &mut HtmlDocument, position: String) {
+        let style = match &self.authored_style {
+            Some(authored) => format!("{authored};{position}"),
+            None => position,
+        };
+        set_attribute(document, self.element, "style", Some(&style));
+        self.applied_style = Some(style);
+    }
+
+    pub(super) fn restore_style(&self, document: &mut HtmlDocument) {
+        // A binding or DOM callback can replace the style just before the popup closes.
+        if !self.style_changed(document) {
+            set_attribute(
+                document,
+                self.element,
+                "style",
+                self.authored_style.as_deref(),
+            );
+        }
+    }
+
+    pub(super) fn position(&mut self, document: &mut HtmlDocument) -> bool {
+        let Some(style) = self.position_style(document) else {
+            return false;
+        };
+        self.apply_style(document, style);
+        self.measure_after = None;
+        true
     }
 
     fn width(&self, document: &HtmlDocument) -> String {
@@ -43,7 +85,7 @@ impl Popup {
 
     /// Computes the final style from the layout of the hidden popup, whose `left:0;top:0` box
     /// marks the origin of its containing block.
-    pub(super) fn position_style(&self, document: &HtmlDocument) -> Option<String> {
+    fn position_style(&self, document: &HtmlDocument) -> Option<String> {
         let size = rect(document, self.element)?;
         let viewport = document.viewport();
         let scale = viewport.scale_f64();
@@ -96,7 +138,10 @@ impl Popup {
 }
 
 fn rect(document: &HtmlDocument, node: NodeId) -> Option<BoundingRect> {
-    document
-        .get_client_bounding_rect(node)
-        .filter(|rect| rect.width > 0.0 || rect.height > 0.0)
+    let mut rect = document.get_client_bounding_rect(node)?;
+    // Position the popup's border box, independently of its scrolled content.
+    let scroll = document.get_node(node)?.scroll_offset();
+    rect.x += scroll.x;
+    rect.y += scroll.y;
+    (rect.width > 0.0 || rect.height > 0.0).then_some(rect)
 }

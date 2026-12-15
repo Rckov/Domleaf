@@ -43,10 +43,16 @@ public sealed class DomleafException : Exception
     /// <summary>
     /// SDK category for the failure.
     /// </summary>
-    public DomleafErrorCode Code { get; }
+    public DomleafErrorCode Code
+    {
+        get;
+    }
 
     /// <summary>
     /// The backend's original error number, when supplied by the platform.
     /// </summary>
-    public long? NativeErrorCode { get; }
+    public long? NativeErrorCode
+    {
+        get;
+    }
 }

@@ -181,7 +181,7 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
         // A non-hovering pointer (finger) ends hover once it is lifted or cancelled
         let mut hover_end_event = None;
         let mut hover_node_id = doc.hover_node_id;
-        let focussed_node_id = doc.focus_node_id;
+        let focussed_node_id = doc.focus_node_id.or(doc.focus_boundary);
         let prev_hover = doc.hover_state();
         drop(doc);
 
@@ -298,11 +298,11 @@ impl<'doc, Handler: EventHandler> EventDriver<'doc, Handler> {
                 self.handle_dom_event(DomEvent::new(target, DomEventData::Ime(data)))
             }
             UiEvent::Paste(text) => {
-                super::ime::handle_ime_event(
-                    &mut self.doc.inner_mut(),
-                    blitz_traits::events::BlitzImeEvent::Commit(text),
-                    |event| self.queue.push_back(event),
-                );
+                // Use the IME editing path without emitting a composition event.
+                self.run_default_action(&mut DomEvent::new(
+                    target,
+                    DomEventData::Ime(blitz_traits::events::BlitzImeEvent::Commit(text)),
+                ));
                 self.process_queue();
             }
             UiEvent::AppleStandardKeybinding(data) => {

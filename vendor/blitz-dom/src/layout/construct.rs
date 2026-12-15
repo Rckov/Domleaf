@@ -464,16 +464,25 @@ fn collect_layout_children_with_wrap(
             return;
         }
 
-        //Only ol tags have start and reversed attributes
-        let (mut index, reversed) = if tag_name == "ol" {
-            (
-                el.attr_parsed(local_name!("start"))
-                    .map(|start: usize| start - 1)
-                    .unwrap_or(0),
-                el.attr_parsed(local_name!("reversed")).unwrap_or(false),
-            )
+        let reversed = tag_name == "ol" && el.has_attr(local_name!("reversed"));
+        let start = if tag_name == "ol" {
+            el.attr(local_name!("start"))
+                .and_then(|value| value.trim().parse::<i32>().ok())
         } else {
-            (0, false)
+            None
+        };
+        // Markers use a zero-based index. Reversed lists default to the number of items.
+        let mut index = match start {
+            Some(start) => i64::from(start) - 1,
+            None if reversed => {
+                doc.nodes[container_node_id]
+                    .children
+                    .iter()
+                    .filter(|&&id| doc.nodes[id].data.is_element_with_tag_name(&local_name!("li")))
+                    .count() as i64
+                    - 1
+            }
+            None => 0,
         };
         collect_list_item_children(doc, &mut index, reversed, container_node_id);
     }
@@ -866,6 +875,9 @@ fn create_text_editor(doc: &mut BaseDocument, input_element_id: NodeId, is_multi
         node.flags.remove(NodeFlags::HAS_PENDING_TEXTAREA_VALUE);
         let mut text_input_data = TextInputData::new(is_multiline);
         text_input_data.editor.set_text(&initial_text);
+        if node.element_data().unwrap().is_password() {
+            text_input_data.set_password(true, &mut doc.font_ctx.lock().unwrap(), &mut doc.layout_ctx);
+        }
         node.element_data_mut().unwrap().special_data = SpecialElementData::TextInput(text_input_data);
 
         // An input focused before its editor existed (e.g. focused before the first layout)

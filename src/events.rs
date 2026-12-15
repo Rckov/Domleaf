@@ -159,17 +159,28 @@ impl Event {
                 snapshot.repeat = key.is_auto_repeating;
                 snapshot.is_composing = key.is_composing;
             }
-            DomEventData::PointerMove(pointer) | DomEventData::PointerDown(pointer)
-            | DomEventData::PointerUp(pointer) | DomEventData::PointerCancel(pointer)
-            | DomEventData::PointerEnter(pointer) | DomEventData::PointerLeave(pointer)
-            | DomEventData::PointerOver(pointer) | DomEventData::PointerOut(pointer)
-            | DomEventData::MouseMove(pointer) | DomEventData::MouseDown(pointer)
-            | DomEventData::MouseUp(pointer) | DomEventData::MouseEnter(pointer)
-            | DomEventData::MouseLeave(pointer) | DomEventData::MouseOver(pointer)
-            | DomEventData::MouseOut(pointer) | DomEventData::TouchStart(pointer)
-            | DomEventData::TouchEnd(pointer) | DomEventData::TouchMove(pointer)
-            | DomEventData::TouchCancel(pointer) | DomEventData::Click(pointer)
-            | DomEventData::DoubleClick(pointer) | DomEventData::ContextMenu(pointer) => snapshot.pointer(pointer),
+            DomEventData::PointerMove(pointer)
+            | DomEventData::PointerDown(pointer)
+            | DomEventData::PointerUp(pointer)
+            | DomEventData::PointerCancel(pointer)
+            | DomEventData::PointerEnter(pointer)
+            | DomEventData::PointerLeave(pointer)
+            | DomEventData::PointerOver(pointer)
+            | DomEventData::PointerOut(pointer)
+            | DomEventData::MouseMove(pointer)
+            | DomEventData::MouseDown(pointer)
+            | DomEventData::MouseUp(pointer)
+            | DomEventData::MouseEnter(pointer)
+            | DomEventData::MouseLeave(pointer)
+            | DomEventData::MouseOver(pointer)
+            | DomEventData::MouseOut(pointer)
+            | DomEventData::TouchStart(pointer)
+            | DomEventData::TouchEnd(pointer)
+            | DomEventData::TouchMove(pointer)
+            | DomEventData::TouchCancel(pointer)
+            | DomEventData::Click(pointer)
+            | DomEventData::DoubleClick(pointer)
+            | DomEventData::ContextMenu(pointer) => snapshot.pointer(pointer),
             DomEventData::Wheel(wheel) => {
                 snapshot.coords(&wheel.coords);
                 snapshot.modifiers = modifiers(wheel.mods);

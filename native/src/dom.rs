@@ -4,8 +4,8 @@ use std::thread::{self, ThreadId};
 use domleaf_core::{DomAccess, Event};
 
 use crate::{
-    CallError, EngineBytes, EngineStringView, DOMLEAF_STATUS_WRONG_THREAD, call, owned_bytes, read_text,
-    string_view,
+    CallError, DOMLEAF_STATUS_WRONG_THREAD, EngineBytes, EngineStringView, call, owned_bytes,
+    read_text, string_view,
 };
 
 /// DOM access borrowed for a single callback on the engine thread.
@@ -165,18 +165,42 @@ pub struct EngineEvent {
 impl EngineEvent {
     pub(crate) fn new(event: &Event) -> Self {
         Self {
-            event_type: string_view(event.name), key: string_view(&event.key), code: string_view(&event.code),
-            text: string_view(&event.text), value: string_view(&event.value),
-            target: event.target, current_target: event.current_target, pointer_id: event.pointer_id,
-            modifiers: event.modifiers, location: event.location, pointer_type: event.pointer_type,
-            buttons: event.buttons, delta_mode: event.delta_mode, button: event.button,
-            client_x: event.client_x, client_y: event.client_y, page_x: event.page_x, page_y: event.page_y,
-            screen_x: event.screen_x, screen_y: event.screen_y, offset_x: event.offset_x, offset_y: event.offset_y,
-            delta_x: event.delta_x, delta_y: event.delta_y, pressure: event.pressure,
-            tangential_pressure: event.tangential_pressure, tilt_x: event.tilt_x, tilt_y: event.tilt_y,
-            twist: event.twist, altitude: event.altitude, azimuth: event.azimuth,
-            cancelable: u8::from(event.cancelable), default_prevented: u8::from(event.default_prevented),
-            repeat: u8::from(event.repeat), is_composing: u8::from(event.is_composing), is_primary: u8::from(event.is_primary),
+            event_type: string_view(event.name),
+            key: string_view(&event.key),
+            code: string_view(&event.code),
+            text: string_view(&event.text),
+            value: string_view(&event.value),
+            target: event.target,
+            current_target: event.current_target,
+            pointer_id: event.pointer_id,
+            modifiers: event.modifiers,
+            location: event.location,
+            pointer_type: event.pointer_type,
+            buttons: event.buttons,
+            delta_mode: event.delta_mode,
+            button: event.button,
+            client_x: event.client_x,
+            client_y: event.client_y,
+            page_x: event.page_x,
+            page_y: event.page_y,
+            screen_x: event.screen_x,
+            screen_y: event.screen_y,
+            offset_x: event.offset_x,
+            offset_y: event.offset_y,
+            delta_x: event.delta_x,
+            delta_y: event.delta_y,
+            pressure: event.pressure,
+            tangential_pressure: event.tangential_pressure,
+            tilt_x: event.tilt_x,
+            tilt_y: event.tilt_y,
+            twist: event.twist,
+            altitude: event.altitude,
+            azimuth: event.azimuth,
+            cancelable: u8::from(event.cancelable),
+            default_prevented: u8::from(event.default_prevented),
+            repeat: u8::from(event.repeat),
+            is_composing: u8::from(event.is_composing),
+            is_primary: u8::from(event.is_primary),
         }
     }
 }
@@ -199,7 +223,8 @@ unsafe fn access<'a>(document: *mut EngineDocument) -> Result<&'a mut DomAccess<
     let document = unsafe { &mut *document };
     if document.thread != thread::current().id() {
         return Err(CallError {
-            native_code: None, status: DOMLEAF_STATUS_WRONG_THREAD,
+            native_code: None,
+            status: DOMLEAF_STATUS_WRONG_THREAD,
             message: "DOM access belongs to the engine thread".to_owned(),
         });
     }
@@ -208,7 +233,10 @@ unsafe fn access<'a>(document: *mut EngineDocument) -> Result<&'a mut DomAccess<
 
 fn nodes(value: Vec<u64>) -> EngineNodes {
     let value = value.into_boxed_slice();
-    EngineNodes { length: value.len(), data: Box::into_raw(value).cast() }
+    EngineNodes {
+        length: value.len(),
+        data: Box::into_raw(value).cast(),
+    }
 }
 
 unsafe fn output<T>(
@@ -229,7 +257,9 @@ unsafe fn output<T>(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_nodes_free(value: EngineNodes) {
     if !value.data.is_null() {
-        drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(value.data, value.length)) });
+        drop(unsafe {
+            Box::from_raw(std::ptr::slice_from_raw_parts_mut(value.data, value.length))
+        });
     }
 }
 
@@ -248,7 +278,11 @@ pub unsafe extern "C" fn domleaf_dom_query(
     call(|| {
         let document = unsafe { access(document) }?;
         let selector = unsafe { read_text(selector) }?;
-        unsafe { output(result, || document.query(root, &selector, first_only != 0).map(nodes)) }
+        unsafe {
+            output(result, || {
+                document.query(root, &selector, first_only != 0).map(nodes)
+            })
+        }
     })
 }
 
@@ -258,7 +292,9 @@ pub unsafe extern "C" fn domleaf_dom_query(
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_parent(
-    document: *mut EngineDocument, node: u64, result: *mut u64,
+    document: *mut EngineDocument,
+    node: u64,
+    result: *mut u64,
 ) -> u32 {
     call(|| {
         let document = unsafe { access(document) }?;
@@ -272,7 +308,9 @@ pub unsafe extern "C" fn domleaf_dom_parent(
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_children(
-    document: *mut EngineDocument, node: u64, result: *mut EngineNodes,
+    document: *mut EngineDocument,
+    node: u64,
+    result: *mut EngineNodes,
 ) -> u32 {
     call(|| {
         let document = unsafe { access(document) }?;
@@ -286,7 +324,9 @@ pub unsafe extern "C" fn domleaf_dom_children(
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_tag(
-    document: *mut EngineDocument, node: u64, result: *mut EngineBytes,
+    document: *mut EngineDocument,
+    node: u64,
+    result: *mut EngineBytes,
 ) -> u32 {
     call(|| {
         let document = unsafe { access(document) }?;
@@ -300,7 +340,9 @@ pub unsafe extern "C" fn domleaf_dom_tag(
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_get_text(
-    document: *mut EngineDocument, node: u64, result: *mut EngineBytes,
+    document: *mut EngineDocument,
+    node: u64,
+    result: *mut EngineBytes,
 ) -> u32 {
     call(|| {
         let document = unsafe { access(document) }?;
@@ -314,9 +356,15 @@ pub unsafe extern "C" fn domleaf_dom_get_text(
 /// The document and node belong to the active callback; text must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_set_text(
-    document: *mut EngineDocument, node: u64, text: EngineStringView,
+    document: *mut EngineDocument,
+    node: u64,
+    text: EngineStringView,
 ) -> u32 {
-    call(|| unsafe { access(document)?.set_text(node, &read_text(text)?).map_err(CallError::failure) })
+    call(|| unsafe {
+        access(document)?
+            .set_text(node, &read_text(text)?)
+            .map_err(CallError::failure)
+    })
 }
 
 /// Looks up an element attribute, distinguishing an absent attribute from an empty value.
@@ -335,7 +383,8 @@ pub unsafe extern "C" fn domleaf_dom_get_attribute(
         if result.is_null() || found.is_null() {
             return Err(CallError::invalid("attribute outputs must not be null"));
         }
-        let value = unsafe { access(document)?.attribute(node, &read_text(name)?) }.map_err(CallError::failure)?;
+        let value = unsafe { access(document)?.attribute(node, &read_text(name)?) }
+            .map_err(CallError::failure)?;
         unsafe {
             found.write(u8::from(value.is_some()));
             result.write(owned_bytes(value.unwrap_or_default()));
@@ -350,9 +399,16 @@ pub unsafe extern "C" fn domleaf_dom_get_attribute(
 /// The document and node belong to the active callback; both input views must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_set_attribute(
-    document: *mut EngineDocument, node: u64, name: EngineStringView, value: EngineStringView,
+    document: *mut EngineDocument,
+    node: u64,
+    name: EngineStringView,
+    value: EngineStringView,
 ) -> u32 {
-    call(|| unsafe { access(document)?.set_attribute(node, &read_text(name)?, Some(&read_text(value)?)).map_err(CallError::failure) })
+    call(|| unsafe {
+        access(document)?
+            .set_attribute(node, &read_text(name)?, Some(&read_text(value)?))
+            .map_err(CallError::failure)
+    })
 }
 
 /// Removes an element attribute if present.
@@ -361,9 +417,15 @@ pub unsafe extern "C" fn domleaf_dom_set_attribute(
 /// The document and node belong to the active callback; name must be readable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_remove_attribute(
-    document: *mut EngineDocument, node: u64, name: EngineStringView,
+    document: *mut EngineDocument,
+    node: u64,
+    name: EngineStringView,
 ) -> u32 {
-    call(|| unsafe { access(document)?.set_attribute(node, &read_text(name)?, None).map_err(CallError::failure) })
+    call(|| unsafe {
+        access(document)?
+            .set_attribute(node, &read_text(name)?, None)
+            .map_err(CallError::failure)
+    })
 }
 
 /// Creates a detached element for insertion during the current callback.
@@ -372,7 +434,9 @@ pub unsafe extern "C" fn domleaf_dom_remove_attribute(
 /// The document belongs to the active callback; name and output must be valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_create_element(
-    document: *mut EngineDocument, name: EngineStringView, result: *mut u64,
+    document: *mut EngineDocument,
+    name: EngineStringView,
+    result: *mut u64,
 ) -> u32 {
     call(|| {
         let document = unsafe { access(document) }?;
@@ -387,7 +451,9 @@ pub unsafe extern "C" fn domleaf_dom_create_element(
 /// The document belongs to the active callback; text and output must be valid.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_create_text(
-    document: *mut EngineDocument, text: EngineStringView, result: *mut u64,
+    document: *mut EngineDocument,
+    text: EngineStringView,
+    result: *mut u64,
 ) -> u32 {
     call(|| {
         let document = unsafe { access(document) }?;
@@ -402,9 +468,16 @@ pub unsafe extern "C" fn domleaf_dom_create_text(
 /// The document and all node ids belong to the active callback.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_insert(
-    document: *mut EngineDocument, parent: u64, child: u64, before: u64,
+    document: *mut EngineDocument,
+    parent: u64,
+    child: u64,
+    before: u64,
 ) -> u32 {
-    call(|| unsafe { access(document)?.insert(parent, child, before).map_err(CallError::failure) })
+    call(|| unsafe {
+        access(document)?
+            .insert(parent, child, before)
+            .map_err(CallError::failure)
+    })
 }
 
 /// Removes the node and its subtree.
@@ -431,13 +504,22 @@ pub unsafe extern "C" fn domleaf_dom_focus(document: *mut EngineDocument, node: 
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_rect(
-    document: *mut EngineDocument, node: u64, result: *mut EngineRect,
+    document: *mut EngineDocument,
+    node: u64,
+    result: *mut EngineRect,
 ) -> u32 {
     call(|| {
         let document = unsafe { access(document) }?;
-        unsafe { output(result, || document.rect(node).map(|rect| EngineRect {
-            x: rect.x, y: rect.y, width: rect.width, height: rect.height,
-        })) }
+        unsafe {
+            output(result, || {
+                document.rect(node).map(|rect| EngineRect {
+                    x: rect.x,
+                    y: rect.y,
+                    width: rect.width,
+                    height: rect.height,
+                })
+            })
+        }
     })
 }
 
@@ -447,11 +529,20 @@ pub unsafe extern "C" fn domleaf_dom_rect(
 /// The document and node belong to the active callback; output must be writable.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_scroll_position(
-    document: *mut EngineDocument, node: u64, result: *mut EnginePoint,
+    document: *mut EngineDocument,
+    node: u64,
+    result: *mut EnginePoint,
 ) -> u32 {
     call(|| {
         let document = unsafe { access(document) }?;
-        unsafe { output(result, || document.scroll_position(node).map(|point| EnginePoint { x: point.x, y: point.y })) }
+        unsafe {
+            output(result, || {
+                document.scroll_position(node).map(|point| EnginePoint {
+                    x: point.x,
+                    y: point.y,
+                })
+            })
+        }
     })
 }
 
@@ -461,9 +552,16 @@ pub unsafe extern "C" fn domleaf_dom_scroll_position(
 /// The document and node belong to the active callback; zero selects the viewport.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn domleaf_dom_scroll_to(
-    document: *mut EngineDocument, node: u64, x: f64, y: f64,
+    document: *mut EngineDocument,
+    node: u64,
+    x: f64,
+    y: f64,
 ) -> u32 {
-    call(|| unsafe { access(document)?.scroll_to(node, x, y).map_err(CallError::failure) })
+    call(|| unsafe {
+        access(document)?
+            .scroll_to(node, x, y)
+            .map_err(CallError::failure)
+    })
 }
 
 /// Scrolls the containing view to show the node.
@@ -471,6 +569,13 @@ pub unsafe extern "C" fn domleaf_dom_scroll_to(
 /// # Safety
 /// The document and node belong to the active callback.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn domleaf_dom_scroll_into_view(document: *mut EngineDocument, node: u64) -> u32 {
-    call(|| unsafe { access(document)?.scroll_into_view(node).map_err(CallError::failure) })
+pub unsafe extern "C" fn domleaf_dom_scroll_into_view(
+    document: *mut EngineDocument,
+    node: u64,
+) -> u32 {
+    call(|| unsafe {
+        access(document)?
+            .scroll_into_view(node)
+            .map_err(CallError::failure)
+    })
 }

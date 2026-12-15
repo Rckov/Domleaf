@@ -94,10 +94,20 @@ class Guide {
         return window;
     }
 
+    // sample: Question
+    static Operation<Dialogs.Choice> ask(Window window, String question) {
+        return window.dialogs().showMessage(
+                "Domleaf Handbook", question, Dialogs.Buttons.YES_NO_CANCEL, Dialogs.Choice.NO);
+    }
+    // end sample
+
     // sample: Startup
-    static void runHandbook(Application app, Model view) {
-        openView(app, view);
-        app.run();
+    static void runHandbook(Model view) throws java.io.IOException {
+        var resources = Application.classpath(Guide.class.getClassLoader());
+        try (var app = Application.fromPackage(resources)) {
+            openView(app, view);
+            app.run();
+        }
     }
     // end sample
 }

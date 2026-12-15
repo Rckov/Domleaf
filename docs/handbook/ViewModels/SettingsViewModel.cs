@@ -1,10 +1,10 @@
-﻿using Domleaf.Binding;
+﻿using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
+using Domleaf.Binding;
 using Domleaf.Handbook.Localization;
 using Domleaf.Handbook.Models;
 using Domleaf.Handbook.Services;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Domleaf.Handbook.ViewModels;
 
@@ -25,14 +25,17 @@ internal class SettingsViewModel : ObservableObject
         Ui = new UiText(_settings.Language);
     }
 
-    public UiText Ui { get; private set; }
+    public UiText Ui
+    {
+        get; private set;
+    }
 
     public bool ReducedMotion
     {
         get;
         internal set => SetProperty(ref field, value);
     }
-    
+
     [AllowNull]
     public string SaveProblem
     {

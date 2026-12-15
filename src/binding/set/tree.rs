@@ -62,7 +62,15 @@ impl Tree {
         if let Some(list) = list {
             for index in 0..list.length {
                 let item = list.item(index)?;
-                self.visit(evaluator, spec, children, context, item, &mut ancestors, &mut rows)?;
+                self.visit(
+                    evaluator,
+                    spec,
+                    children,
+                    context,
+                    item,
+                    &mut ancestors,
+                    &mut rows,
+                )?;
             }
         }
         Ok(rows)
@@ -80,14 +88,14 @@ impl Tree {
         rows: &mut Vec<TreeRow>,
     ) -> Result<(), String> {
         let scope = Context {
-            component_uri: context.component_uri.clone(),
-            root: context.root.clone(),
             scope: Some(Rc::new(ScopeNode {
                 id: 0,
+                revision: Default::default(),
                 name: Rc::clone(&spec.variable),
                 value: RefCell::new(item.clone()),
                 parent: context.scope.clone(),
             })),
+            ..context.clone()
         };
         let collection = evaluator.evaluate(children, &scope)?;
         let list = evaluator.list(&collection)?;
@@ -131,9 +139,14 @@ impl BindingRuntime {
         }
         for (index, TreeRow { item, row }) in rows.into_iter().enumerate() {
             if let Some(entry) = block.entries.get(index) {
-                self.rebind(entry, item);
+                self.rebind(document, entry, item);
                 let node = entry.nodes[0];
-                let state = &mut self.templates.rows.get_mut(&node).expect("tree entry is indexed").state;
+                let state = &mut self
+                    .templates
+                    .rows
+                    .get_mut(&node)
+                    .expect("tree entry is indexed")
+                    .state;
                 if *state != row {
                     show_row(document, node, row);
                     *state = row;
@@ -141,7 +154,13 @@ impl BindingRuntime {
             } else {
                 let entry = self.create_row(document, spec, &block.context, item, block.anchor);
                 show_row(document, entry.nodes[0], row);
-                self.templates.rows.insert(entry.nodes[0], TreeEntry { block: id, state: row });
+                self.templates.rows.insert(
+                    entry.nodes[0],
+                    TreeEntry {
+                        block: id,
+                        state: row,
+                    },
+                );
                 block.entries.push(entry);
             }
         }
@@ -173,7 +192,7 @@ impl BindingRuntime {
         if let Some(scope) = &scope {
             self.templates.items.insert(row, Rc::clone(scope));
         }
-        let targets = self.instantiate(document, &spec.blueprint, &content, &context, &mut Vec::new());
+        let targets = self.instantiate(document, &spec.blueprint, &content, &context);
         self.changes.subtrees.insert(row);
         Entry {
             scope,

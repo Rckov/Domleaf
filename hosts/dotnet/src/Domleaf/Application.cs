@@ -1,11 +1,11 @@
-﻿using Domleaf.Windowing;
-using Domleaf.Resources;
-using Domleaf.Threading;
-using System.Reflection;
+﻿using System.Reflection;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using Domleaf.Binding;
 using Domleaf.Interop;
+using Domleaf.Resources;
+using Domleaf.Threading;
+using Domleaf.Windowing;
 
 namespace Domleaf;
 
@@ -84,13 +84,22 @@ public sealed class Application : IDisposable
     /// <summary>
     /// Schedules work on the application thread.
     /// </summary>
-    public Dispatcher Dispatcher { get; }
+    public Dispatcher Dispatcher
+    {
+        get;
+    }
 
     /// <summary>
     /// Access to the platform's URI and storage-item handlers.
     /// </summary>
-    public global::Domleaf.Desktop.IDesktopIntegration Desktop { get; }
-    internal global::Domleaf.Desktop.PlatformPreferences PlatformPreferences { get; }
+    public global::Domleaf.Desktop.IDesktopIntegration Desktop
+    {
+        get;
+    }
+    internal global::Domleaf.Desktop.PlatformPreferences PlatformPreferences
+    {
+        get;
+    }
 
     /// <summary>
     /// Current platform preferences and change notifications.
@@ -113,9 +122,15 @@ public sealed class Application : IDisposable
         return _core.GetCapabilitiesAsync(cancellationToken);
     }
 
-    internal IResourceProvider Resources { get; }
+    internal IResourceProvider Resources
+    {
+        get;
+    }
 
-    internal ObjectRegistry Objects { get; }
+    internal ObjectRegistry Objects
+    {
+        get;
+    }
 
     /// <summary>
     /// Registers a converter that pages apply with <c>{Value | name}</c>; a name registers once. Call on the UI thread before the message loop ends.
@@ -328,45 +343,34 @@ public sealed class Application : IDisposable
             throw new InvalidOperationException($"Window {id} does not belong to this application.");
         }
 
-        if (kind == 5)
+        switch (kind)
         {
-            window.OnClosePending();
-            return;
-        }
-        if (kind == 6)
-        {
-            window.OnClosing(ticket);
-            return;
-        }
-        if (kind == 7)
-        {
-            window.OnVetoed();
-            return;
-        }
-        if (kind == 4)
-        {
-            window.OnSnapshot(size, state);
-            return;
-        }
-        if (kind == 1)
-        {
-            window.OnSnapshot(size, state);
-            window.OnOpened();
-            return;
-        }
-
-        _windows.Remove(id);
-        if (kind == 3)
-        {
-            window.OnFailed(detail);
-        }
-        else if (kind == 2)
-        {
-            window.OnClosed(CancellationReason.OwnerClosed);
-        }
-        else
-        {
-            throw new InvalidDataException($"Unknown window event {kind}.");
+            case 1:
+                window.OnSnapshot(size, state);
+                window.OnOpened();
+                break;
+            case 2:
+                _windows.Remove(id);
+                window.OnClosed(CancellationReason.OwnerClosed);
+                break;
+            case 3:
+                _windows.Remove(id);
+                window.OnFailed(detail);
+                break;
+            case 4:
+                window.OnSnapshot(size, state);
+                break;
+            case 5:
+                window.OnClosePending();
+                break;
+            case 6:
+                window.OnClosing(ticket);
+                break;
+            case 7:
+                window.OnVetoed();
+                break;
+            default:
+                throw new InvalidDataException($"Unknown window event {kind}.");
         }
     }
 

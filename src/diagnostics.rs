@@ -76,7 +76,16 @@ pub struct Diagnostic {
 impl Diagnostic {
     /// Creates a diagnostic with a category and message. Context fields are initially absent.
     pub fn new(code: DiagnosticCode, message: impl Into<String>) -> Self {
-        Self { code, message: message.into(), window: None, resource: None, component: None,
-            expression: None, property: None, operation: None, native_error: None }
+        Self {
+            code,
+            message: message.into(),
+            window: None,
+            resource: None,
+            component: None,
+            expression: None,
+            property: None,
+            operation: None,
+            native_error: None,
+        }
     }
 }

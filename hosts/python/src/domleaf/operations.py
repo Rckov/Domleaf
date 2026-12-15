@@ -160,7 +160,7 @@ _pending = {}
 
 @abi.Complete
 def _complete(context, operation, result):
-    op, decode = _pending[context]
+    op, decode, _ = _pending[context]
     try:
         value = result.contents
         if value.outcome == 2:
@@ -177,7 +177,7 @@ def _complete(context, operation, result):
 
 @abi.Release
 def _release(context):
-    op, _ = _pending.pop(context)
+    op, _, _stream = _pending.pop(context)
     with op._lock:
         op._cancel = None
         release, op._release_native = op._release_native, None
@@ -185,24 +185,25 @@ def _release(context):
         release()
 
 
-def submit(lib, start, cancel=None, decode=lambda _: None, *, stream=False):
+def submit(lib, start, cancel=None, decode=lambda _: None, *, stream=None):
     op = Operation()
     key = id(op)
-    _pending[key] = (op, decode)
+    # Keep the stream alive until release so finalization cannot cancel accepted I/O.
+    _pending[key] = (op, decode, stream)
     callbacks = abi.Completion(key, _complete, _release)
-    out = abi.P() if stream else abi.ID()
+    out = abi.P() if stream is not None else abi.ID()
     try:
         lib.check(start(callbacks, c.byref(out)))
     except BaseException:
         _pending.pop(key)
         raise
-    op._id = lib.stream_operation_id(out) if stream else out.value
+    op._id = lib.stream_operation_id(out) if stream is not None else out.value
     with op._lock:
         if key in _pending:
             if cancel:
                 op._cancel = partial(cancel, out.value)
-            if stream:
+            if stream is not None:
                 op._release_native = partial(lib.stream_operation_release, out)
-        elif stream:
+        elif stream is not None:
             lib.stream_operation_release(out)
     return op

@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using CommunityToolkit.Mvvm.Input;
 using Domleaf.Binding;
 using Domleaf.Dom;
 using Domleaf.Handbook.ViewModels;
@@ -7,7 +8,7 @@ using Domleaf.Windowing;
 namespace Domleaf.Handbook.Views;
 
 [BindableModel]
-internal class HandbookView(HandbookViewModel model)
+internal class HandbookView(HandbookViewModel model, IAsyncRelayCommand showQuestion)
 {
     private int _navigation;
 
@@ -24,7 +25,11 @@ internal class HandbookView(HandbookViewModel model)
 
     public Action<DomEvent> ResizeSidebar => e =>
     {
-        if (_dragOffset is not { } offset) return;
+        if (_dragOffset is not { } offset)
+        {
+            return;
+        }
+
         if ((e.Buttons & 1) == 0 || !Model.MenuExpanded || Model.SettingsOpen)
         {
             _dragOffset = null;
@@ -40,7 +45,11 @@ internal class HandbookView(HandbookViewModel model)
 
     public Action<DomEvent> AdjustSidebar => e =>
     {
-        if (e.Key is not ("ArrowLeft" or "ArrowRight") || e.Document.QuerySelector("#sidebar") is not { } sidebar) return;
+        if (e.Key is not ("ArrowLeft" or "ArrowRight") || e.Document.QuerySelector("#sidebar") is not { } sidebar)
+        {
+            return;
+        }
+
         SetSidebarWidth(sidebar, sidebar.Bounds.Width + (e.Key == "ArrowLeft" ? -8 : 8));
         e.PreventDefault();
     };
@@ -55,23 +64,38 @@ internal class HandbookView(HandbookViewModel model)
     }
 
     public HandbookViewModel Model { get; } = model;
+    public IAsyncRelayCommand ShowQuestionCommand { get; } = showQuestion;
     public SettingsViewModel Settings => Model.Settings;
-    public Action<DomEvent> RevealFocus { get; } = e =>
+    public Action<DomEvent> RevealFocus
+    {
+        get;
+    } = e =>
     {
         if (!model.SettingsOpen)
         {
             ReadingPane.RevealFocus(e);
         }
     };
-    public Action<DomEvent> HandlePointerDown { get; } = e =>
+    public Action<DomEvent> HandlePointerDown
+    {
+        get;
+    } = e =>
         e.CurrentTarget?.SetAttribute("data-pointer-focus", "");
 
-    public Action<DomEvent> HandleKeyDown { get; } = e =>
+    public Action<DomEvent> HandleKeyDown
+    {
+        get;
+    } = e =>
     {
         ReadingPane.ShowKeyboardFocus(e);
         if (model.SettingsOpen)
         {
-            PreferencesDialog.HandleKeyDown(e, model);
+            if (e.Key == "Escape" && !e.DefaultPrevented &&
+                e.Document.QuerySelector("combo-box[open], menu-list[open], context-menu[open]") is null)
+            {
+                e.PreventDefault();
+                model.CloseSettingsCommand.Execute(null);
+            }
         }
         else
         {
@@ -79,73 +103,55 @@ internal class HandbookView(HandbookViewModel model)
         }
     };
 
-    public Action<DomEvent> KeepDialogFocus { get; } = e =>
+    public Action<DomEvent> OpenSettings
     {
-        if (model.SettingsOpen)
+        get;
+    } = e =>
+    {
+        e.PreventDefault();
+        if (!model.SettingsOpen && e.CurrentTarget is { } trigger)
         {
-            PreferencesDialog.KeepFocus(e);
+            trigger.Focus();
+            model.ShowSettingsCommand.Execute(null);
         }
     };
 
-    public Action<DomEvent> JumpToSection { get; } = e =>
+    public Action<DomEvent> JumpToSection
+    {
+        get;
+    } = e =>
     {
         if (e.CurrentTarget?.GetAttribute("data-section") is { Length: > 0 } key)
         {
-            ReadingPane.TryScrollToSection(e.Document, key);
+            if (ReadingPane.TryScrollToSection(e.Document, key))
+            {
+                e.PreventDefault();
+            }
         }
     };
 
-    internal Task PositionArticleAsync(Window window)
+    internal async Task PositionArticleAsync(Window window)
     {
         int request = ++_navigation;
         string page = Model.Page;
-        return UpdateAfterLayoutAsync(window, () => request == _navigation && Model.Page == page && !Model.SettingsOpen,
-            document => ReadingPane.TryScrollToSection(document, null), "SectionUnavailable");
-    }
+        bool IsCurrent() => request == _navigation && Model.Page == page && !Model.SettingsOpen;
 
-    internal Task FocusSettingsAsync(Window window)
-    {
-        bool opening = Model.SettingsOpen;
-        return UpdateAfterLayoutAsync(window, () => Model.SettingsOpen == opening, document =>
-        {
-            if (!opening && document.QuerySelector("#preferences-dialog") is not null)
-            {
-                return false;
-            }
-
-            var target = document.QuerySelector(opening ? "#settings-close" : "#settings-trigger");
-            if (target is null || target.Bounds.Height == 0)
-            {
-                return false;
-            }
-
-            target.Focus();
-            return true;
-        }, "SettingsFocusUnavailable");
-    }
-
-    private async Task UpdateAfterLayoutAsync(
-        Window window,
-        Func<bool> isCurrent,
-        Func<Document, bool> tryUpdate,
-        string errorKey)
-    {
         long start = Stopwatch.GetTimestamp();
         int delay = 16;
         try
         {
-            while (window.IsOpen && isCurrent())
+            while (window.IsOpen && IsCurrent())
             {
-                if (await window.UpdateDomAsync(document => !isCurrent() || tryUpdate(document)))
+                if (await window.UpdateDomAsync(document => !IsCurrent() || ReadingPane.TryScrollToSection(document, null)))
                 {
                     return;
                 }
 
                 if (Stopwatch.GetElapsedTime(start) >= TimeSpan.FromSeconds(3))
                 {
-                    if (isCurrent())
+                    if (IsCurrent())
                     {
-                        Model.Problem = Settings.Ui[errorKey];
+                        Model.Problem = Settings.Ui["SectionUnavailable"];
                     }
                     return;
                 }

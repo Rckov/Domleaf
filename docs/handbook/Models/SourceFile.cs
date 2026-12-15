@@ -14,7 +14,7 @@ internal class SourceFile(string name, string text, string language)
     {
         string path = sdk switch
         {
-            "cs" when section is "Startup" or "OpenWindow" => "Program.cs",
+            "cs" when section is "Startup" or "OpenWindow" or "Question" => "Program.cs",
             "cs" => "ViewModels/HandbookViewModel.cs",
             "cpp" => "Examples/SDK/Guide.cpp",
             "py" => "Examples/SDK/guide.py",
@@ -39,7 +39,9 @@ internal class SourceFile(string name, string text, string language)
         int first = Array.FindIndex(lines, line => line.Trim() == start);
         int last = Array.FindIndex(lines, first + 1, line => line.Trim() == end);
         if (first < 0 || last <= first + 1)
+        {
             throw new InvalidDataException($"Missing source section {section} in {path}.");
+        }
 
         var body = lines[(first + 1)..last];
         int indent = body.Where(line => line.Length > 0).Min(line => line.Length - line.TrimStart().Length);

@@ -40,24 +40,35 @@ const KINDS: [&str; 12] = [
     TAB_CONTROL,
     TAB_ITEM,
 ];
-const CONTAINERS: [&str; 6] = [LIST_BOX, TREE_VIEW, MENU_BAR, MENU_LIST, CONTEXT_MENU, TAB_CONTROL];
+const CONTAINERS: [&str; 6] = [
+    LIST_BOX,
+    TREE_VIEW,
+    MENU_BAR,
+    MENU_LIST,
+    CONTEXT_MENU,
+    TAB_CONTROL,
+];
 
-static STYLE: LazyLock<UserAgentStylesheet> =
-    LazyLock::new(|| UserAgentStylesheet::parse(include_str!("controls.css")));
+static STYLE: LazyLock<UserAgentStylesheet> = LazyLock::new(|| {
+    UserAgentStylesheet::parse(include_str!("controls.css").trim_start_matches('\u{feff}'))
+});
 
 pub(crate) fn install(document: &mut HtmlDocument) {
     document.add_user_agent_stylesheet(STYLE.clone());
 }
 
 /// Whether a click on `target` lands on a disabled item and must not run its command.
-pub(crate) fn blocks(document: &HtmlDocument, target: NodeId) -> bool {
+pub(crate) fn blocks(document: &blitz_dom::BaseDocument, target: NodeId) -> bool {
     let mut node = Some(target);
     while let Some(id) = node {
         let Some(entry) = document.get_node(id) else {
             break;
         };
         if let Some(element) = entry.element_data() {
-            let control = matches!(&*element.name.local, MENU_ITEM | LIST_ITEM | TREE_ITEM | TAB_ITEM);
+            let control = matches!(
+                &*element.name.local,
+                MENU_ITEM | LIST_ITEM | TREE_ITEM | TAB_ITEM
+            );
             if control && disabled(document, id)
                 || element.can_be_disabled() && element.attr(LocalName::from("disabled")).is_some()
             {
@@ -105,6 +116,12 @@ impl Command {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum ListCursor<'a> {
+    Selection(Option<&'a Value>),
+    Active(Option<NodeId>),
+}
+
 #[derive(Default)]
 struct SelectionState {
     local: Option<Value>,
@@ -114,6 +131,8 @@ pub(crate) struct Controls {
     #[cfg(test)]
     pub(crate) list_syncs: usize,
     popups: Vec<Popup>,
+    context_source: Option<NodeId>,
+    has_focus_scopes: bool,
     selections: HashMap<NodeId, SelectionState>,
     dirty: bool,
 }
@@ -124,6 +143,8 @@ impl Controls {
             #[cfg(test)]
             list_syncs: 0,
             popups: Vec::new(),
+            context_source: None,
+            has_focus_scopes: false,
             selections: HashMap::new(),
             dirty: true,
         }
@@ -133,13 +154,61 @@ impl Controls {
         self.dirty = true;
     }
 
+    pub(crate) fn may_have_focus_scopes(&self) -> bool {
+        self.has_focus_scopes || self.dirty
+    }
+
+    pub(crate) fn popup_sources(&self) -> impl Iterator<Item = NodeId> + '_ {
+        self.popups.iter().enumerate().map(|(level, popup)| {
+            if level == 0 {
+                self.context_source.unwrap_or(popup.owner)
+            } else {
+                popup.owner
+            }
+        })
+    }
+
+    pub(crate) fn close_popups(&mut self, document: &mut HtmlDocument) {
+        self.close_from(document, 0);
+    }
+
+    fn close_orphaned(&mut self, document: &mut HtmlDocument, level: usize) {
+        // A scoped menu chain belongs to its original trigger as a whole.
+        let first = if document.focus_boundary().is_some() {
+            0
+        } else {
+            level
+        };
+        self.close_from(document, first);
+    }
+
+    pub(crate) fn tab_origin(&self, document: &HtmlDocument) -> Option<NodeId> {
+        let focus = document.focused_node()?;
+        if self
+            .popups
+            .iter()
+            .any(|popup| within(document, focus, popup.element))
+        {
+            self.popup_sources().next()
+        } else {
+            Some(focus)
+        }
+    }
+
+    pub(crate) fn stale_popup_target(&self, document: &HtmlDocument, target: NodeId) -> bool {
+        document.focus_boundary().is_some()
+            && closest(document, target, &[MENU_LIST, CONTEXT_MENU, LIST_BOX])
+                .is_some_and(|node| is_popup(document, node) && self.level_of(node).is_none())
+    }
+
     pub(crate) fn prune_missing(&mut self, document: &mut HtmlDocument) {
         let selections = self.selections.len();
-        self.selections.retain(|node, _| document.get_node(*node).is_some());
+        self.selections
+            .retain(|node, _| document.get_node(*node).is_some());
         if let Some(level) = self.popups.iter().position(|popup| {
             document.get_node(popup.owner).is_none() || document.get_node(popup.element).is_none()
         }) {
-            self.close_from(document, level);
+            self.close_orphaned(document, level);
         }
         self.dirty |= selections != self.selections.len();
     }
@@ -150,12 +219,18 @@ impl Controls {
         document: &mut HtmlDocument,
         mut bindings: Option<&mut BindingRuntime>,
     ) -> bool {
-        let changes = bindings.as_deref_mut().map(BindingRuntime::take_changes).unwrap_or_default();
+        let changes = bindings
+            .as_deref_mut()
+            .map(BindingRuntime::take_changes)
+            .unwrap_or_default();
         if changes.subtrees.is_empty() && !changes.all && !self.dirty {
             return false;
         }
         let full = changes.all || self.dirty;
         self.dirty = false;
+        if full {
+            self.has_focus_scopes = false;
+        }
         self.selections
             .retain(|node, _| document.get_node(*node).is_some());
         let mut updates = Vec::new();
@@ -163,37 +238,52 @@ impl Controls {
         let mut pending = if full {
             vec![document.root_node().id]
         } else {
-            changes.subtrees.into_iter().map(|node| {
-                let mut root = node;
-                let mut ancestor = parent(document, node);
-                while let Some(id) = ancestor {
-                    if kind(document, id).is_some() { root = id; }
-                    ancestor = parent(document, id);
-                }
-                root
-            }).collect()
+            changes
+                .subtrees
+                .into_iter()
+                .map(|node| {
+                    let mut root = node;
+                    let mut ancestor = parent(document, node);
+                    while let Some(id) = ancestor {
+                        if kind(document, id).is_some() {
+                            root = id;
+                        }
+                        ancestor = parent(document, id);
+                    }
+                    root
+                })
+                .collect()
         };
         let mut visited = std::collections::HashSet::new();
         while let Some(node) = pending.pop() {
-            if !full && !visited.insert(node) { continue; }
+            if !full && !visited.insert(node) {
+                continue;
+            }
             let Some(entry) = document.get_node(node) else {
                 continue;
             };
             pending.extend(entry.children.iter().copied());
+            if !self.has_focus_scopes
+                && attribute(document, node, "data-focus-scope") == Some("trap")
+            {
+                self.has_focus_scopes = true;
+            }
             let Some(kind) = kind(document, node) else {
                 continue;
             };
             match kind {
                 TAB_CONTROL => {
                     if let Some(tabs) = Tabs::read(document, node) {
-                        let selected = self.selection(bindings.as_deref(), node);
+                        let selected = self.stored_selection(bindings.as_deref(), node);
                         let bound = authored_selection(document, bindings.as_deref(), node);
                         changed |= tabs.sync(document, node, selected.as_ref(), bound);
                     }
                 }
                 LIST_BOX | TREE_VIEW => {
                     #[cfg(test)]
-                    { self.list_syncs += 1; }
+                    {
+                        self.list_syncs += 1;
+                    }
                     let (role, item_kind) = if kind == LIST_BOX {
                         ("listbox", LIST_ITEM)
                     } else {
@@ -206,14 +296,23 @@ impl Controls {
                         updates.push((node, "tabindex", Some("0")));
                     }
                     let (owner, _) = selection_owners(document, bindings.as_deref(), node);
-                    let selected = self.selection(bindings.as_deref(), owner)
-                        .or_else(|| attribute(document, owner, "value").map(|v| Value::Text(v.to_owned())));
+                    let selected = self.selected_item(document, bindings.as_deref(), owner);
+                    let popup = self
+                        .popups
+                        .first()
+                        .is_some_and(|popup| popup.element == node);
                     for item in items(document, node, item_kind) {
                         if item_kind == LIST_ITEM {
                             updates.push((item, "role", Some("option")));
+                            if popup
+                                && attribute(document, item, "active").is_some()
+                                && disabled(document, item)
+                            {
+                                updates.push((item, "active", None));
+                            }
                         }
                         let on = match selected.as_ref() {
-                            None | Some(Value::Null) => Ok(false),
+                            None => Ok(false),
                             Some(selected) => item_value(document, bindings.as_deref(), item, node)
                                 .equals(selected),
                         };
@@ -236,9 +335,14 @@ impl Controls {
                 COMBO_BOX => {
                     if let Some(bindings) = bindings.as_deref_mut() {
                         let list = combo_list(document, node);
-                        bindings.sync_combo(node, attribute(document, node, "id").unwrap_or(COMBO_BOX),
+                        bindings.sync_combo(
+                            node,
+                            attribute(document, node, "id").unwrap_or(COMBO_BOX),
                             selection_declarations(document, Some(bindings), node),
-                            list.map_or([false; 2], |list| selection_declarations(document, Some(bindings), list)));
+                            list.map_or([false; 2], |list| {
+                                selection_declarations(document, Some(bindings), list)
+                            }),
+                        );
                     }
                     updates.push((node, "role", Some("combobox")));
                     if attribute(document, node, "tabindex").is_none() {
@@ -272,13 +376,19 @@ impl Controls {
         let generation = document.tree().geometry_generation();
         let mut layout_pending = false;
         for level in 0..self.popups.len() {
-            let popup = &self.popups[level];
+            let popup = &mut self.popups[level];
             let Some(node) = document.get_node(popup.element) else {
-                self.close_from(document, level);
+                self.close_orphaned(document, level);
                 return true;
             };
             if document.get_node(popup.owner).is_none() {
-                self.close_from(document, level);
+                self.close_orphaned(document, level);
+                return true;
+            }
+            if popup.style_changed(document) {
+                for popup in &mut self.popups[level..] {
+                    popup.measure(document);
+                }
                 return true;
             }
             // Scrolling also advances the generation. The popup and its ancestors must
@@ -290,10 +400,7 @@ impl Controls {
             if generation == measure_after || layout_pending {
                 return false;
             }
-            if let Some(style) = popup.position_style(document) {
-                set(document, popup.element, "style", Some(&style));
-                self.popups[level].measure_after = None;
-            } else {
+            if !popup.position(document) {
                 self.close_from(document, level);
             }
             return true;
@@ -339,12 +446,21 @@ impl Controls {
             return;
         };
         if kind(document, container) == Some(MENU_BAR) {
-            if self.popups[0].owner != item
+            if document.inside_focus_boundary(item)
+                && self.popups[0].owner != item
                 && !disabled(document, item)
                 && let Some(list) = submenu(document, item)
             {
                 self.close_from(document, 0);
-                self.open(document, item, list, Placement::Below { anchor: item, fit: false });
+                self.open(
+                    document,
+                    item,
+                    list,
+                    Placement::Below {
+                        anchor: item,
+                        fit: false,
+                    },
+                );
             }
             return;
         }
@@ -414,10 +530,16 @@ impl Controls {
             return;
         }
         if let Some(combo) = closest(document, target, &[COMBO_BOX]) {
-            let open = self.popups.first().is_some_and(|popup| popup.owner == combo);
+            if !document.inside_focus_boundary(combo) {
+                return;
+            }
+            let open = self
+                .popups
+                .first()
+                .is_some_and(|popup| popup.owner == combo);
             self.close_from(document, 0);
             if !open {
-                self.open_combo(document, combo);
+                self.open_combo(document, bindings, combo);
             }
             document.set_focus_to(combo);
             return;
@@ -433,10 +555,21 @@ impl Controls {
         };
         match submenu(document, item) {
             Some(list) if kind(document, container) == Some(MENU_BAR) => {
+                if !document.inside_focus_boundary(item) {
+                    return;
+                }
                 let open = self.popups.first().is_some_and(|popup| popup.owner == item);
                 self.close_from(document, 0);
                 if !open {
-                    self.open(document, item, list, Placement::Below { anchor: item, fit: false });
+                    self.open(
+                        document,
+                        item,
+                        list,
+                        Placement::Below {
+                            anchor: item,
+                            fit: false,
+                        },
+                    );
                 }
             }
             Some(list) => {
@@ -474,11 +607,11 @@ impl Controls {
         y: f32,
     ) {
         let Some(menu) = dom::closest_attribute(document, target, "context-menu")
-            .and_then(|id| document.get_element_by_id(id)) else
-        {
+            .and_then(|id| document.get_element_by_id(id))
+        else {
             return;
         };
-        if kind(document, menu) != Some(CONTEXT_MENU) {
+        if kind(document, menu) != Some(CONTEXT_MENU) || !document.inside_focus_boundary(target) {
             return;
         }
         if let Some(bindings) = bindings {
@@ -486,6 +619,12 @@ impl Controls {
             bindings.set_menu_target(menu, value);
         }
         self.close_from(document, 0);
+        self.context_source =
+            std::iter::successors(Some(target), |&id| parent(document, id)).find(|&id| {
+                document
+                    .get_node(id)
+                    .is_some_and(|node| node.element_data().is_some())
+            });
         self.open(
             document,
             menu,
@@ -548,7 +687,7 @@ impl Controls {
     ) -> bool {
         match command {
             Command::Toggle | Command::Enter | Command::Space => {
-                self.open_combo(document, combo);
+                self.open_combo(document, bindings, combo);
                 true
             }
             Command::Up | Command::Down => {
@@ -571,11 +710,22 @@ impl Controls {
         let combo = self.popups[0].owner;
         match command {
             Command::Up | Command::Down | Command::Home | Command::End => {
-                self.move_active(document, 0, command);
+                let cursor = ListCursor::Active(active(document, list, LIST_ITEM));
+                if let Some(row) =
+                    bindings.and_then(|b| b.virtual_navigation(document, list, cursor, command))
+                {
+                    if let Some(row) = row {
+                        self.activate(document, 0, Some(row));
+                    }
+                } else {
+                    self.move_active(document, 0, command);
+                }
                 true
             }
             Command::Enter | Command::Space => {
-                if let Some(item) = active(document, list, LIST_ITEM) {
+                if let Some(item) = active(document, list, LIST_ITEM)
+                    && !disabled(document, item)
+                {
                     self.select(document, bindings, list, item);
                 }
                 self.close_from(document, 0);
@@ -671,11 +821,20 @@ impl Controls {
         list: NodeId,
         command: Command,
     ) -> bool {
-        if matches!(command, Command::Up | Command::Down | Command::Home | Command::End) {
+        if matches!(
+            command,
+            Command::Up | Command::Down | Command::Home | Command::End
+        ) {
             let (owner, _) = selection_owners(document, bindings.as_deref(), list);
-            let selected = self.selection(bindings.as_deref(), owner);
-            if let Some(result) = bindings.as_deref_mut().and_then(|runtime| runtime.virtual_navigation(document, list, selected.as_ref(), command)) {
-                if let Some(row) = result { self.select(document, bindings, list, row); }
+            let selected = self.selected_item(document, bindings.as_deref(), owner);
+            let cursor = ListCursor::Selection(selected.as_ref());
+            if let Some(result) = bindings
+                .as_deref_mut()
+                .and_then(|runtime| runtime.virtual_navigation(document, list, cursor, command))
+            {
+                if let Some(row) = result {
+                    self.select(document, bindings, list, row);
+                }
                 return true;
             }
         }
@@ -771,7 +930,13 @@ impl Controls {
         };
         let notify = authored_selection(document, bindings.as_deref(), control)
             || attribute(document, item, "aria-selected") != Some("true");
-        self.write_selection(document, bindings, control, Value::Text(value.to_owned()), notify);
+        self.write_selection(
+            document,
+            bindings,
+            control,
+            Value::Text(value.to_owned()),
+            notify,
+        );
         document.set_focus_to(item);
         true
     }
@@ -785,8 +950,8 @@ impl Controls {
         notify: bool,
     ) {
         let (owner, target) = selection_owners(document, bindings.as_deref(), selection);
-        let previous = self.selection(bindings.as_deref(), owner)
-            .or_else(|| attribute(document, owner, "value").map(|v| Value::Text(v.to_owned())))
+        let previous = self
+            .selected_item(document, bindings.as_deref(), owner)
             .unwrap_or(Value::Null);
         let accepted = match bindings.as_deref_mut() {
             Some(bindings) if bindings.selection(owner).is_some() => bindings.select(owner, value),
@@ -797,10 +962,15 @@ impl Controls {
         };
         self.dirty = true;
         self.sync(document, bindings.as_deref_mut());
-        if notify && accepted && let Some(bindings) = bindings
-            && let Some(current) = self.selection(Some(bindings), owner) {
+        if notify
+            && accepted
+            && let Some(bindings) = bindings
+            && let Some(current) = self.stored_selection(Some(bindings), owner)
+        {
             match previous.equals(&current) {
-                Ok(false) => { bindings.handle_event(document, target, EventKind::Input); }
+                Ok(false) => {
+                    bindings.handle_event(document, target, EventKind::Input);
+                }
                 Ok(true) => {}
                 Err(message) => bindings.problems.push(Problem {
                     code: crate::DiagnosticCode::InvalidMarkup,
@@ -813,19 +983,53 @@ impl Controls {
         }
     }
 
-    fn selection(&self, bindings: Option<&BindingRuntime>, node: NodeId) -> Option<Value> {
+    fn stored_selection(&self, bindings: Option<&BindingRuntime>, node: NodeId) -> Option<Value> {
         bindings
             .and_then(|bindings| bindings.selection(node))
             .cloned()
             .or_else(|| self.selections.get(&node)?.local.clone())
     }
 
-    fn open_combo(&mut self, document: &mut HtmlDocument, combo: NodeId) {
+    fn selected_item(
+        &self,
+        document: &HtmlDocument,
+        bindings: Option<&BindingRuntime>,
+        owner: NodeId,
+    ) -> Option<Value> {
+        self.stored_selection(bindings, owner)
+            .or_else(|| attribute(document, owner, "value").map(|v| Value::Text(v.to_owned())))
+            .filter(|value| !matches!(value, Value::Null))
+    }
+
+    fn open_combo(
+        &mut self,
+        document: &mut HtmlDocument,
+        bindings: Option<&mut BindingRuntime>,
+        combo: NodeId,
+    ) {
         let Some(list) = combo_list(document, combo) else {
             return;
         };
         self.close_from(document, 0);
-        self.open(document, combo, list, Placement::Below { anchor: combo, fit: true });
+        self.open(
+            document,
+            combo,
+            list,
+            Placement::Below {
+                anchor: combo,
+                fit: true,
+            },
+        );
+        if let Some(bindings) = bindings {
+            let (owner, _) = selection_owners(document, Some(bindings), list);
+            let value = self.selected_item(document, Some(bindings), owner);
+            let cursor = ListCursor::Selection(value.as_ref());
+            if let Some(row) = bindings.virtual_navigation(document, list, cursor, Command::Toggle)
+            {
+                self.activate(document, 0, row);
+                return;
+            }
+        }
         let candidates = enabled_items(document, list, LIST_ITEM);
         let current = selected(document, &candidates).or((!candidates.is_empty()).then_some(0));
         self.activate(document, 0, current.map(|index| candidates[index]));
@@ -852,7 +1056,15 @@ impl Controls {
             return;
         };
         self.close_from(document, 0);
-        self.open(document, item, list, Placement::Below { anchor: item, fit: false });
+        self.open(
+            document,
+            item,
+            list,
+            Placement::Below {
+                anchor: item,
+                fit: false,
+            },
+        );
         self.move_active(document, 0, Command::Home);
     }
 
@@ -863,11 +1075,10 @@ impl Controls {
         element: NodeId,
         placement: Placement,
     ) {
-        let popup = Popup::new(owner, element, placement, document.tree().geometry_generation());
-        let style = popup.hidden_style(document);
+        let mut popup = Popup::new(owner, element, placement);
         set(document, element, "open", Some(""));
         set(document, owner, "open", Some(""));
-        set(document, element, "style", Some(&style));
+        popup.measure(document);
         self.popups.push(popup);
         self.dirty = true;
     }
@@ -876,10 +1087,13 @@ impl Controls {
         if level >= self.popups.len() {
             return;
         }
+        if level == 0 {
+            self.context_source = None;
+        }
         for popup in self.popups.drain(level..).rev() {
             set(document, popup.element, "open", None);
             set(document, popup.owner, "open", None);
-            set(document, popup.element, "style", None);
+            popup.restore_style(document);
             let item_kind = popup_items(document, popup.element);
             for item in items(document, popup.element, item_kind) {
                 set(document, item, "active", None);
@@ -921,9 +1135,7 @@ impl Controls {
             .position(|item| attribute(document, *item, "active").is_some());
         let next = match (command, current) {
             (Command::Down, Some(index)) => Some((index + 1) % candidates.len()),
-            (Command::Up, Some(index)) => {
-                Some((index + candidates.len() - 1) % candidates.len())
-            }
+            (Command::Up, Some(index)) => Some((index + candidates.len() - 1) % candidates.len()),
             _ => step(current, candidates.len(), command),
         };
         self.activate(document, level, next.map(|index| candidates[index]));
@@ -983,7 +1195,17 @@ fn closest(document: &HtmlDocument, node: NodeId, kinds: &[&str]) -> Option<Node
     None
 }
 
-fn within(document: &HtmlDocument, node: NodeId, ancestor: NodeId) -> bool {
+pub(crate) fn is_popup(document: &HtmlDocument, node: NodeId) -> bool {
+    match kind(document, node) {
+        Some(MENU_LIST | CONTEXT_MENU) => true,
+        Some(LIST_BOX) => {
+            parent(document, node).is_some_and(|p| kind(document, p) == Some(COMBO_BOX))
+        }
+        _ => false,
+    }
+}
+
+pub(crate) fn within(document: &HtmlDocument, node: NodeId, ancestor: NodeId) -> bool {
     let mut current = Some(node);
     while let Some(id) = current {
         if id == ancestor {
@@ -1071,25 +1293,46 @@ pub(crate) fn combo_list(document: &HtmlDocument, combo: NodeId) -> Option<NodeI
     None
 }
 
-fn authored_selection(document: &HtmlDocument, bindings: Option<&BindingRuntime>, node: NodeId) -> bool {
-    attribute(document, node, "value").is_some() || bindings.and_then(|b| b.selection(node)).is_some()
+fn authored_selection(
+    document: &HtmlDocument,
+    bindings: Option<&BindingRuntime>,
+    node: NodeId,
+) -> bool {
+    attribute(document, node, "value").is_some()
+        || bindings.and_then(|b| b.selection(node)).is_some()
 }
 
-fn selection_owners(document: &HtmlDocument, bindings: Option<&BindingRuntime>, list: NodeId) -> (NodeId, NodeId) {
+fn selection_owners(
+    document: &HtmlDocument,
+    bindings: Option<&BindingRuntime>,
+    list: NodeId,
+) -> (NodeId, NodeId) {
     let Some(combo) = closest(document, list, &[COMBO_BOX])
-        .filter(|combo| combo_list(document, *combo) == Some(list)) else {
+        .filter(|combo| combo_list(document, *combo) == Some(list))
+    else {
         return (list, list);
     };
-    let [value, handler] = BindingRuntime::selection_owners(combo, list,
-        selection_declarations(document, bindings, combo), selection_declarations(document, bindings, list));
+    let [value, handler] = BindingRuntime::selection_owners(
+        combo,
+        list,
+        selection_declarations(document, bindings, combo),
+        selection_declarations(document, bindings, list),
+    );
     (value, handler)
 }
 
-fn selection_declarations(document: &HtmlDocument, bindings: Option<&BindingRuntime>, node: NodeId) -> [bool; 2] {
-    [authored_selection(document, bindings, node), bindings.is_some_and(|b| b.has_input_handler(node))]
+fn selection_declarations(
+    document: &HtmlDocument,
+    bindings: Option<&BindingRuntime>,
+    node: NodeId,
+) -> [bool; 2] {
+    [
+        authored_selection(document, bindings, node),
+        bindings.is_some_and(|b| b.has_input_handler(node)),
+    ]
 }
 
-fn disabled(document: &HtmlDocument, node: NodeId) -> bool {
+fn disabled(document: &blitz_dom::BaseDocument, node: NodeId) -> bool {
     attribute(document, node, "disabled").is_some()
         || attribute(document, node, "aria-disabled") == Some("true")
 }
@@ -1098,14 +1341,14 @@ fn reveal(document: &mut HtmlDocument, item: NodeId) {
     let Some(port) = dom::scroll_port(document, item) else {
         return;
     };
-    let (Some(item), Some(port_rect)) = (
-        document.get_client_bounding_rect(item),
-        document.get_client_bounding_rect(port),
+    let (Some((top, height)), Some((port_top, port_height))) = (
+        dom::vertical_extent(document, item),
+        dom::scrollport_extent(document, port),
     ) else {
         return;
     };
-    let above = item.y - port_rect.y;
-    let below = item.y + item.height - port_rect.y - port_rect.height;
+    let above = top - port_top;
+    let below = above + height - port_height;
     if above < 0.0 {
         document.scroll_by(port, 0.0, above, ScrollBehavior::Instant);
     } else if below > 0.0 {

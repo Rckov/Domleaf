@@ -32,12 +32,18 @@ public interface IStorageItem : IDisposable
     /// <summary>
     /// Display name supplied by the storage provider.
     /// </summary>
-    string Name { get; }
+    string Name
+    {
+        get;
+    }
 
     /// <summary>
     /// Provider address of the selected item.
     /// </summary>
-    Uri Uri { get; }
+    Uri Uri
+    {
+        get;
+    }
 
     /// <summary>
     /// Metadata remains readable after disposal. A provider may omit a filesystem path.
@@ -55,14 +61,17 @@ public interface IStorageFile : IStorageItem
     /// <summary>
     /// Submit on the application thread. The caller owns the returned sequential stream.
     /// Stream I/O may run on other threads and outlives both the application and the item.
+    /// Dispose starts closing the stream. DisposeAsync waits for it to close.
     /// </summary>
     /// <param name="cancellationToken">Token that cancels the pending operation.</param>
     /// <returns>Completes with a caller-owned sequential stream positioned for reading.</returns>
     Task<Stream> OpenReadAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Opens a sequential stream independently owned by the caller. Creation and truncation
+    /// Submit on the application thread. The caller owns the returned sequential stream.
+    /// Creation and truncation
     /// may take effect before cancellation wins. Closing the item or application leaves open streams usable.
+    /// Dispose starts closing the stream. DisposeAsync waits for it to close.
     /// </summary>
     /// <param name="mode">How to open the file for writing.</param>
     /// <param name="cancellationToken">Token that cancels the pending operation.</param>
@@ -79,8 +88,14 @@ public interface IStorageFolder : IStorageItem
 
 internal abstract class StorageItem : IStorageItem
 {
-    internal Application Application { get; }
-    internal ItemHandle Handle { get; }
+    internal Application Application
+    {
+        get;
+    }
+    internal ItemHandle Handle
+    {
+        get;
+    }
     private readonly string? _path;
     protected StorageItem(
         Application app,
@@ -96,8 +111,14 @@ internal abstract class StorageItem : IStorageItem
         _path = path;
     }
 
-    public string Name { get; }
-    public Uri Uri { get; }
+    public string Name
+    {
+        get;
+    }
+    public Uri Uri
+    {
+        get;
+    }
 
     public bool TryGetLocalPath([NotNullWhen(true)] out string? path)
     {

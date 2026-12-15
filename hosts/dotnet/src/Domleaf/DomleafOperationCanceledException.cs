@@ -34,7 +34,10 @@ public sealed class DomleafOperationCanceledException : OperationCanceledExcepti
     /// <summary>
     /// Cause of cancellation.
     /// </summary>
-    public CancellationReason Reason { get; }
+    public CancellationReason Reason
+    {
+        get;
+    }
 
     internal static Task<T> CanceledTask<T>(OperationCanceledException error)
     {

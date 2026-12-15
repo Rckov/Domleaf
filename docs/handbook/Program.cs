@@ -1,5 +1,5 @@
-﻿using System.ComponentModel;
-using System.Diagnostics;
+﻿using CommunityToolkit.Mvvm.Input;
+using Domleaf.Dialogs;
 using Domleaf.Handbook.Services;
 using Domleaf.Handbook.ViewModels;
 using Domleaf.Handbook.Views;
@@ -34,7 +34,7 @@ internal sealed class Program
             settings.ReducedMotion = preferences.ReducedMotion != false;
         };
         HandbookViewModel handbook = new(settings);
-        _view = new(handbook);
+        _view = new(handbook, new AsyncRelayCommand(ShowQuestionAsync));
 
         #region OpenWindow
 
@@ -53,19 +53,47 @@ internal sealed class Program
         application.AddComponent("code-pane", _ => new CodePane(_window.Clipboard));
 
         handbook.PageChanged += OnPageChanged;
-        handbook.PropertyChanged += OnPropertyChanged;
+        _window.Closed += (_, _) => _view.ShowQuestionCommand.Cancel();
+    }
+
+    private async Task ShowQuestionAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            string question = _view.Settings.Ui["NoticeQuestion"];
+            #region Question
+            MessageResult answer = await _window.Dialogs.ShowMessageAsync(new MessageOptions
+            {
+                Title = "Domleaf Handbook",
+                Text = question,
+                Buttons = MessageButtons.YesNoCancel,
+                DefaultButton = MessageResult.No
+            }, cancellationToken);
+            #endregion
+
+            if (answer == MessageResult.Yes && !cancellationToken.IsCancellationRequested)
+            {
+                _view.Model.NoticeVisible = true;
+                await Task.Delay(TimeSpan.FromSeconds(3), cancellationToken);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Navigation, owner closure and shutdown end the example.
+        }
+        catch (DomleafException error)
+        {
+            _view.Model.Problem = error.Message;
+        }
+        finally
+        {
+            _view.Model.NoticeVisible = false;
+        }
     }
 
     private async void OnPageChanged()
     {
+        _view.ShowQuestionCommand.Cancel();
         await _view.PositionArticleAsync(_window);
-    }
-
-    private async void OnPropertyChanged(object? sender, PropertyChangedEventArgs change)
-    {
-        if (change.PropertyName == nameof(HandbookViewModel.SettingsOpen))
-        {
-            await _view.FocusSettingsAsync(_window);
-        }
     }
 }

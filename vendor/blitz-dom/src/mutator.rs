@@ -5,7 +5,7 @@ use std::mem;
 use std::ops::{Deref, DerefMut, Range};
 
 use crate::layout::damage::ALL_DAMAGE;
-use crate::net::{ImageHandler, ResourceHandler, StylesheetHandler};
+use crate::net::{ImageHandler, ResourceHandler};
 use crate::node::{CanvasData, NodeFlags, SpecialElementData};
 use crate::stylo_device::DeviceChanges;
 use crate::util::ImageType;
@@ -78,6 +78,7 @@ impl Drop for DocumentMutator<'_> {
     fn drop(&mut self) {
         self.flush(); // Defined at bottom of file
         if self.mutations_occurred {
+            self.doc.styles_resolved = false;
             self.doc.shell_provider.request_redraw();
         }
     }
@@ -277,6 +278,9 @@ impl DocumentMutator<'_> {
     }
 
     pub fn set_attribute(&mut self, node_id: NodeId, name: QualName, value: &str) {
+        if matches!(name.local, local_name!("type") | local_name!("readonly")) {
+            self.doc.cancel_composition(node_id);
+        }
         self.doc.radio_groups_dirty |= attribute_affects_radio_groups(&name.local);
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         if node_is_in_document {
@@ -315,7 +319,7 @@ impl DocumentMutator<'_> {
 
         element.attrs.set(name.clone(), value);
         if name.local == local_name!("type") {
-            element.update_checkable_type();
+            element.update_input_type(&self.doc.font_ctx, &mut self.doc.layout_ctx);
         }
 
         // Focusability is cached on the element and comes from these
@@ -409,6 +413,9 @@ impl DocumentMutator<'_> {
     }
 
     pub fn clear_attribute(&mut self, node_id: NodeId, name: QualName) {
+        if matches!(name.local, local_name!("type") | local_name!("readonly")) {
+            self.doc.cancel_composition(node_id);
+        }
         self.doc.radio_groups_dirty |= attribute_affects_radio_groups(&name.local);
         let node_is_in_document = self.doc.nodes[node_id].flags.is_in_document();
         if node_is_in_document {
@@ -438,7 +445,7 @@ impl DocumentMutator<'_> {
             return;
         }
         if name.local == local_name!("type") {
-            element.update_checkable_type();
+            element.update_input_type(&self.doc.font_ctx, &mut self.doc.layout_ctx);
         }
         self.mutations_occurred |= node_is_in_document;
 
@@ -502,7 +509,11 @@ impl DocumentMutator<'_> {
             element.set_checkbox_input_checked(false);
         } else if (tag, attr) == tag_and_attr!("canvas", "src") {
             self.recompute_is_animating = true;
-        } else if (tag, attr) == tag_and_attr!("link", "href") {
+        } else if (tag, attr) == tag_and_attr!("img", "src") {
+            self.load_image(node_id);
+        } else if (tag, attr) == tag_and_attr!("link", "href")
+            || (tag, attr) == tag_and_attr!("link", "rel")
+        {
             self.unload_stylesheet(node_id);
         } else if (tag, attr) == tag_and_attr!("iframe", "srcdoc") && node_is_in_document {
             // Fall back to loading from the `src` attribute (if any)
@@ -1040,14 +1051,18 @@ impl<'doc> DocumentMutator<'doc> {
             self.doc.has_canvas = self.doc.compute_has_canvas();
         }
 
-        if let Some(id) = self.title_node {
-            let title = self.doc.nodes[id].text_content();
-            self.doc.shell_provider.set_window_title(title);
+        if let Some(id) = self.title_node.take()
+            && let Some(node) = self.doc.get_node(id)
+            && node.flags.is_in_document()
+        {
+            self.doc.shell_provider.set_window_title(node.text_content());
         }
 
         // Add/Update inline stylesheets (<style> elements)
         for id in self.style_nodes.drain() {
-            self.doc.process_style_element(id);
+            if self.doc.get_node(id).is_some_and(|node| node.flags.is_in_document()) {
+                self.doc.process_style_element(id);
+            }
         }
 
         #[cfg(feature = "autofocus")]
@@ -1209,6 +1224,9 @@ impl<'doc> DocumentMutator<'doc> {
                 SpecialElementData::CheckboxInput(_) => {}
                 #[cfg(feature = "file-input")]
                 SpecialElementData::FileInput(_) => {}
+                SpecialElementData::None if element.name.local == local_name!("link") => {
+                    doc.cancel_stylesheet_request(node_id);
+                }
                 SpecialElementData::None => {}
             }
         });
@@ -1239,6 +1257,7 @@ impl<'doc> DocumentMutator<'doc> {
     }
 
     fn load_linked_stylesheet(&mut self, target_id: NodeId) {
+        self.unload_stylesheet(target_id);
         let node = &self.doc.nodes[target_id];
 
         let mut is_in_head = false;
@@ -1264,40 +1283,15 @@ impl<'doc> DocumentMutator<'doc> {
         let Some(url) = self.doc.url.resolve_relative(href) else {
             return;
         };
-        let handler = ResourceHandler::new(
-            self.doc.tx.clone(),
-            self.doc.id(),
-            Some(node.id),
-            self.doc.shell_provider.clone(),
-            StylesheetHandler {
-                source_url: url.clone(),
-                guard: self.doc.guard.clone(),
-                net_provider: self.doc.net_provider.clone(),
-                abort_signal: self.doc.abort_signal.clone(),
-            },
-        );
-
-        if is_in_head && !self.doc.net_provider.is_noop() {
-            self.doc
-                .pending_critical_resources
-                .insert(handler.request_id());
-        }
-
-        self.doc.net_provider.fetch(
-            self.doc.id(),
-            self.doc.build_request(url),
-            Box::new(handler),
-        );
+        self.doc.request_stylesheet(target_id, url, is_in_head);
     }
 
     fn unload_stylesheet(&mut self, node_id: NodeId) {
-        let node = &mut self.doc.nodes[node_id];
-        let Some(element) = node.element_data_mut() else {
-            unreachable!();
+        self.doc.cancel_stylesheet_request(node_id);
+        let Some(stylesheet) = self.doc.nodes_to_stylesheet.remove(&node_id) else {
+            return;
         };
-        let SpecialElementData::Stylesheet(stylesheet) = element.special_data.take() else {
-            unreachable!();
-        };
+        self.doc.nodes[node_id].element_data_mut().unwrap().special_data = SpecialElementData::None;
 
         let guard = self.doc.guard.read();
         self.doc.stylist.remove_stylesheet(stylesheet, &guard);
@@ -1305,58 +1299,52 @@ impl<'doc> DocumentMutator<'doc> {
             .stylist
             .force_stylesheet_origins_dirty(OriginSet::all());
 
-        self.doc.nodes_to_stylesheet.remove(&node_id);
         self.doc.stylesheet_generation += 1;
     }
 
     fn load_image(&mut self, target_id: NodeId) {
-        let node = &self.doc.nodes[target_id];
-        if let Some(raw_src) = node.attr(local_name!("src")) {
-            if !raw_src.is_empty()
-                && let Some(src) = self.doc.resolve_url(raw_src)
-            {
-                let src_string = src.as_str();
-
-                // Check cache first
-                if let Some(cached_image) = self.doc.image_cache.get(src_string) {
-                    #[cfg(feature = "tracing")]
-                    tracing::info!("Loading image {src_string} from cache");
-                    let node = &mut self.doc.nodes[target_id];
-                    node.element_data_mut().unwrap().special_data =
-                        SpecialElementData::Image(Box::new(cached_image.clone()));
-                    node.clear_layout_cache();
-                    node.insert_damage(ALL_DAMAGE);
-                    return;
-                }
-
-                // Check if there's already a pending request for this URL
-                if let Some(waiting_list) = self.doc.pending_images.get_mut(src_string) {
-                    #[cfg(feature = "tracing")]
-                    tracing::info!("Image {src_string} already pending, queueing node {target_id}");
-                    waiting_list.push((target_id, ImageType::Image));
-                    return;
-                }
-
-                // Start fetch and track as pending
-                #[cfg(feature = "tracing")]
-                tracing::info!("Fetching image {src_string}");
-                self.doc
-                    .pending_images
-                    .insert(src_string.to_string(), vec![(target_id, ImageType::Image)]);
-
-                self.doc.net_provider.fetch(
-                    self.doc.id(),
-                    self.doc.build_request(src),
-                    ResourceHandler::boxed(
-                        self.doc.tx.clone(),
-                        self.doc.id(),
-                        None, // Don't pass node_id, we'll handle it via pending_images
-                        self.doc.shell_provider.clone(),
-                        ImageHandler::new(ImageType::Image),
-                    ),
-                );
-            }
+        let node = &mut self.doc.nodes[target_id];
+        if let Some(element) = node.element_data_mut()
+            && element.image_data().is_some()
+        {
+            element.special_data = SpecialElementData::None;
+            node.clear_layout_cache();
+            node.insert_damage(ALL_DAMAGE);
         }
+        let Some(src) = self.doc.image_src(target_id) else { return };
+        let src_string = src.as_str();
+        if let Some(cached_image) = self.doc.image_cache.get(src_string) {
+            #[cfg(feature = "tracing")]
+            tracing::info!("Loading image {src_string} from cache");
+            let node = &mut self.doc.nodes[target_id];
+            node.element_data_mut().unwrap().special_data =
+                SpecialElementData::Image(Box::new(cached_image.clone()));
+            node.clear_layout_cache();
+            node.insert_damage(ALL_DAMAGE);
+            return;
+        }
+
+        if let Some(waiting_list) = self.doc.pending_images.get_mut(src_string) {
+            #[cfg(feature = "tracing")]
+            tracing::info!("Image {src_string} already pending, queueing node {target_id}");
+            waiting_list.push((target_id, ImageType::Image));
+            return;
+        }
+
+        #[cfg(feature = "tracing")]
+        tracing::info!("Fetching image {src_string}");
+        self.doc.pending_images.insert(src_string.to_owned(), vec![(target_id, ImageType::Image)]);
+        self.doc.net_provider.fetch(
+            self.doc.id(),
+            self.doc.build_request(src),
+            ResourceHandler::boxed(
+                self.doc.tx.clone(),
+                self.doc.id(),
+                None, // The response is shared by all nodes in pending_images.
+                self.doc.shell_provider.clone(),
+                ImageHandler::new(ImageType::Image),
+            ),
+        );
     }
 
     fn load_iframe(&mut self, target_id: NodeId) {
